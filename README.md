@@ -35,7 +35,7 @@ Settings > Apps > Installed apps > BookStore > Uninstall.
 
 Gỡ app không xóa Thư viện, không xóa backup, và không xóa `%APPDATA%\BookStore` (chỗ app nhớ đường dẫn Thư viện và vị trí cửa sổ). Cài lại thì app mở lại đúng Thư viện cũ.
 
-Ô **Xóa dữ liệu ứng dụng** lúc gỡ chỉ xóa dữ liệu của WebView2 trong `%LOCALAPPDATA%\com.bookstore.desktop`.
+Ô **Xóa dữ liệu ứng dụng** lúc gỡ chỉ xóa `%APPDATA%\com.bookstore.desktop` và `%LOCALAPPDATA%\com.bookstore.desktop`, nơi WebView2 giữ dữ liệu của nó. Đừng đặt Thư viện trong hai thư mục này.
 
 ## Phát triển
 
