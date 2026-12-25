@@ -77,3 +77,16 @@ npm run tauri build
 - Protocol gọi thẳng `files::` và tự đổi lỗi đọc file ra `ORIGINAL_DAMAGED`. Khi có `library.db` (ticket 08, 10), phần tra `revisions` và kiểm File gốc chuyển xuống `services/`.
 - pdf.js 6 không còn option `isEvalSupported`, và không có `eval` hay `new Function` trong bản build; CSP cũng không có `unsafe-eval`.
 - Ảnh lớn hơn 32 MiB mà hiện bằng `<img>` (ticket 11) phải đọc từng đoạn rồi tạo blob, hoặc nâng `MAX_WHOLE`.
+
+**2026-12-25, đo lại lúc máy rảnh (không có game).** Mức nền là lúc cửa sổ đã hiện mà chưa mở PDF, khoảng 110 MB.
+
+| Cấu hình | Trang đầu | Tăng cao nhất |
+|---|---|---|
+| Bể canvas, mở lại file mỗi 64 MB | 516 ms | +515–580 MB |
+| Bể canvas, mở lại mỗi 32 MB | – | +483 MB |
+| Mở lại thường xuyên, cờ WebView2 `--disable-accelerated-2d-canvas` | 269 ms | +375–425 MB; gpu-process dừng ở 176 MB thay vì 300+ |
+| `--force-gpu-mem-available-mb=128` | – | không đỡ: gpu-process vẫn 260–310 MB |
+
+Hai lần đo "mở lại mỗi 32 MB" vướng lỗi của trang đo: ngưỡng tính cả 26 MB đọc lúc mở, nên mở lại 32 lần và đọc tổng 1 GB. Đã sửa, giờ chỉ tính phần đọc sau lúc mở.
+
+Chỉ riêng việc mở file và vẽ Trang đầu đã tăng khoảng 180 MB (worker pdf.js, bộ đệm cỡ cả file, khởi động GPU). Phần tăng khi cuộn tiếp thì có trần, không tăng theo cỡ file nữa. Muốn xuống dưới 300 MB mà vẫn bật GPU thì phải sửa `ChunkedStream` của pdf.js để không cấp bộ đệm bằng cả file.

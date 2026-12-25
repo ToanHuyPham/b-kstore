@@ -51,7 +51,8 @@ export function ThuPdf() {
 }
 
 /**
- * Đọc quá chừng này MB thì đóng file rồi mở lại (VITE_THU_PDF_RECYCLE_MB). 0 là không làm.
+ * Đọc thêm quá chừng này MB sau lúc mở thì đóng file rồi mở lại (VITE_THU_PDF_RECYCLE_MB). 0 là không làm.
+ * Không tính phần đọc lúc mở (khoảng 26 MB với file thử), nếu không ngưỡng nhỏ sẽ mở lại liên tục.
  * pdf.js cấp một bộ đệm bằng cả file và giữ mọi đoạn đã đọc; đóng file thì worker của nó trả hết bộ nhớ.
  */
 const RECYCLE_MB = Number(import.meta.env.VITE_THU_PDF_RECYCLE_MB ?? 0);
@@ -66,6 +67,7 @@ async function run(box: HTMLDivElement, say: (s: string) => void, alive: () => b
   let opened = await openPdf(url);
   let fetchedBefore = 0;
   const doc = await opened.task.promise;
+  let openCost = 0;
   const first = await doc.getPage(1);
   const scale = PAGE_WIDTH / first.getViewport({ scale: 1 }).width;
   const pageHeight = first.getViewport({ scale }).height;
@@ -74,6 +76,7 @@ async function run(box: HTMLDivElement, say: (s: string) => void, alive: () => b
   const firstMs = Math.round(performance.now() - t0);
   const mb = () => ((fetchedBefore + opened.bytesFetched()) / 1024 / 1024).toFixed(1);
   say(`trang-dau ${firstMs}ms ${doc.numPages}trang nap${mb()}MB`);
+  openCost = opened.bytesFetched();
   await sleep(PAUSE_MS);
 
   const t1 = performance.now();
@@ -81,7 +84,7 @@ async function run(box: HTMLDivElement, say: (s: string) => void, alive: () => b
   let recycles = 0;
   for (let i = 1; i <= doc.numPages && alive(); i++) {
     const ts = performance.now();
-    if (RECYCLE_MB && opened.bytesFetched() > RECYCLE_MB * 1024 * 1024) {
+    if (RECYCLE_MB && opened.bytesFetched() - openCost > RECYCLE_MB * 1024 * 1024) {
       await pages.settle();
       const old = opened;
       fetchedBefore += old.bytesFetched();
