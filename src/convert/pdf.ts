@@ -26,9 +26,12 @@ export type OpenedPdf = {
   bytesFetched: () => number;
 };
 
-/** Mở PDF ở `url` (một địa chỉ `bookdoc://original/...`). */
-export async function openPdf(url: string): Promise<OpenedPdf> {
-  const first = await fetchRange(url, 0, RANGE_CHUNK);
+/**
+ * Mở PDF ở `url` (một địa chỉ `bookdoc://original/...` hay `bookdoc://import/...`).
+ * `chunk` là cỡ mỗi đoạn; đọc hết cả file (lấy chữ lúc thêm) thì dùng đoạn lớn cho ít lần gọi.
+ */
+export async function openPdf(url: string, chunk = RANGE_CHUNK): Promise<OpenedPdf> {
+  const first = await fetchRange(url, 0, chunk);
   let fetched = first.bytes.length;
   let task: PDFDocumentLoadingTask | undefined;
 
@@ -50,7 +53,7 @@ export async function openPdf(url: string): Promise<OpenedPdf> {
 
   task = getDocument({
     range: new BookdocRange(first.total, first.bytes),
-    rangeChunkSize: RANGE_CHUNK,
+    rangeChunkSize: chunk,
     // Chỉ đọc phần cần cho Trang đang xem, không tự đọc dần cả file.
     disableAutoFetch: true,
     disableStream: true,

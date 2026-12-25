@@ -1,13 +1,26 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Alert } from './Alert';
 import type { ApiError } from './api';
 import { Arrange } from './Arrange';
 import { BookDialog } from './BookDialog';
 import { BookPage } from './BookPage';
-import { bookGet, booksList, tagsList, type BookDetail, type BookSummary, type TagSummary } from './commands';
+import {
+  bookGet,
+  booksList,
+  importPick,
+  MAX_FILES_PER_IMPORT,
+  tagsList,
+  type BookDetail,
+  type BookSummary,
+  type TagSummary,
+} from './commands';
+import { Dialog } from './Dialog';
 import { Home } from './Home';
 import { Icon, StatusIcon } from './icons';
+import { ImportRun, type ImportState } from './importer';
+import { ImportTray } from './ImportTray';
 import { TagsDialog } from './TagsDialog';
+import { closeWindow, onCloseRequested, onFileDrop } from './windowEvents';
 
 /** Màn hình đang mở ở cột giữa. */
 type View = { screen: 'home' } | { screen: 'book'; bookId: number } | { screen: 'arrange'; bookId: number };
@@ -24,6 +37,7 @@ export function Library() {
   const [error, setError] = useState<ApiError | null>(null);
   const bookId = view.screen === 'home' ? null : view.bookId;
   const refresh = () => setVersion((v) => v + 1);
+  const files = useImport(refresh);
 
   useEffect(() => {
     booksList(null).then(setBooks, setError);
@@ -43,8 +57,14 @@ export function Library() {
 
   const go = (next: View) => {
     setError(null);
+    files.clearNotice();
     setView(next);
   };
+
+  const current = book && book.id === bookId ? book : null;
+  // Kéo file từ File Explorer chỉ có tác dụng ở màn hình Sách.
+  const dropTarget = view.screen === 'book' ? current : null;
+  const dropSectionId = useFileDrop(dropTarget, files.start, files.notify);
 
   async function openDialog(kind: 'create' | 'edit') {
     try {
@@ -60,7 +80,6 @@ export function Library() {
     refresh();
   };
 
-  const current = book && book.id === bookId ? book : null;
   let crumb: ReactNode = <b>Tất cả Sách</b>;
   let content: ReactNode = (
     <Home
@@ -97,6 +116,9 @@ export function Library() {
           book={current}
           onEdit={() => openDialog('edit')}
           onArrange={() => go({ screen: 'arrange', bookId: view.bookId })}
+          onAddFiles={(sectionId) => files.pick(current, sectionId)}
+          importing={files.running}
+          dropSectionId={dropSectionId}
         />
       ) : (
         <Arrange book={current} onChanged={changed} onDone={() => go({ screen: 'book', bookId: view.bookId })} />
@@ -161,10 +183,39 @@ export function Library() {
         <div className="scroll">
           <div className="wrap">
             {error && <Alert message={error.message} />}
+            {files.notice && <Alert message={files.notice} />}
             {content}
           </div>
         </div>
+        {files.state && (
+          <ImportTray
+            state={files.state}
+            onStop={files.stop}
+            onDecide={files.decide}
+            onClose={files.close}
+          />
+        )}
       </main>
+      {files.askClose && (
+        <Dialog
+          title="Đang thêm file. Vẫn đóng?"
+          onClose={files.keepOpen}
+          noX
+          footer={
+            <>
+              <span className="gap" />
+              <button type="button" onClick={files.keepOpen}>
+                Chờ xong
+              </button>
+              <button type="button" className="primary danger" onClick={() => void closeWindow()}>
+                Đóng
+              </button>
+            </>
+          }
+        >
+          <p className="lead">File đã thêm xong vẫn giữ. File đang thêm dở sẽ không có trong Sách.</p>
+        </Dialog>
+      )}
       {open?.kind === 'create' && (
         <BookDialog
           books={books}
@@ -231,4 +282,112 @@ function SideBook({ book, detail, onOpen }: SideBookProps) {
       )}
     </>
   );
+}
+
+/**
+ * Lượt Thêm file đang chạy, nếu có: khung tiến độ, nút Dừng, hỏi lại khi bấm đóng cửa sổ (US-09, US-13).
+ * Mỗi lúc chỉ một lượt.
+ */
+function useImport(onAdded: () => void) {
+  const [state, setState] = useState<ImportState | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [askClose, setAskClose] = useState(false);
+  const run = useRef<ImportRun | null>(null);
+  const running = state !== null && !state.done;
+  const added = useRef(onAdded);
+  added.current = onAdded;
+
+  // Đang thêm thì bấm đóng cửa sổ phải hỏi lại. Thêm xong thì thôi nghe, cửa sổ đóng như thường.
+  useEffect(() => {
+    if (!running) return;
+    return onCloseRequested(() => setAskClose(true));
+  }, [running]);
+
+  useEffect(() => {
+    if (!running) setAskClose(false);
+  }, [running]);
+
+  function start(book: BookDetail, sectionId: number, paths: string[]) {
+    if (paths.length === 0) return;
+    if (run.current && !run.current.state.done) {
+      setNotice('Đang thêm file. Hãy chờ xong rồi thêm tiếp.');
+      return;
+    }
+    if (paths.length > MAX_FILES_PER_IMPORT) {
+      setNotice(`Mỗi lần thêm tối đa ${MAX_FILES_PER_IMPORT} file. Bạn đang chọn ${paths.length} file.`);
+      return;
+    }
+    const section = book.sections.find((s) => s.id === sectionId);
+    if (!section) return;
+    setNotice(null);
+    const r = new ImportRun(sectionId, section.title, paths, { onChange: setState, onAdded: () => added.current() });
+    run.current = r;
+    setState(r.state);
+    void r.run();
+  }
+
+  async function pick(book: BookDetail, sectionId: number) {
+    try {
+      start(book, sectionId, await importPick());
+    } catch (e) {
+      setNotice((e as ApiError).message);
+    }
+  }
+
+  return {
+    state,
+    running,
+    notice,
+    askClose,
+    start,
+    pick,
+    notify: setNotice,
+    clearNotice: () => setNotice(null),
+    stop: () => run.current?.stop(),
+    decide: (choice: 'keep' | 'skip', forAll: boolean) => run.current?.decide(choice, forAll),
+    close: () => setState(null),
+    keepOpen: () => setAskClose(false),
+  };
+}
+
+/**
+ * Kéo file từ File Explorer vào Sách đang mở: thả lên Mục nào thì thêm vào Mục đó.
+ * Sách chỉ có một Mục thì thả chỗ nào trong Sách cũng được. Trả về Mục đang được kéo qua, để tô đậm.
+ */
+function useFileDrop(
+  book: BookDetail | null,
+  start: (book: BookDetail, sectionId: number, paths: string[]) => void,
+  notify: (message: string) => void,
+): number | null {
+  const [over, setOver] = useState<number | null>(null);
+  const latest = useRef({ book, start, notify });
+  latest.current = { book, start, notify };
+  const enabled = book !== null;
+
+  useEffect(() => {
+    if (!enabled) return;
+    const sectionAt = (x: number, y: number) => {
+      const b = latest.current.book;
+      if (!b) return null;
+      const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-section-id]');
+      if (el) return Number(el.dataset.sectionId);
+      return b.sections.length === 1 ? b.sections[0].id : null;
+    };
+    const stop = onFileDrop((e) => {
+      if (e.type === 'leave') return setOver(null);
+      const id = sectionAt(e.x, e.y);
+      if (e.type === 'over') return setOver(id);
+      setOver(null);
+      const { book: b, start: go, notify: say } = latest.current;
+      if (!b) return;
+      if (id === null) say('Hãy thả file vào một Mục.');
+      else go(b, id, e.paths);
+    });
+    return () => {
+      stop();
+      setOver(null);
+    };
+  }, [enabled]);
+
+  return over;
 }

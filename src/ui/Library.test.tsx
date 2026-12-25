@@ -62,7 +62,11 @@ function fakeRust() {
   };
   const detail = (b: FakeBook): BookDetail => ({
     ...summary(b),
-    sections: b.sections.map((s) => ({ id: s.id, title: s.title, documents: s.docs })),
+    sections: b.sections.map((s) => ({
+      id: s.id,
+      title: s.title,
+      documents: s.docs.map((d) => ({ kind: null, page_count: null, ...d })),
+    })),
   });
   const book = (bookId: unknown) => st.books.find((b) => b.id === bookId)!;
   const resolveTags = (names: string[]) =>

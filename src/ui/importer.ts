@@ -1,0 +1,174 @@
+/**
+ * Một lượt Thêm file (US-09, US-10, US-11, US-13): chạy từng file một, file lỗi không kéo theo file khác.
+ * Mỗi file: `import_begin` (Rust kiểm, chép vào tmp/), PDF thì pdf.js đọc số Trang và chữ, rồi `import_commit`.
+ * Gặp file trùng thì dừng chờ người dùng chọn Vẫn thêm hay Bỏ qua, để thứ tự trong Mục giữ đúng thứ tự tên.
+ */
+import type { ApiError } from './api';
+import { importUrl } from './bookdoc';
+import { importBegin, importCancel, importCommit, type ConvertFailure, type Converted } from './commands';
+
+export type RowState = 'wait' | 'run' | 'ok' | 'dup' | 'skip' | 'bad';
+
+/** Một file trong lượt thêm. `note` là câu hiện dưới tên file: lý do không thêm được, chỗ file trùng... */
+export type ImportRow = { path: string; name: string; state: RowState; note: string; more: boolean };
+
+export type ImportState = {
+  sectionId: number;
+  sectionTitle: string;
+  rows: ImportRow[];
+  /** Đang ở file thứ mấy, đếm từ 0. */
+  index: number;
+  done: boolean;
+  stopping: boolean;
+};
+
+export type DupChoice = 'keep' | 'skip';
+
+type Hooks = {
+  onChange: (s: ImportState) => void;
+  /** Vừa ghi xong một Tài liệu: đọc lại Mục lục. */
+  onAdded: () => void;
+};
+
+/** pdf.js chỉ nạp khi gặp file PDF đầu tiên, để mở app không phải chờ nó. */
+async function readPdf(url: string): Promise<Converted> {
+  const { readPdfText } = await import('../convert/pdfText');
+  return readPdfText(url);
+}
+
+const collator = new Intl.Collator('vi', { numeric: true, sensitivity: 'base' });
+
+/** Tên file từ đường dẫn Windows hay POSIX. */
+export const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path;
+
+/** Xếp theo tên với số đọc như số: 1, 2, 10. */
+export const sortPaths = (paths: string[]) =>
+  [...paths].sort((a, b) => collator.compare(baseName(a), baseName(b)) || (baseName(a) < baseName(b) ? -1 : 1));
+
+/** Đang chạy một lượt thêm. Giao diện gọi `stop` khi bấm Dừng, `decide` khi chọn cho file trùng. */
+export class ImportRun {
+  state: ImportState;
+  private decision: ((c: DupChoice) => void) | null = null;
+  /** Chọn "Làm vậy với các file trùng còn lại". */
+  private forAll: DupChoice | null = null;
+  private readonly hooks: Hooks;
+
+  constructor(sectionId: number, sectionTitle: string, paths: string[], hooks: Hooks) {
+    this.hooks = hooks;
+    const rows = sortPaths(paths).map((path) => ({ path, name: baseName(path), state: 'wait' as RowState, note: '', more: false }));
+    this.state = { sectionId, sectionTitle, rows, index: 0, done: false, stopping: false };
+  }
+
+  /** Chạy hết lượt. Không bao giờ ném lỗi: lỗi của từng file nằm ở `note`. */
+  async run(): Promise<void> {
+    const rows = this.state.rows;
+    for (let i = 0; i < rows.length && !this.state.stopping; i++) {
+      this.set({ index: i });
+      const stopAll = await this.one(rows[i]);
+      if (stopAll) break;
+    }
+    for (const r of rows) {
+      if (r.state === 'wait') this.row(r, 'skip', 'Đã dừng, chưa thêm.');
+    }
+    this.set({ done: true, stopping: false });
+  }
+
+  /** Bấm Dừng: file đã xong được giữ, file còn lại bỏ qua. */
+  stop() {
+    this.set({ stopping: true });
+    this.decision?.('skip');
+  }
+
+  /** Chọn cho file trùng đang chờ. `forAll` là có đánh dấu "Làm vậy với các file trùng còn lại". */
+  decide(choice: DupChoice, forAll: boolean) {
+    if (forAll) this.forAll = choice;
+    this.decision?.(choice);
+  }
+
+  /** Thêm một file. Trả về `true` khi cả lượt phải dừng, ví dụ Mục vừa bị xóa. */
+  private async one(r: ImportRow): Promise<boolean> {
+    this.row(r, 'run', 'Đang kiểm và chép…');
+    let itemId: string | null = null;
+    try {
+      const [item] = (await importBegin(this.state.sectionId, [r.path])).items;
+      if (item.state === 'rejected' || !item.item_id) {
+        this.row(r, 'bad', item.error?.message ?? 'Không thêm được file này.');
+        return false;
+      }
+      itemId = item.item_id;
+      let allow = false;
+      if (item.state === 'duplicate') {
+        const where = item.found_in
+          ? `File này đã có trong Sách ${item.found_in.book}, Mục ${item.found_in.section}.`
+          : 'File này đang ở trong Thùng rác.';
+        const choice = this.forAll ?? (await this.ask(r, where));
+        if (choice === 'skip' || this.state.stopping) {
+          await importCancel([itemId]);
+          this.row(r, 'skip', this.state.stopping ? 'Đã dừng, chưa thêm.' : 'Bỏ qua. ' + where);
+          return false;
+        }
+        allow = true;
+        this.row(r, 'run', 'Đang thêm…');
+      }
+      let converted: Converted | null = null;
+      let failure: ConvertFailure | null = null;
+      if (item.kind === 'pdf') {
+        this.row(r, 'run', 'Đang đọc PDF…');
+        try {
+          converted = await readPdf(importUrl(itemId));
+        } catch (e) {
+          // PdfUnreadable cho biết lý do; lỗi khác cũng coi như không mở được file.
+          failure = (e as { reason?: unknown }).reason === 'password' ? 'password' : 'corrupt';
+        }
+      }
+      if (this.state.stopping && !failure) {
+        await importCancel([itemId]);
+        this.row(r, 'skip', 'Đã dừng, chưa thêm.');
+        return false;
+      }
+      await importCommit(itemId, allow, converted, failure);
+      this.row(r, 'ok', allow ? 'Đã thêm. Trên đĩa vẫn một File gốc.' : 'Đã thêm.');
+      this.hooks.onAdded();
+      return false;
+    } catch (e) {
+      const err = e as ApiError;
+      this.row(r, 'bad', err.message);
+      // Mục không còn thì các file sau cũng không thêm được.
+      if (err.code === 'ITEM_IN_TRASH' || err.code === 'NOT_FOUND') {
+        for (const rest of this.state.rows) if (rest.state === 'wait') this.row(rest, 'bad', err.message);
+        return true;
+      }
+      return false;
+    }
+  }
+
+  private ask(r: ImportRow, where: string): Promise<DupChoice> {
+    const more = this.state.rows.some((x) => x !== r && x.state === 'wait');
+    r.more = more;
+    this.row(r, 'dup', where);
+    return new Promise((resolve) => {
+      this.decision = (c) => {
+        this.decision = null;
+        resolve(c);
+      };
+    });
+  }
+
+  private row(r: ImportRow, state: RowState, note: string) {
+    r.state = state;
+    r.note = note;
+    this.set({});
+  }
+
+  private set(patch: Partial<ImportState>) {
+    this.state = { ...this.state, ...patch, rows: [...this.state.rows] };
+    this.hooks.onChange(this.state);
+  }
+}
+
+/** Câu tóm tắt cuối lượt, ví dụ "Đã thêm 11 file. 1 file không thêm được." */
+export function summary(s: ImportState): string {
+  const ok = s.rows.filter((r) => r.state === 'ok').length;
+  const bad = s.rows.filter((r) => r.state === 'bad').length;
+  return `Đã thêm ${ok} file.` + (bad ? ` ${bad} file không thêm được.` : '');
+}

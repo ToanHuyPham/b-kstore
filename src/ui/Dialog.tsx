@@ -1,10 +1,18 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { Icon } from './icons';
 
-type Props = { title: string; onClose: () => void; children: ReactNode; footer: ReactNode; wide?: boolean };
+type Props = {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  footer: ReactNode;
+  wide?: boolean;
+  /** Bỏ nút X, khi chân hộp đã có nút tên Đóng làm việc khác. */
+  noX?: boolean;
+};
 
 /** Hộp thoại giữa màn hình. Esc hay nút X là đóng. */
-export function Dialog({ title, onClose, children, footer, wide }: Props) {
+export function Dialog({ title, onClose, children, footer, wide, noX }: Props) {
   const titleId = useId();
   const box = useRef<HTMLDivElement>(null);
 
@@ -30,9 +38,11 @@ export function Dialog({ title, onClose, children, footer, wide }: Props) {
       >
         <header>
           <h2 id={titleId}>{title}</h2>
-          <button type="button" className="ib dlg-x" aria-label="Đóng" onClick={onClose}>
-            <Icon name="x" />
-          </button>
+          {!noX && (
+            <button type="button" className="ib dlg-x" aria-label="Đóng" onClick={onClose}>
+              <Icon name="x" />
+            </button>
+          )}
         </header>
         <div className="dlg-body">{children}</div>
         <footer>{footer}</footer>

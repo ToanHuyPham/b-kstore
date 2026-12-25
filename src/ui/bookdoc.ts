@@ -12,3 +12,8 @@ export function originalUrl(revisionId: number): string {
 export function coverUrl(bookId: number, hash: string): string {
   return `${convertFileSrc('', 'bookdoc')}cover/${bookId}?v=${hash}`;
 }
+
+/** File đang thêm, còn nằm trong `tmp/`, để pdf.js đọc số Trang và chữ trước khi ghi. */
+export function importUrl(itemId: string): string {
+  return `${convertFileSrc('', 'bookdoc')}import/${itemId}`;
+}

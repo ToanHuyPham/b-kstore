@@ -15,6 +15,9 @@ const PATHS = {
   x: 'M6 6l12 12M18 6L6 18',
   tag: 'M3 12V4h8l9 9-8 8zM7.5 7.5h.01',
   img: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9h.01',
+  ok: 'M5 12l4 4 10-10',
+  alert: 'M12 4l9 16H3zM12 10v4M12 17h.01',
+  dup: 'M8 8h12v12H8zM4 16V4h12',
 } as const;
 
 export type IconName = keyof typeof PATHS;

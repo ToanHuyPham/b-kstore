@@ -744,7 +744,7 @@ kbd {
 }
 .doc-row {
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr);
+  grid-template-columns: 16px minmax(0, 1fr) auto;
   gap: 12px;
   align-items: center;
   padding: 10px 8px;
@@ -754,6 +754,200 @@ kbd {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* Loại file: nhãn xám */
+.doc-row .m {
+  font-size: 12.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* Thêm file: kéo vào Mục, nút Thêm file cuối Mục */
+.part {
+  border-radius: 12px;
+  outline: 2px dashed transparent;
+  outline-offset: 6px;
+}
+.part.drop-on {
+  outline-color: var(--accent);
+  background: var(--soft);
+}
+.drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 26px 16px;
+  margin: 8px 0;
+  border: 1.5px dashed var(--line);
+  border-radius: 12px;
+  color: var(--muted);
+  text-align: center;
+}
+.drop b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.drop small {
+  font-size: 12.5px;
+}
+.drop button {
+  margin-top: 8px;
+}
+.part-adds {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.part-adds button {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  padding: 6px 8px;
+  font-size: 13px;
+}
+.part-adds button:hover:enabled {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+/* Khung tiến độ Thêm file, góc dưới bên phải cột giữa */
+.center.lib {
+  position: relative;
+}
+.tray {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  width: 360px;
+  max-height: calc(100% - 80px);
+  overflow: auto;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 14px 40px rgb(0 0 0 / 0.18);
+  z-index: 6;
+}
+.tray header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 8px 8px 16px;
+  font-size: 14px;
+}
+.tray header b {
+  flex: 1;
+  font-weight: 600;
+}
+.tray header button:not(.ib) {
+  padding: 6px 12px;
+}
+.tray-bar {
+  height: 4px;
+  margin: 0 16px 6px;
+  border-radius: 2px;
+  background: var(--hover);
+  overflow: hidden;
+}
+.tray-bar i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.15s;
+}
+.tray-sum {
+  margin: 0 16px 8px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.tray ul {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 6px;
+}
+.tray li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 8px 16px;
+  border-top: 1px solid var(--line);
+  font-size: 13.5px;
+}
+.tray li > span {
+  min-width: 0;
+}
+.tray li b {
+  display: block;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.tray li small {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.tray li > svg.i {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  margin-top: 1px;
+}
+.tray li.ok > svg {
+  color: #16a34a;
+}
+.tray li.bad > svg,
+.tray li.bad small {
+  color: var(--danger);
+}
+.tray li.dup > svg {
+  color: var(--accent);
+}
+.tray li.wait,
+.tray li.skip {
+  opacity: 0.6;
+}
+.tray-dot,
+.tray-spin {
+  width: 14px;
+  height: 14px;
+  margin: 2px;
+  flex: none;
+  border-radius: 50%;
+  border: 1.5px solid var(--muted);
+}
+.tray-spin {
+  border-color: var(--accent) transparent var(--accent) var(--accent);
+  animation: tray-spin 0.8s linear infinite;
+}
+@keyframes tray-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.tray-dup {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+}
+.tray-dup-btns {
+  display: flex;
+  gap: 6px;
+}
+.tray-dup button {
+  padding: 6px 10px;
+  font-size: 12.5px;
+}
+.tray-dup label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+@media (max-width: 760px) {
+  .tray {
+    left: 12px;
+    right: 12px;
+    width: auto;
+  }
 }
 .st {
   width: 14px;

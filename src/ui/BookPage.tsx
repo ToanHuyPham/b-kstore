@@ -1,12 +1,47 @@
-import type { BookDetail } from './commands';
+import type { BookDetail, DocumentItem } from './commands';
 import { Cover } from './Cover';
 import { Icon, StatusIcon } from './icons';
 import { MoreMenu } from './MoreMenu';
 
-type Props = { book: BookDetail; onEdit: () => void; onArrange: () => void };
+type Props = {
+  book: BookDetail;
+  onEdit: () => void;
+  onArrange: () => void;
+  /** Bấm Thêm file của một Mục. */
+  onAddFiles: (sectionId: number) => void;
+  /** Đang có một lượt thêm file: các nút Thêm file tắt. */
+  importing: boolean;
+  /** Mục đang được kéo file vào, để tô đậm. */
+  dropSectionId: number | null;
+};
 
-/** Mở Sách: bìa, tên, mô tả, Nhãn, rồi Mục lục. Mục trống vẫn hiện, ghi "Chưa có Tài liệu" (US-08). */
-export function BookPage({ book, onEdit, onArrange }: Props) {
+const KIND_LABEL: Record<string, string> = {
+  pdf: 'PDF',
+  word: 'Word',
+  sheet: 'Excel',
+  slide: 'PowerPoint',
+  md: 'Markdown',
+  html: 'HTML',
+  txt: 'Text',
+  epub: 'EPUB',
+  image: 'Ảnh',
+  audio: 'Âm thanh',
+  video: 'Video',
+};
+
+/** Loại file của Tài liệu, ví dụ "PDF, 24 Trang". */
+export function kindLabel(d: Pick<DocumentItem, 'kind' | 'page_count'>): string {
+  if (!d.kind) return '';
+  const label = KIND_LABEL[d.kind] ?? d.kind;
+  return d.kind === 'pdf' && d.page_count ? `${label}, ${d.page_count} Trang` : label;
+}
+
+/**
+ * Mở Sách: bìa, tên, mô tả, Nhãn, rồi Mục lục. Mục trống vẫn hiện, ghi "Chưa có Tài liệu" (US-08).
+ * Kéo file từ File Explorer thả vào một Mục, hoặc bấm Thêm file (US-09).
+ */
+export function BookPage({ book, onEdit, onArrange, onAddFiles, importing, dropSectionId }: Props) {
+  const busy = importing ? 'Đang thêm file. Hãy chờ xong rồi thêm tiếp.' : undefined;
   return (
     <>
       <header className="book-head">
@@ -22,7 +57,12 @@ export function BookPage({ book, onEdit, onArrange }: Props) {
             </ul>
           )}
           <div className="acts">
-            <button type="button" disabled title="Bản này chưa thêm được file">
+            <button
+              type="button"
+              disabled={importing}
+              title={busy ?? `Thêm vào Mục ${book.sections[0]?.title ?? ''}`}
+              onClick={() => book.sections[0] && onAddFiles(book.sections[0].id)}
+            >
               <Icon name="plus" />
               Thêm file
             </button>
@@ -42,7 +82,12 @@ export function BookPage({ book, onEdit, onArrange }: Props) {
       {book.sections.map((s) => {
         const done = s.documents.filter((d) => d.status === 'done').length;
         return (
-          <section key={s.id} className="part" aria-label={`Mục ${s.title}`}>
+          <section
+            key={s.id}
+            className={`part${dropSectionId === s.id ? ' drop-on' : ''}`}
+            aria-label={`Mục ${s.title}`}
+            data-section-id={s.id}
+          >
             <h2>
               {s.title}
               <small>{s.documents.length ? `${done}/${s.documents.length} đã đọc` : 'Chưa có Tài liệu'}</small>
@@ -51,8 +96,32 @@ export function BookPage({ book, onEdit, onArrange }: Props) {
               <div key={d.id} className="doc-row">
                 <StatusIcon status={d.status} />
                 <span className="t">{d.title}</span>
+                <span className="m">{kindLabel(d)}</span>
               </div>
             ))}
+            {s.documents.length === 0 ? (
+              <div className="drop">
+                <Icon name="plus" />
+                <b>Kéo file vào đây</b>
+                <small>PDF, Markdown, Text, ảnh PNG, JPG, WEBP, GIF, SVG</small>
+                <button type="button" disabled={importing} title={busy} onClick={() => onAddFiles(s.id)}>
+                  Chọn file…
+                </button>
+              </div>
+            ) : (
+              <div className="part-adds">
+                <button
+                  type="button"
+                  disabled={importing}
+                  title={busy}
+                  aria-label={`Thêm file vào Mục ${s.title}`}
+                  onClick={() => onAddFiles(s.id)}
+                >
+                  <Icon name="plus" />
+                  Thêm file
+                </button>
+              </div>
+            )}
           </section>
         );
       })}

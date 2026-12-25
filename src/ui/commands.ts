@@ -46,7 +46,16 @@ export type BookSummary = {
   created_at: string;
   last_read_at: string | null;
 };
-export type DocumentItem = { id: number; title: string; status: ReadStatus };
+/** Loại file của Tài liệu, như cột `revisions.kind`. */
+export type DocKind = 'pdf' | 'word' | 'sheet' | 'slide' | 'md' | 'html' | 'txt' | 'epub' | 'image' | 'audio' | 'video';
+/** `page_count` là số Trang của PDF. */
+export type DocumentItem = {
+  id: number;
+  title: string;
+  status: ReadStatus;
+  kind: DocKind | null;
+  page_count: number | null;
+};
 export type Section = { id: number; title: string; documents: DocumentItem[] };
 /** Thông tin Sách và Mục lục. */
 export type BookDetail = BookSummary & { sections: Section[] };
@@ -83,3 +92,51 @@ export const sectionsReorder = (bookId: number, sectionIds: number[]) =>
 export const sectionDelete = (sectionId: number) => call<BookDetail>('section_delete', { section_id: sectionId });
 export const settingsGet = () => call<Settings>('settings_get');
 export const settingsUpdate = (changes: Partial<Settings>) => call<Settings>('settings_update', { changes });
+
+// Thêm file (US-09 tới US-13). Giao diện gửi từng file một: import_begin, đọc PDF bằng pdf.js, rồi import_commit.
+
+/** Một file sau `import_begin`. `duplicate`: đã có File gốc giống hệt, ở `found_in`, hoặc chỉ còn trong Thùng rác. */
+export type ImportItem = {
+  item_id: string | null;
+  file_name: string;
+  kind: DocKind | null;
+  state: 'ready' | 'duplicate' | 'rejected';
+  found_in: { book: string; section: string } | null;
+  in_trash: boolean;
+  error: ErrorShape | null;
+};
+/** Số Trang và chữ từng Trang của PDF, do pdf.js đọc. */
+export type Converted = { page_count: number; texts: { page_no: number; body: string }[] };
+/** pdf.js không mở được file: có password, hoặc hỏng. */
+export type ConvertFailure = 'password' | 'corrupt';
+export type ImportedDocument = {
+  id: number;
+  title: string;
+  section_id: number;
+  position: number;
+  kind: DocKind;
+  page_count: number | null;
+  status: ReadStatus;
+};
+
+/** Mỗi lần thêm tối đa bấy nhiêu file, như `max_files_per_import` của Rust. */
+export const MAX_FILES_PER_IMPORT = 100;
+
+export const importBegin = (sectionId: number, paths: string[]) =>
+  call<{ items: ImportItem[] }>('import_begin', { target: { section_id: sectionId }, paths });
+export const importCommit = (
+  itemId: string,
+  allowDuplicate: boolean,
+  converted: Converted | null,
+  failure: ConvertFailure | null,
+) =>
+  call<{ document: ImportedDocument; lost_bookmarks: number }>('import_commit', {
+    item_id: itemId,
+    allow_duplicate: allowDuplicate,
+    converted,
+    failure,
+  });
+/** Bỏ các file đã nhận mà chưa ghi. */
+export const importCancel = (itemIds: string[]) => call<null>('import_cancel', { item_ids: itemIds });
+/** Hộp thoại chọn file của Windows, chỉ hiện các loại app đọc được. Bấm Hủy thì trả về danh sách trống. */
+export const importPick = () => call<string[]>('import_pick');
