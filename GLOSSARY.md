@@ -29,5 +29,17 @@ Danh sách mọi **Mục** và **Tài liệu** của một quyển **Sách**, th
 _Tránh dùng_: menu, danh sách file
 
 **Chỗ đang đọc**:
-Vị trí đọc gần nhất, dùng chung cho mọi thiết bị.
+Vị trí đọc gần nhất trong một **Tài liệu**, app tự ghi nhớ.
 _Tránh dùng_: bookmark, tiến độ
+
+**Thư viện**:
+Toàn bộ **Sách** của người dùng, nằm trong một thư mục do người dùng chọn.
+_Tránh dùng_: kho, database, tủ sách
+
+**Thay file**:
+Đưa bản mới vào chỗ **File gốc** của một **Tài liệu**. Bản cũ vào **Thùng rác**.
+_Tránh dùng_: cập nhật, upload lại, sửa file
+
+**Thùng rác**:
+Nơi giữ những thứ đã xóa hoặc đã bị thay trong 30 ngày, khôi phục được trong thời gian đó.
+_Tránh dùng_: lưu trữ, archive

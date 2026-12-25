@@ -2,9 +2,9 @@
 
 Thư viện cá nhân: gom nhiều loại file (PDF, Word, Markdown, HTML, ảnh, text) thành từng quyển sách, mỗi sách có nhiều mục, để đọc liền mạch ngay trong app. Trước đây chủ sản phẩm chưa có cách lưu nào cố định, file nằm rải rác nhiều nơi.
 
-**Quy mô:** 1 người dùng · số sách và dung lượng chưa chốt · chạy trên máy cá nhân hoặc LAN · có mobile
+**Quy mô:** 1 người dùng · 1 máy Windows · không cần mạng · không có mobile, đăng nhập hay role
 
-**Giai đoạn:** bước 1. Đã duyệt: chưa có. Còn lại: chạy `/ba-spec` để hỏi đáp chốt yêu cầu.
+**Giai đoạn:** bước 1. Đã duyệt: chưa có. Còn lại: vòng hỏi đáp 3, rồi viết spec.
 
 ## Cách làm việc
 - Trả lời bằng tiếng Việt, câu ngắn, giữ thuật ngữ kỹ thuật tiếng Anh.
@@ -24,9 +24,9 @@ File chưa có nghĩa là chưa tới bước tạo ra nó.
 - Test chạy trên dữ liệu mẫu ở thư mục riêng, tách khỏi thư viện thật.
 
 ## Kiến trúc
-Stack chốt ở bước 1.
+Native app `.exe` bằng Tauri: Rust ở phía sau, HTML/CSS/TypeScript chạy trong WebView2. Lý do ở `docs/adr/0001-native-app-windows-bang-tauri.md`.
 
-Repo nằm trong OneDrive, OneDrive có thể khóa hoặc sync dở file đang ghi. Vì vậy database, file upload và backup đặt ở một thư mục ngoài OneDrive, đường dẫn lấy từ `.env`.
+Repo nằm trong OneDrive, OneDrive có thể khóa hoặc sync dở file đang ghi. Thư viện thật và thư viện dùng để test đều đặt ngoài OneDrive.
 
 ## Agent skills
 
