@@ -610,10 +610,18 @@ mod tests {
     #[test]
     fn mo_thu_vien_cu_thi_chep_library_db_roi_moi_nang_cap() {
         let m = Machine::new();
-        let path = library_at_version_0(&m, "DROP TABLE settings");
+        // Bản 0 chưa có bảng nào. Xóa theo thứ tự khóa ngoại.
+        let path = library_at_version_0(
+            &m,
+            "DROP TABLE reading_states; DROP TABLE documents; DROP TABLE sections; DROP TABLE book_tags;
+             DROP TABLE tags; DROP TABLE books; DROP TABLE trash_items; DROP TABLE blobs; DROP TABLE settings;",
+        );
+        let fresh = m.path("moi");
+        std::fs::create_dir_all(&fresh).unwrap();
+        drop(store::Db::create(&fresh).unwrap());
 
         assert_home(m.start_app().state(), &path);
-        assert_eq!(user_version(&path.join("library.db")), 1);
+        assert_eq!(user_version(&path.join("library.db")), user_version(&fresh.join("library.db")));
         assert_eq!(user_version(&store::copy_before_upgrade_path(&path)), 0, "bản chép là bản trước khi nâng");
         let files: Vec<_> = contents(&path).into_iter().map(|(p, _)| p).collect();
         assert_eq!(files, [store::copy_before_upgrade_path(&path), path.join("library.db")]);

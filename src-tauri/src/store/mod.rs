@@ -301,13 +301,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         drop(Db::create(dir.path()).unwrap());
         let v2 = [MIGRATIONS, &[ADD_NOTES]].concat();
-        let v3 = [MIGRATIONS, &[ADD_NOTES, "CREATE TABLE tags (id INTEGER PRIMARY KEY);"]].concat();
+        let v3 = [MIGRATIONS, &[ADD_NOTES, "CREATE TABLE marks (id INTEGER PRIMARY KEY);"]].concat();
         drop(Db::open_with(dir.path(), &v2).unwrap());
         drop(Db::open_with(dir.path(), &v3).unwrap());
 
         let copy = open_copy(dir.path());
         assert_eq!(user_version(&copy), v2.len() as i64);
-        assert!(has_table(&copy, "notes") && !has_table(&copy, "tags"));
+        assert!(has_table(&copy, "notes") && !has_table(&copy, "marks"));
         drop(copy);
         let others: Vec<_> = std::fs::read_dir(dir.path())
             .unwrap()

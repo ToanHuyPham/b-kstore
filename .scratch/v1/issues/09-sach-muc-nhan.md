@@ -23,7 +23,7 @@ Cột trái, màn hình chính có lưới Sách, tạo và sửa Sách, bìa t�
 - 16 command mới, có trong `build.rs`, `capabilities/main.json` và bảng API của spec. Command mới ngoài spec: `cover_pick` (hộp thoại chọn ảnh của Windows, gọi từ Rust như `folder_pick`).
 - Giao diện theo hướng B: cột trái có danh sách Sách và Mục lục của Sách đang mở, màn hình chính có lưới Sách, lọc Nhãn, chọn cách xếp; màn hình Sách; Sắp xếp Mục lục (kéo thả, nút Lên, Xuống); hộp Tạo Sách, Sửa Sách, Nhãn.
 
-Đã kiểm: `cargo test` (84 test, 30 test mới ở `services/books.rs`), `cargo clippy --all-targets`, `npm test` (56 test, 29 test mới ở `Library.test.tsx` đi qua từng tiêu chí US-04..08), `tsc`. Trên app thật (bản debug, thư mục tạm, UI Automation, chụp bằng PrintWindow): tạo Thư viện, màn hình trống, Tạo Sách, mở Sách, thêm hai Mục, đưa Mục lên, xóa Mục có hỏi lại, Xong, về màn hình chính, mở lại app vẫn còn Sách và Mục.
+Đã kiểm: `cargo test` (93 test sau khi rebase lên ticket 07 và 26, 30 test mới ở `services/books.rs`), `cargo clippy --all-targets`, `npm test` (56 test, 29 test mới ở `Library.test.tsx` đi qua từng tiêu chí US-04..08), `tsc`. Trên app thật (bản debug, thư mục tạm, UI Automation, chụp bằng PrintWindow): tạo Thư viện, màn hình trống, Tạo Sách, mở Sách, thêm hai Mục, đưa Mục lên, xóa Mục có hỏi lại, Xong, về màn hình chính, mở lại app vẫn còn Sách và Mục.
 
 Chưa kiểm trên app thật: chọn ảnh bìa (cần bấm trong hộp thoại của Windows), kéo thả Mục bằng chuột, Enter để thêm Nhãn. Ba việc này có test ở Rust và Vitest.
 
@@ -42,4 +42,6 @@ Chưa kiểm trên app thật: chọn ảnh bìa (cần bấm trong hộp thoạ
   - Xóa Mục đưa Mục và mọi Tài liệu trong đó vào Thùng rác 30 ngày, hỏi lại trước khi xóa. Sách chỉ còn một Mục thì không xóa được.
   - Tên trùng Sách khác: hộp Tạo Sách báo "Đã có Sách tên này." nhưng vẫn cho tạo. So không phân biệt hoa thường.
   - Bấm Tạo hai lần chỉ tạo một Sách: mỗi lần mở hộp có một `request_id`, Rust nhớ trong lúc Thư viện đang mở.
+
+**2026-12-25, sau khi rebase lên ticket 26.** Migration 0002 giờ đi qua đường nâng cấp của ticket 26: Thư viện tạo ở ticket 08 (bản 1) được chép thành `library-before-upgrade.db` rồi mới thêm bảng Sách. Sửa hai test của ticket 26 vì đụng bảng mới: test giả bản 0 giờ xóa mọi bảng, không chỉ `settings`, và so `user_version` với Thư viện vừa tạo thay vì số 1; test hai lần nâng cấp đổi bảng giả `tags` thành `marks`.
 
