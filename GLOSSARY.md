@@ -43,3 +43,44 @@ _Tránh dùng_: cập nhật, upload lại, sửa file
 **Thùng rác**:
 Nơi giữ những thứ đã xóa hoặc đã bị thay trong 30 ngày, khôi phục được trong thời gian đó.
 _Tránh dùng_: lưu trữ, archive
+
+**Khôi phục**:
+Đưa một thứ từ **Thùng rác** về chỗ cũ. Dựng lại cả **Thư viện** từ bản backup thì gọi đủ là **Khôi phục từ backup**.
+_Tránh dùng_: hoàn tác, undo, restore
+
+**Xóa hẳn**:
+Xóa khỏi **Thùng rác**, không lấy lại được trong app.
+_Tránh dùng_: dọn, purge
+
+**Bản đọc**:
+Bản app tạo ra từ **File gốc** để hiển thị Word, .md, HTML và .txt. PDF và ảnh hiển thị thẳng từ **File gốc**.
+_Tránh dùng_: bản xem trước, bản chuyển đổi
+
+**Nhãn**:
+Từ ngắn gắn vào **Sách** để lọc, ví dụ "Công việc", "Học".
+_Tránh dùng_: tag, danh mục, thể loại
+
+**Bookmark**:
+Một vị trí trong **Tài liệu** do người dùng đánh dấu, kèm một dòng ghi chú nếu muốn.
+_Tránh dùng_: đánh dấu trang, ghi chú, highlight
+
+**Trạng thái đọc**:
+**Chưa đọc**, **Đang đọc** hoặc **Đã đọc** của một **Tài liệu**.
+_Tránh dùng_: tiến độ, hoàn thành
+
+**Đọc tiếp**:
+Mở **Tài liệu** đọc gần nhất, đúng **Chỗ đang đọc**.
+
+**Xuất sách**:
+Chép mọi **File gốc** của một quyển **Sách** ra một folder, chia theo **Mục** và đánh số theo thứ tự đọc.
+_Tránh dùng_: tải sách, export
+
+**Backup**:
+Bản sao **Thư viện** ở một thư mục khác, dùng khi máy hỏng.
+_Tránh dùng_: sao lưu, đồng bộ
+
+## Vai trò
+
+**Chủ thư viện**:
+Người duy nhất dùng app, làm được mọi việc. Không có đăng nhập.
+_Tránh dùng_: user, admin, tài khoản

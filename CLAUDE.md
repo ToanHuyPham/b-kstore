@@ -4,7 +4,7 @@ Thư viện cá nhân: gom nhiều loại file (PDF, Word, Markdown, HTML, ảnh
 
 **Quy mô:** 1 người dùng · 1 máy Windows · không cần mạng · không có mobile, đăng nhập hay role
 
-**Giai đoạn:** bước 1. Đã duyệt: chưa có. Còn lại: vòng hỏi đáp 3, rồi viết spec.
+**Giai đoạn:** bước 2. Đã duyệt: bước 1 (25/12/2026). Còn lại: người dùng duyệt spec v0.1 và `docs/phan-quyen.md`.
 
 ## Cách làm việc
 - Trả lời bằng tiếng Việt, câu ngắn, giữ thuật ngữ kỹ thuật tiếng Anh.
@@ -19,8 +19,8 @@ File chưa có nghĩa là chưa tới bước tạo ra nó.
 - `docs/ban-nhap/index.html` (bước 2): spec.
 
 ## Quy tắc cứng
-Đang là đề xuất, chờ người dùng chốt ở bước 1.
-- File gốc đã upload luôn được giữ nguyên từng byte và tải lại được. Bản để đọc trong app là bản tạo ra từ file gốc.
+- App không tự gửi hay tải gì qua mạng. Nội dung file lạ không chạy được script và không gọi được command.
+- File gốc luôn được giữ nguyên từng byte và lấy ra lại được. Bản đọc tạo ra từ File gốc.
 - Test chạy trên dữ liệu mẫu ở thư mục riêng, tách khỏi thư viện thật.
 
 ## Kiến trúc

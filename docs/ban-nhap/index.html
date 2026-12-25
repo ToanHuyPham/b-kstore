@@ -1,0 +1,1031 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BookStore: user story, luồng và thiết kế hệ thống</title>
+<meta name="claude:search" content="Tài liệu thiết kế của BookStore, app Windows gom PDF, Word, Markdown, HTML và ảnh thành từng quyển sách để đọc. Gồm user story, hành trình, sơ đồ luồng, kiến trúc, database SQLite và danh sách command. Dạng trang dài, có mục mở ra đóng lại.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#F2F4F3,#0f1514);--sf:light-dark(#FFFFFF,#18201e);--ink:light-dark(#16201E,#e6ecea);--mu:light-dark(#5A6763,#9aa8a4);
+--ln:light-dark(#DDE3E1,#2b3532);--ac:light-dark(#0E7C66,#45c4a3);--act:light-dark(#E3F2EE,#16332c);--on:light-dark(#fff,#0b1311);
+--wa:light-dark(#B45309,#f2a65a);--wat:light-dark(#FEF3E7,#33240f);--dg:light-dark(#B42318,#f2867a);--dgt:light-dark(#FDECEA,#3a1a17);--pa:light-dark(#EEF1F0,#141b19)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Be Vietnam Pro",system-ui,sans-serif;overflow-x:clip}
+a{color:var(--ac)}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0 0 14px;font-weight:700}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.15;margin:0 0 6px}
+h3{font-size:19px;margin:30px 0 10px}
+h4{font-size:16px;margin:14px 0 6px}
+p{max-width:72ch}
+.lead{font-size:18px;max-width:60ch}
+.sub{color:var(--mu);margin:0 0 22px;max-width:80ch}
+.draft{display:inline-block;background:var(--act);color:var(--ac);font-weight:600;padding:4px 12px;border-radius:999px;font-size:14px;margin-bottom:16px}
+.hero{background:var(--sf);border-bottom:1px solid var(--ln)}
+.hg{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,460px);gap:48px;align-items:start}
+@media(max-width:900px){.hg{grid-template-columns:minmax(0,1fr)}}
+blockquote{margin:18px 0;padding:12px 16px;border-left:4px solid var(--ac);background:var(--bg);border-radius:0 12px 12px 0;max-width:62ch}
+.note{font-size:14px;color:var(--mu)}
+.tag{display:inline-block;background:var(--wat);color:var(--wa);font-size:13px;font-weight:600;padding:1px 8px;border-radius:6px;white-space:nowrap}
+.pr{display:inline-block;font-size:13px;font-weight:600;padding:1px 8px;border-radius:6px;white-space:nowrap;background:var(--pa);color:var(--mu)}
+.pr.p1{background:var(--act);color:var(--ac)}
+nav.scroll{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--ln);display:flex;gap:2px;padding:8px max(5vw,16px);white-space:nowrap}
+@media(max-width:900px){nav.scroll{position:static}}
+nav a{flex:none;color:var(--ink);text-decoration:none;padding:10px 12px;border-radius:10px;font-size:15px;font-weight:500}
+nav a:hover,nav a:focus-visible{background:var(--act);color:var(--ac);outline:none}
+section{border-bottom:1px solid var(--ln)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px}
+.card{background:var(--sf);border:1px solid var(--ln);border-radius:16px;padding:18px 20px}
+.card h4{margin-top:0}
+.card ul,.card ol{margin:6px 0 0;padding-left:20px}
+.card li{margin:3px 0}
+.card p{margin:6px 0}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;background:var(--sf);border-radius:12px;overflow:hidden;font-size:15px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--ln);vertical-align:top}
+th{background:var(--act);color:var(--ink);font-weight:600}
+tr:last-child td{border-bottom:0}
+code{font-size:14px;overflow-wrap:anywhere;background:var(--act);padding:1px 5px;border-radius:5px}
+.m{font-weight:700;color:var(--ac);font-size:13px;white-space:nowrap}
+.ref{font-size:13px;color:var(--mu)}
+.why{background:var(--act);border-radius:12px;padding:10px 14px;margin:0 0 8px}
+/* life */
+.lifew{background:var(--bg);border-radius:20px;padding:20px}
+.lifew h3{margin:0 0 14px}
+.life{list-style:none;margin:0;padding:0;display:grid;gap:0;counter-reset:l}
+.life li{counter-increment:l;display:grid;grid-template-columns:36px minmax(0,1fr);gap:12px;position:relative;padding-bottom:16px}
+.life li:last-child{padding-bottom:0}
+.life li::before{content:counter(l);display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--ac);color:var(--on);font-weight:700;position:relative;z-index:1}
+.life li:not(:last-child)::after{content:"";position:absolute;left:16px;top:34px;bottom:0;width:2px;background:var(--ln)}
+.life b{display:block}
+.who{display:inline-block;font-size:13px;font-weight:600;color:var(--ac);background:var(--act);border-radius:6px;padding:0 8px;margin-bottom:2px}
+.life h3{margin:0 0 14px}
+/* stories */
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px}
+.btn{font:inherit;font-size:15px;font-weight:600;border:1px solid var(--ln);background:var(--sf);color:var(--ink);border-radius:10px;padding:10px 14px;min-height:44px;cursor:pointer}
+.btn:hover,.btn:focus-visible{border-color:var(--ac);color:var(--ac);outline:none}
+.us{background:var(--sf);border:1px solid var(--ln);border-radius:16px;margin:0 0 10px}
+.us>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:baseline;padding:14px 18px;min-height:44px}
+.us>summary::-webkit-details-marker{display:none}
+.us>summary::after{content:"+";font-weight:700;color:var(--ac);font-size:20px;line-height:1;grid-column:3;grid-row:1}
+.us[open]>summary::after{content:"−"}
+.us>summary:focus-visible{outline:2px solid var(--ac);outline-offset:2px;border-radius:16px}
+.us .t{font-weight:700;font-size:17px}
+.us .meta{grid-column:2/4;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.us .st{grid-column:2/4;color:var(--mu);font-size:15px}
+.usb{padding:0 18px 16px}
+@media(min-width:700px){.usb{padding-left:84px}}
+.usb ol{margin:6px 0 0;padding-left:22px}
+.usb li{margin:5px 0}
+.usb li::marker{color:var(--ac);font-weight:700}
+/* journeys */
+.jr{margin-top:22px}
+.jr h3{margin:0 0 4px}
+.jr p{margin:0 0 10px;color:var(--mu)}
+td.n{font-weight:700;color:var(--ac);width:2.5em}
+/* figures */
+figure{margin:16px 0 0;background:var(--sf);border:1px solid var(--ln);border-radius:16px;padding:16px}
+figure svg{display:block;width:100%;height:auto;color:var(--ink)}
+figcaption{color:var(--mu);font-size:14px;margin-top:10px;max-width:90ch}
+.wide{min-width:760px}
+.fg{display:grid;grid-template-columns:minmax(0,1fr);gap:0}
+/* system */
+.layers{display:grid;gap:8px;margin-top:10px}
+.layers div{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr);gap:12px;background:var(--sf);border:1px solid var(--ln);border-radius:12px;padding:12px 16px}
+.layers b{color:var(--ac)}
+@media(max-width:600px){.layers div{grid-template-columns:minmax(0,1fr)}}
+.mech{counter-reset:k;list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px}
+.mech li{counter-increment:k;background:var(--sf);border:1px solid var(--ln);border-radius:14px;padding:14px 18px}
+.mech b{display:block;margin-bottom:4px}
+.mech b::before{content:counter(k) ". ";color:var(--ac)}
+/* db */
+.tb{background:var(--sf);border:1px solid var(--ln);border-radius:16px;margin:0 0 10px}
+.tb>summary{cursor:pointer;padding:14px 18px;min-height:44px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline}
+.tb>summary:focus-visible{outline:2px solid var(--ac);border-radius:16px}
+.tb>summary code{font-size:15px;font-weight:700}
+.tbb{padding:0 18px 16px}
+.tbb table{border:1px solid var(--ln)}
+.tbb ul{margin:10px 0 0;padding-left:20px;font-size:15px}
+/* api */
+.ex{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:16px;margin-top:10px}
+.ex .card h4{display:flex;justify-content:space-between;gap:8px;align-items:center}
+pre{background:var(--bg);border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.5;margin:6px 0 10px;white-space:pre}
+.cp{font:inherit;font-size:13px;font-weight:600;border:1px solid var(--ln);background:var(--sf);color:var(--ink);border-radius:8px;padding:6px 10px;min-height:36px;cursor:pointer}
+.cp:focus-visible{outline:2px solid var(--ac)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--ln)}.stack td{display:flow-root;border:0;padding:3px 10px;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:600;color:var(--mu)}.stack td:empty{display:none}}
+footer{padding:28px max(5vw,16px);color:var(--mu);font-size:14px}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band hero" id="tong-quan">
+ <div class="in hg">
+  <div>
+   <span class="draft">Bản v0.1 · 25/12/2026</span>
+   <h1>BookStore: user story, luồng và thiết kế hệ thống</h1>
+   <p class="lead">App Windows gom nhiều loại file thành từng quyển Sách để đọc liền mạch. Chạy trên một máy, không cần mạng, không cần đăng nhập. Tài liệu đi từ người dùng muốn gì, tới họ đi qua app thế nào, rồi tới cách app được xây.</p>
+   <blockquote>"tôi muốn làm 1 sản phẩm để lưu trữ những trang pdf hay word hay .md hay html, để lưu trữ kiểu dạng quyển sách, trong quyển sách đó có nhiều trang phần,...."<br><span class="note">Yêu cầu gốc. Bổ sung khi làm rõ: app <code>.exe</code> viết bằng Rust và Tauri, một người dùng, không có mobile; thêm ảnh và .txt; đọc được ngay trong app là điều quan trọng nhất.</span></blockquote>
+   <p class="note">Tên người, tên Sách và số liệu trong tài liệu là dữ liệu mẫu.</p>
+  </div>
+  <div class="lifew">
+  <h3>Một file đi qua app</h3>
+  <ol class="life">
+   <li><div><span class="who">Chủ thư viện</span><b>Tạo Sách, chia Mục, kéo file vào</b></div></li>
+   <li><div><span class="who">App</span><b>Kiểm file, giữ nguyên File gốc, tạo Bản đọc</b></div></li>
+   <li><div><span class="who">Chủ thư viện</span><b>Đọc trong app, bấm Tiếp như lật sách</b></div></li>
+   <li><div><span class="who">App</span><b>Nhớ Chỗ đang đọc, cho tìm cả nội dung bên trong</b></div></li>
+   <li><div><span class="who">Chủ thư viện</span><b>Thay file khi có bản mới, hoặc xóa vào Thùng rác</b></div></li>
+   <li><div><span class="who">App</span><b>Backup mỗi ngày sang thư mục khác</b></div></li>
+  </ol>
+  </div>
+ </div>
+</header>
+
+<nav class="scroll" aria-label="Mục lục">
+ <a href="#story">User story</a><a href="#hanh-trinh">Hành trình</a><a href="#luong">Luồng</a><a href="#he-thong">Kiến trúc</a><a href="#database">Database</a><a href="#api">API</a>
+</nav>
+
+<section class="band" id="story"><div class="in">
+ <h2 id="storyh">User story</h2>
+ <p class="sub">1. Mỗi story có một câu "Là…, tôi muốn…, để…" và các tiêu chí chấp nhận. Tiêu chí ghi cả chỗ app chặn lỗi trước khi người dùng kịp sai, nên kiểm thử được từng dòng. Mức ưu tiên: Phải có, Nên có, Có thì tốt.</p>
+ <h3 style="margin-top:0">Một người dùng, ba bên cần tách quyền</h3>
+ <div class="cols" id="roles"></div>
+ <p class="note">Bảng quyền từng tác vụ nằm ở <code>docs/phan-quyen.md</code>.</p>
+ <h3>Danh sách story</h3>
+ <div class="tools"><button class="btn" type="button" id="openall">Mở tất cả tiêu chí</button><button class="btn" type="button" id="closeall">Đóng tất cả</button></div>
+ <div id="stories"></div>
+</div></section>
+
+<section class="band" id="hanh-trinh"><div class="in">
+ <h2 id="jrh">Hành trình</h2>
+ <p class="sub">2. Minh dùng app theo từng bước, kèm việc app làm ở mỗi bước. Cột cuối dẫn tới story tương ứng. Tên người và số liệu là dữ liệu mẫu.</p>
+ <div id="journeys"></div>
+</div></section>
+
+<section class="band" id="luong"><div class="in">
+ <h2>Bốn sơ đồ luồng: mở app, thêm file, vòng đời Tài liệu, Thay file</h2>
+ <p class="sub">3. Ô đỏ là nhánh lỗi, đường đứt là việc chạy nền hoặc phản hồi. Màn hình hẹp thì kéo ngang để xem hết sơ đồ.</p>
+ <h3>Luồng mở app</h3>
+ <figure><div class="scroll"><svg class="wide" viewBox="0 0 900 880" role="img" aria-label="Sơ đồ mở app: kiểm app đang chạy, kiểm Thư viện, dọn dẹp rồi vào màn hình chính" id="f-open"></svg></div>
+ <figcaption>Kiểm Thư viện xong mới dọn Thùng rác, để không xóa gì khi dữ liệu đang có vấn đề. Backup chạy sau cùng ở nền nên không làm chậm lúc mở. Story: US-01, US-02, US-03, US-30, US-33.</figcaption></figure>
+
+ <h3>Luồng thêm file</h3>
+ <figure><div class="scroll"><svg class="wide" viewBox="0 0 1000 1000" role="img" aria-label="Sơ đồ thêm file: giao diện gửi danh sách file, Rust kiểm từng file, giao diện đổi sang Bản đọc, Rust ghi trong một giao dịch" id="f-main"></svg></div>
+ <figcaption>Mỗi file đi riêng một lượt, nên một file hỏng không kéo theo file khác. PDF hoặc Word hỏng lộ ra ở bước đổi sang Bản đọc, khi đó app báo <code>FILE_CORRUPT</code> và xóa bản trong <code>tmp/</code>. File được ghi ra đĩa trước, database ghi sau: tắt app giữa chừng thì chỉ còn file thừa, lần mở sau app tự dọn. Story: US-09 tới US-13.</figcaption></figure>
+
+ <div class="fg">
+  <div>
+   <h3>Vòng đời Tài liệu và Trạng thái đọc</h3>
+   <figure><div class="scroll"><svg style="min-width:760px;max-width:1000px" viewBox="0 0 1000 360" role="img" aria-label="Tài liệu nằm trong Sách, vào Thùng rác, rồi khôi phục hoặc xóa hẳn. Trạng thái đọc đi từ Chưa đọc, Đang đọc tới Đã đọc" id="f-state"></svg></div>
+   <figcaption>Nằm trong Thùng rác được lưu bằng cột <code>trash_id</code>. Trạng thái đọc không lưu riêng mà suy ra: có <code>finished_at</code> là Đã đọc, chỉ có <code>last_read_at</code> là Đang đọc, trống cả hai là Chưa đọc.</figcaption></figure>
+  </div>
+  <div>
+   <h3>Tuần tự Thay file</h3>
+   <figure><div class="scroll"><svg style="min-width:760px;max-width:1000px" viewBox="0 0 980 410" role="img" aria-label="Các bước Thay file giữa giao diện, Rust, thư mục thư viện và SQLite" id="f-seq"></svg></div>
+   <figcaption>Bản cũ vào Thùng rác, bản mới lên thay và Bookmark được dò lại, tất cả trong cùng một giao dịch. Lỗi ở bất kỳ bước nào thì bản cũ vẫn đang dùng, không mất gì. Story: US-27.</figcaption></figure>
+  </div>
+ </div>
+</div></section>
+
+<section class="band" id="he-thong"><div class="in">
+ <h2>Một app Windows, mọi dữ liệu nằm trong một thư mục của bạn</h2>
+ <p class="sub">4. Kiến trúc, công nghệ, cách chia mã nguồn và các cơ chế giữ cho app đúng.</p>
+ <figure><div class="scroll"><svg class="wide" viewBox="0 0 1000 370" role="img" aria-label="Giao diện trong WebView2 gọi lõi Rust, lõi Rust đọc ghi SQLite, thư mục file và thư mục backup" id="f-arch"></svg></div>
+ <figcaption>App không mở cổng mạng và không có mã gọi mạng. Việc chạy nền duy nhất là backup, chỉ chạy khi app đang mở. WebView2 là thành phần của Windows, do Windows tự cập nhật.</figcaption></figure>
+
+ <h3>Công nghệ</h3>
+ <div class="scroll"><table class="stack"><thead><tr><th>Phần</th><th>Chọn</th><th>Vì sao</th></tr></thead><tbody>
+  <tr><td><b>Khung app</b></td><td>Tauri 2, Rust</td><td>Ra file <code>.exe</code> nhỏ vì dùng WebView2 có sẵn trong Windows 11. Đã bỏ web app trong LAN và Rust 100%, lý do ở <code>docs/adr/0001</code></td></tr>
+  <tr><td><b>Giao diện</b></td><td>React, TypeScript, Vite</td><td>Nhiều thư viện đọc file chạy sẵn trong môi trường này</td></tr>
+  <tr><td><b>Database</b></td><td>SQLite (rusqlite), chế độ WAL</td><td>Một file, không phải cài server, chịu được mất điện giữa chừng</td></tr>
+  <tr><td><b>Tìm kiếm</b></td><td>SQLite FTS5</td><td>Nằm ngay trong database, không cần thêm chương trình</td></tr>
+  <tr><td><b>PDF</b></td><td>pdf.js</td><td>Giữ đúng Trang gốc, biết đang ở Trang nào, lấy được chữ để tìm kiếm. Trình đọc PDF có sẵn của Edge không cho biết đang ở Trang nào</td></tr>
+  <tr><td><b>Word</b></td><td>mammoth.js</td><td>Đổi .docx sang HTML gọn, giữ tiêu đề, bảng, ảnh. Bố cục phức tạp có thể lệch</td></tr>
+  <tr><td><b>.md và HTML</b></td><td>comrak, ammonia (Rust)</td><td>Đổi Markdown sang HTML, rồi bỏ script và thẻ nguy hiểm ở phía Rust</td></tr>
+  <tr><td><b>Bộ cài</b></td><td>NSIS, cài cho riêng tài khoản Windows</td><td>Một file <code>.exe</code>, không cần quyền admin</td></tr>
+ </tbody></table></div>
+
+ <h3>Chia mã nguồn theo lớp</h3>
+ <p class="note">Bốn lớp đầu là Rust, nằm trong <code>src-tauri/src/</code>. Hai lớp sau là TypeScript, nằm trong <code>src/</code>.</p>
+ <div class="layers">
+  <div><b>commands/</b><span>Nhận lời gọi từ giao diện, kiểm dạng dữ liệu, gọi services, đổi lỗi thành mã và câu báo.</span></div>
+  <div><b>services/</b><span>Toàn bộ quy tắc và giao dịch. Không biết gì về Tauri nên test được bằng <code>cargo test</code>.</span></div>
+  <div><b>store/</b><span>Câu SQL và migration.</span></div>
+  <div><b>files/</b><span>Đọc, ghi, băm file; dọn <code>tmp/</code>; đường dẫn trong thư mục thư viện.</span></div>
+  <div><b>ui/</b><span>Giao diện React: màn hình chính, Sách, màn hình đọc, Thùng rác, Cài đặt.</span></div>
+  <div><b>convert/</b><span>Web Worker chạy pdf.js và mammoth.js để tạo Bản đọc và lấy chữ, không làm đứng giao diện.</span></div>
+ </div>
+
+ <h3>Thư mục thư viện</h3>
+ <pre>C:\Users\{tên}\BookStore\
+├── library.db              Sách, Mục, Bookmark, chỉ mục tìm kiếm
+├── originals\ab\ab3f…      File gốc, đặt tên theo SHA-256
+├── views\{revision_id}\    Bản đọc: index.html và ảnh
+└── tmp\                    File đang thêm dở, dọn mỗi lần mở app</pre>
+
+ <h3>Mô-đun</h3>
+ <div class="scroll"><table class="stack"><thead><tr><th>Mô-đun</th><th>Lo việc</th><th>Bảng chính</th><th>Story</th></tr></thead><tbody id="mods"></tbody></table></div>
+
+ <h3>Các cơ chế giữ cho app đúng</h3>
+ <ol class="mech">
+  <li><b>File gốc không bao giờ bị sửa</b>File được chép vào <code>originals/</code> với tên là SHA-256 của chính nó, đặt chỉ đọc. PDF và ảnh được hiển thị thẳng từ File gốc ở chế độ chỉ đọc, loại khác dùng Bản đọc. Cần kiểm tra thì băm lại và so với tên file.</li>
+  <li><b>Thêm file: đủ hoặc không có gì</b>Ghi file vào <code>tmp/</code>, đẩy hết xuống đĩa, chuyển sang <code>originals/</code>, sau cùng mới COMMIT database. Mất điện trước COMMIT thì chỉ dư file. Lúc mở app, file không có dòng nào trong database trỏ tới sẽ bị xóa.</li>
+  <li><b>Bấm hai lần vẫn một Tài liệu</b>Mỗi file đang thêm có một <code>item_id</code> chỉ dùng được một lần. <code>import_commit</code> gửi lại cùng <code>item_id</code> thì nhận lại đúng Tài liệu đã tạo.</li>
+  <li><b>Một cửa ghi</b>Mọi thao tác ghi đi qua một kết nối SQLite duy nhất, xếp hàng lần lượt. App chỉ chạy một bản, và thư mục thư viện có khóa để hai bản app không cùng mở.</li>
+  <li><b>Nội dung lạ bị nhốt lại</b>Ba lớp: Rust bỏ script, <code>on…=</code>, iframe, form; khung đọc là iframe <code>sandbox</code> không có <code>allow-scripts</code>; CSP của khung chỉ cho ảnh và CSS nằm trong chính Tài liệu. Lọt một lớp vẫn còn hai lớp.</li>
+  <li><b>Thùng rác theo lượt xóa</b>Mỗi lần xóa tạo một dòng <code>trash_items</code>, mọi thứ bị xóa trong lượt đó mang cùng <code>trash_id</code>. Nhờ vậy xóa Sách có 40 Tài liệu chỉ hiện một dòng, và khôi phục về đúng như trước lúc xóa.</li>
+  <li><b>Vị trí theo nội dung, không theo pixel</b>PDF nhớ số Trang và độ cao trong Trang. Loại khác nhớ vị trí ký tự kèm một đoạn chữ xung quanh. Đổi cỡ chữ hay kích thước cửa sổ thì vẫn về đúng chỗ.</li>
+  <li><b>Tìm không dấu</b>Chữ được bỏ dấu, đổi đ thành d, đổi thường trước khi đưa vào FTS5; từ khóa cũng qua đúng hàm đó. Mỗi ký tự đổi thành đúng một ký tự, nên đoạn trích lấy lại được từ bản có dấu.</li>
+  <li><b>Backup đủ mới tính</b>File <code>manifest.json</code> được ghi sau cùng. Bản không có manifest coi như chưa xong và không hiện trong danh sách khôi phục. Database được chép bằng Backup API của SQLite nên không dở dang.</li>
+  <li><b>Khôi phục không ghi đè</b>Khôi phục từ backup luôn tạo Thư viện ở một thư mục trống. Thư viện đang có vẫn nằm nguyên chỗ cũ.</li>
+ </ol>
+
+ <h3>Cần thử sớm, trước khi code nhiều</h3>
+ <div class="cols">
+  <div class="card"><h4>PDF 300 MB</h4><p>pdf.js phải đọc từng đoạn qua protocol riêng của Tauri, không nạp cả file vào bộ nhớ. Chưa thử trên máy thật.</p></div>
+  <div class="card"><h4>Word thật của bạn</h4><p>Lấy 5–10 file .docx bạn đang dùng, xem mammoth.js đổi ra có dễ đọc không.</p></div>
+  <div class="card"><h4>Build ra .exe</h4><p>Máy đã có Rust, Node và WebView2. Chưa thấy linker C++ của Visual Studio trong PATH, cần có trước ticket đầu tiên.</p></div>
+ </div>
+</div></section>
+
+<section class="band" id="database"><div class="in">
+ <h2 id="dbh">Database</h2>
+ <p class="sub">5. ERD, rồi định nghĩa từng bảng: kiểu, ràng buộc, chỉ mục. Xóa trong app là gắn <code>trash_id</code>, dòng chỉ bị xóa thật khi Xóa hẳn.</p>
+ <figure><div class="scroll"><svg class="wide" viewBox="0 0 1000 780" role="img" aria-label="Sơ đồ quan hệ các bảng, documents ở trung tâm" id="erds"></svg></div>
+ <figcaption>Cột <code>trash_id</code> ở <code>books</code>, <code>sections</code>, <code>documents</code> và <code>revisions</code> đều trỏ về <code>trash_items</code>; sơ đồ chỉ vẽ một đường cho gọn. <code>books.cover_hash</code> trỏ về <code>blobs</code>. <code>settings</code> và <code>backups</code> đứng riêng.</figcaption></figure>
+ <h3>Định nghĩa bảng</h3>
+ <div class="tools"><button class="btn" type="button" id="dbopen">Mở tất cả bảng</button></div>
+ <div id="tables"></div>
+ <h3>Giá trị mặc định trong bảng settings</h3>
+ <p class="note">Màn hình Cài đặt đổi được: <code>theme</code>, <code>font_size</code>, <code>pdf_zoom</code>, <code>books_sort</code>, <code>backup_folder</code>. Các giá trị còn lại chưa có chỗ chỉnh trên giao diện. Cố định trong mã: tên tối đa 200 ký tự, mô tả 500, Nhãn 30, ghi chú Bookmark 200, mỗi Sách tối đa 10 Nhãn, 5 mức cỡ chữ (14, 16, 18, 20, 24), PDF phóng từ 50% tới 300%. Đường dẫn Thư viện nằm trong <code>%APPDATA%\BookStore\config.json</code>, vì phải biết nó trước khi mở database.</p>
+ <div class="scroll"><table class="stack"><thead><tr><th>key</th><th>Mặc định</th><th>Dùng ở</th></tr></thead><tbody id="sets"></tbody></table></div>
+</div></section>
+
+<section class="band" id="api"><div class="in">
+ <h2 id="apih">API</h2>
+ <p class="sub">6. App không có HTTP API. Giao diện gọi Rust qua Tauri: <code>command</code> là lời gọi có trả lời, <code>event</code> là tin Rust báo cho giao diện, <code>protocol</code> là địa chỉ nội bộ để nạp file. Tất cả chỉ cửa sổ chính gọi được, khung đọc không gọi được. Tên trường snake_case, giờ là ISO 8601 theo UTC, giao diện đổi sang giờ Windows.</p>
+ <div id="apis"></div>
+ <h3>Ví dụ lời gọi và phản hồi</h3>
+ <div class="ex" id="exs"></div>
+ <h3>Lỗi</h3>
+ <p class="note">Mọi lỗi có dạng <code>{"code", "message", "details"}</code>. <code>message</code> là câu hiện thẳng cho người dùng; <code>details</code> chứa dữ liệu thêm.</p>
+ <div class="scroll"><table class="stack"><thead><tr><th>Nhóm</th><th>Khi nào</th><th>Mã</th></tr></thead><tbody id="errs"></tbody></table></div>
+</div></section>
+
+<footer>Bản v0.1, 25/12/2026. Bản đầu tiên, viết từ ba vòng hỏi đáp. Bản sau sẽ ghi "So với v0.1: …" ở đây.</footer>
+<script>
+{
+const $=id=>document.getElementById(id);
+const usl=s=>s.replace(/US-(\d+)/g,(m,n)=>`<a href="#us-${n}">${m}</a>`);
+const tbl=(h,r,cls='stack')=>`<div class="scroll"><table class="${cls}"><thead><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${r.map(x=>`<tr>${x.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+const HUB='documents'; // tên bảng trung tâm: viền xanh trong ERD, mở sẵn trong Định nghĩa bảng
+
+/* ---------- roles ---------- [tên, là ai, làm được gì, vì sao] */
+const RO=[
+['Chủ thư viện','Người đang ngồi trước máy','Làm được mọi việc trong app. Không có đăng nhập, không có role khác.','app chỉ chạy trên một máy và không mở cổng mạng. Ai mở được tài khoản Windows này thì dùng được app.'],
+['App tự làm','Việc chạy khi mở app hoặc chạy nền','Ghi Chỗ đang đọc, đổi Trạng thái đọc khi mở hoặc đọc tới cuối, backup mỗi ngày, xóa hẳn thứ đã quá hạn trong Thùng rác.','không ai bấm nút, nên chỉ được làm đúng vài việc đã liệt kê.'],
+['Nội dung file','Chữ, ảnh, link, script bên trong Tài liệu','Chỉ được hiển thị. Không chạy script, không tải gì từ mạng, không gọi được app.','file có thể lấy từ mạng, nên coi như không tin được.']];
+$('roles').innerHTML=RO.map(r=>`<div class="card"><h4>${r[0]}</h4><p class="ref">${r[1]}</p><p>${r[2]}</p><p class="why"><b>Vì sao:</b> ${r[3]}</p></div>`).join('');
+
+/* ---------- stories ---------- */
+const ME='Chủ thư viện',AP0='App tự làm';
+const E=[
+['Cài đặt và mở Thư viện',[
+{id:'01',t:'Tạo Thư viện lần đầu',w:ME,pr:1,as:'chủ thư viện',want:'chọn nơi lưu Thư viện ngay lần mở đầu tiên',so:'biết chắc dữ liệu của mình nằm ở đâu',ac:[
+ 'Chưa có Thư viện nào thì app mở màn hình Bắt đầu với ba lựa chọn: Tạo Thư viện mới, Mở Thư viện có sẵn (US-02), Khôi phục từ backup (US-35).',
+ 'Tạo mới: ô đường dẫn điền sẵn <code>C:\\Users\\{tên}\\BookStore</code>, đổi được bằng nút Chọn thư mục. Thư mục chưa có thì app tự tạo.',
+ 'Chọn thư mục nằm trong OneDrive thì hiện cảnh báo vàng "OneDrive có thể làm hỏng database khi đang sync. Nên chọn thư mục khác." Vẫn tạo được nếu bấm Vẫn dùng thư mục này.',
+ 'Thư mục đang có file khác thì nút Tạo tắt và báo "Thư mục này đang có file khác. Hãy chọn thư mục trống."',
+ 'Không ghi được vào thư mục thì báo "Không ghi được vào thư mục này. Hãy chọn thư mục khác."',
+ 'Tạo xong thì vào màn hình chính, có nút Tạo Sách đầu tiên và lời nhắc chọn thư mục backup (US-33).']},
+{id:'02',t:'Mở Thư viện có sẵn, xử lý khi không mở được',w:ME,pr:1,as:'chủ thư viện',want:'mở lại Thư viện đã có, kể cả khi thư mục bị chuyển chỗ',so:'không tưởng là mất dữ liệu',ac:[
+ 'Những lần sau app tự mở Thư viện đã dùng gần nhất, không hỏi lại.',
+ 'Không thấy thư mục (rút ổ ngoài, đổi tên) thì báo "Không tìm thấy Thư viện ở {đường dẫn}." với ba nút: Thử lại, Chọn thư mục khác, Khôi phục từ backup. App không tự tạo Thư viện trống thay vào.',
+ 'Chọn thư mục không phải Thư viện thì báo "Thư mục này không có Thư viện BookStore."',
+ 'Database hỏng thì báo "Thư viện bị hỏng, không mở được. Hãy khôi phục từ backup." và không ghi gì thêm vào thư mục đó.',
+ 'Thư viện do bản app mới hơn tạo ra thì báo "Thư viện này cần bản BookStore mới hơn." và không mở.',
+ 'Muốn đổi chỗ Thư viện: tắt app, chuyển cả thư mục bằng File Explorer, rồi mở app và chọn thư mục mới.']},
+{id:'03',t:'Chỉ có một cửa sổ',w:AP0,pr:2,as:'chủ thư viện',want:'bấm icon lần nữa thì thấy lại cửa sổ đang mở',so:'không bị hai cửa sổ cùng sửa một Thư viện',ac:[
+ 'App đang chạy mà mở lần hai thì cửa sổ đang có được đưa lên trước, không mở thêm.',
+ 'App nhớ vị trí và kích thước cửa sổ lần trước. Màn hình cũ không còn (rút màn hình phụ) thì cửa sổ hiện ở màn hình chính của Windows.',
+ 'Thư viện đang được mở ở tài khoản Windows khác thì báo "Thư viện đang được mở ở nơi khác. Hãy đóng ở đó trước."']}]],
+['Sách, Mục và Nhãn',[
+{id:'04',t:'Xem danh sách Sách',w:ME,pr:1,as:'chủ thư viện',want:'thấy mọi quyển Sách với bìa và tiến độ đọc',so:'chọn nhanh quyển cần mở',ac:[
+ 'Mỗi Sách hiện bìa, tên, số Tài liệu và số đã đọc, ví dụ "5/12 đã đọc".',
+ 'Sắp xếp được theo Mới đọc gần đây (mặc định) hoặc Tên A–Z. Sách chưa đọc lần nào xếp theo ngày tạo, sau các Sách đã đọc. App nhớ cách sắp xếp đã chọn.',
+ 'Chưa có Sách nào thì hiện "Chưa có Sách nào." và nút Tạo Sách.',
+ 'Trên cùng có nút Đọc tiếp (US-19) khi đã từng đọc ít nhất một Tài liệu.']},
+{id:'05',t:'Tạo Sách',w:ME,pr:1,as:'chủ thư viện',want:'tạo một quyển Sách mới',so:'có chỗ gom các file cùng chủ đề',ac:[
+ 'Tên bắt buộc, 1 đến 200 ký tự, có bộ đếm. Tên trống hoặc toàn dấu cách thì nút Tạo tắt. Mô tả không bắt buộc, tối đa 500 ký tự.',
+ 'Tên trùng với Sách khác vẫn tạo được, nhưng dưới ô tên hiện "Đã có Sách tên này."',
+ 'Sách mới có sẵn một Mục tên "Nội dung", để thêm file được ngay. Đổi tên hoặc thêm Mục sau (US-08).',
+ 'Bấm Tạo hai lần thì vẫn chỉ có một Sách.']},
+{id:'06',t:'Sửa thông tin và bìa Sách',w:ME,pr:2,as:'chủ thư viện',want:'đổi tên, mô tả và ảnh bìa',so:'nhìn vào là nhận ra quyển nào',ac:[
+ 'Tên và mô tả theo đúng quy tắc của US-05.',
+ 'Ảnh bìa nhận .png, .jpg, .webp, tối đa 10 MB. File khác loại hoặc quá lớn thì báo "Ảnh bìa phải là PNG, JPG hoặc WEBP, tối đa 10 MB."',
+ 'Không có ảnh bìa thì app tự vẽ bìa một màu có tên Sách. Màu giữ cố định cho từng Sách.',
+ 'Nút Bỏ ảnh bìa đưa về bìa tự vẽ.']},
+{id:'07',t:'Gắn Nhãn và lọc theo Nhãn',w:ME,pr:2,as:'chủ thư viện',want:'gắn Nhãn như "Công việc", "Học" cho Sách',so:'lọc nhanh khi có nhiều Sách',ac:[
+ 'Gõ vào ô Nhãn thì gợi ý Nhãn đã có. Enter để thêm Nhãn mới. Mỗi Nhãn 1 đến 30 ký tự, mỗi Sách tối đa 10 Nhãn; đủ 10 thì ô nhập tắt.',
+ 'Không phân biệt hoa thường: đã có "Học" thì gõ "học" sẽ dùng lại Nhãn cũ.',
+ 'Bấm một Nhãn ở danh sách Sách thì chỉ hiện Sách có Nhãn đó, bấm lần nữa thì bỏ lọc.',
+ 'Đổi tên Nhãn thì mọi Sách đổi theo. Đổi thành tên đã có thì báo "Đã có Nhãn này." Xóa Nhãn chỉ gỡ Nhãn, Sách giữ nguyên, và không qua Thùng rác.']},
+{id:'08',t:'Tạo, đổi tên và xếp thứ tự Mục',w:ME,pr:1,as:'chủ thư viện',want:'chia Sách thành nhiều Mục',so:'mục lục rõ ràng như sách thật',ac:[
+ 'Tên Mục bắt buộc, 1 đến 200 ký tự. Mục mới nằm cuối Sách.',
+ 'Kéo thả để đổi thứ tự Mục. Không kéo được chuột thì dùng nút Lên, Xuống.',
+ 'Mục trống vẫn hiện trong Mục lục với chữ "Chưa có Tài liệu".',
+ 'Mục không chứa Mục con.',
+ 'Sách luôn còn ít nhất một Mục: chỉ còn một Mục thì nút Xóa Mục tắt.']}]],
+['Đưa file vào Sách',[
+{id:'09',t:'Thêm nhiều file vào Mục',w:ME,pr:1,as:'chủ thư viện',want:'kéo thả nhiều file khác loại vào một Mục',so:'gom tài liệu thành Sách thật nhanh',ac:[
+ 'Kéo thả từ File Explorer vào một Mục, hoặc bấm Thêm file. Hộp chọn file chỉ hiện các loại được nhận: .pdf, .docx, .md, .html, .htm, .txt, .png, .jpg, .jpeg, .webp, .zip.',
+ 'Mỗi lần tối đa 100 file. Nhiều hơn thì báo "Mỗi lần thêm tối đa 100 file. Bạn đang chọn {n} file." và chưa thêm file nào.',
+ 'File mới nằm cuối Mục, xếp theo tên với số đọc như số: 1, 2, 10. Tên Tài liệu lấy từ tên file, bỏ đuôi.',
+ 'Trong lúc thêm có thanh tiến độ "Đang thêm 4/12" và nút Dừng. Bấm Dừng thì file đã xong được giữ, file còn lại bỏ qua. Vẫn đọc và bấm chỗ khác được.',
+ 'App chép file vào Thư viện. File ban đầu của bạn không bị di chuyển hay xóa.',
+ 'Xong thì hiện tổng kết, ví dụ "Đã thêm 11 file. 1 file không thêm được." kèm danh sách và lý do.']},
+{id:'10',t:'Từ chối file không đọc được',w:AP0,pr:1,as:'chủ thư viện',want:'biết rõ file nào không vào được và vì sao',so:'tự xử lý rồi thêm lại',ac:[
+ 'Loại file được nhận biết theo nội dung, không chỉ theo đuôi. File .exe đổi tên thành .pdf bị từ chối: "File này không phải PDF."',
+ 'File .doc đời cũ: "Hãy mở bằng Word và lưu thành .docx rồi thêm lại." Loại khác: "BookStore chưa đọc được loại file {đuôi}."',
+ 'File lớn hơn 300 MB: "File nặng {x} MB, tối đa 300 MB." File trống: "File không có nội dung."',
+ 'PDF hoặc Word có password: "File này có password. Hãy bỏ password rồi thêm lại."',
+ 'File hỏng: "Không mở được file, có thể file đã hỏng." File đang bị app khác khóa hoặc chưa tải về từ OneDrive: "Không đọc được file. Hãy đóng app đang mở file này rồi thử lại."',
+ 'File lỗi không làm dừng các file còn lại.']},
+{id:'11',t:'Báo file trùng',w:ME,pr:2,as:'chủ thư viện',want:'được báo khi thêm một file đã có',so:'Thư viện không đầy bản giống nhau',ac:[
+ 'Trùng nghĩa là nội dung giống hệt từng byte, không xét tên file.',
+ 'Báo "File này đã có trong Sách {sách}, Mục {mục}." với hai nút Bỏ qua và Vẫn thêm. Nhiều file trùng thì có ô "Làm vậy với các file trùng còn lại".',
+ 'Chọn Vẫn thêm thì có hai Tài liệu riêng, mỗi cái có tên, Bookmark và Chỗ đang đọc riêng. Trên đĩa chỉ lưu một File gốc.',
+ 'File chỉ còn trong Thùng rác thì báo "File này đang ở trong Thùng rác." với hai nút Khôi phục và Vẫn thêm.']},
+{id:'12',t:'Thêm .md hoặc HTML có ảnh đi kèm',w:ME,pr:1,as:'chủ thư viện',want:'đưa một file .md hoặc HTML vào cùng ảnh của nó',so:'mở ra đọc thì không bị mất hình',ac:[
+ 'Nhận file .zip có đúng một file .md hoặc .html, kèm ảnh (.png, .jpg, .webp, .gif, .svg) và file .css. Cả file .zip thành một Tài liệu.',
+ 'Trong .zip có không hoặc nhiều hơn một file .md, .html thì báo "File .zip phải có đúng một file .md hoặc .html."',
+ 'Tối đa 500 file bên trong, giải nén ra không quá 300 MB. Vượt thì báo "File .zip quá lớn." và không giải nén tiếp.',
+ 'File .md hoặc HTML lẻ mà thiếu ảnh vẫn được thêm, kèm báo "Thiếu 3 ảnh: images/so-do.png, …". Trong lúc đọc, chỗ thiếu hiện khung trống có tên ảnh.',
+ 'Bổ sung ảnh sau bằng cách đóng gói .zip rồi Thay file (US-27).']},
+{id:'13',t:'An toàn khi tắt giữa chừng hoặc hết ổ đĩa',w:AP0,pr:1,as:'chủ thư viện',want:'Thư viện không hỏng khi mất điện lúc đang thêm file',so:'yên tâm về dữ liệu thật',ac:[
+ 'Tắt app hoặc mất điện lúc đang thêm 12 file: file nào xong thì đọc được đầy đủ, file dở coi như chưa thêm. Không có Tài liệu nào mở ra bị trống.',
+ 'Đóng cửa sổ khi đang thêm thì hỏi "Đang thêm file. Vẫn đóng?" với hai nút Chờ xong và Đóng.',
+ 'Thêm file này xong mà ổ đĩa còn dưới 2 GB thì từ chối: "Ổ đĩa sắp đầy, còn {x} GB. Cần chừa lại ít nhất 2 GB."',
+ 'File dở dang được dọn ở lần mở app sau, không cần làm gì.']}]],
+['Đọc',[
+{id:'14',t:'Mục lục và lật Tiếp, Trước',w:ME,pr:1,as:'chủ thư viện',want:'đọc cả quyển Sách liền mạch',so:'không phải mở từng file một',ac:[
+ 'Mở Sách thì thấy Mục lục: mọi Mục và Tài liệu theo thứ tự, mỗi Tài liệu có loại file và Trạng thái đọc.',
+ 'Trong màn hình đọc, Mục lục nằm bên trái, ẩn hiện được, Tài liệu đang đọc được tô đậm.',
+ 'Nút Tiếp và Trước đi theo thứ tự Mục lục, qua cả ranh giới Mục và bỏ qua Mục trống. Phím tắt: Ctrl + → và Ctrl + ←.',
+ 'Ở Tài liệu cuối, nút Tiếp đổi thành "Hết Sách" và đưa về Mục lục. Ở Tài liệu đầu, nút Trước tắt.']},
+{id:'15',t:'Đọc PDF',w:ME,pr:1,as:'chủ thư viện',want:'đọc PDF đúng như bản in',so:'không lệch bảng, hình và công thức',ac:[
+ 'Hiện đúng Trang gốc, cuộn liên tục, có ô "Trang 47/60". Gõ số Trang rồi Enter để nhảy tới. Số ngoài khoảng thì ô trở về số cũ.',
+ 'Phóng to, thu nhỏ từ 50% đến 300%, hoặc Vừa chiều rộng (mặc định).',
+ 'Bôi đen và chép được chữ nếu PDF có chữ.',
+ 'PDF 300 MB phải hiện Trang đầu tiên mà không cần nạp cả file.']},
+{id:'16',t:'Đọc Word, .md và .txt',w:ME,pr:1,as:'chủ thư viện',want:'đọc file chữ với cỡ chữ dễ nhìn',so:'đọc lâu không mỏi mắt',ac:[
+ 'Chữ tự xuống dòng theo chiều rộng cửa sổ, không phải kéo ngang. Bảng rộng thì kéo ngang riêng trong bảng.',
+ 'Word giữ tiêu đề, danh sách, bảng, ảnh, chữ đậm và nghiêng. Đầu trang, chân trang và cột báo có thể mất. Đầu Tài liệu Word có dòng "Bố cục có thể khác bản gốc" kèm nút Lưu file gốc (US-31).',
+ '.md hiện tiêu đề, danh sách, bảng, khối code và ô đánh dấu việc cần làm.',
+ '.txt giữ nguyên xuống dòng. App tự nhận bảng mã, tiếng Việt lưu bằng UTF-8 hoặc Windows-1258 đều đọc được.']},
+{id:'17',t:'Đọc file HTML an toàn',w:ME,pr:1,as:'chủ thư viện',want:'đọc file HTML lấy từ mạng mà không lo script lạ',so:'dữ liệu trong app không bị đọc trộm',ac:[
+ 'Chữ, ảnh, bảng và màu của file được giữ. Script không chạy, form và khung nhúng bị bỏ.',
+ 'File có script thì trên cùng hiện dòng "Tài liệu này có script đã bị tắt. Biểu đồ động và nút bấm có thể không hoạt động."',
+ 'Kiểm thử: file HTML chứa script, thuộc tính onclick, link javascript: và khung nhúng thì không đoạn nào chạy được và không gọi được command nào của app.']},
+{id:'18',t:'Xem ảnh',w:ME,pr:1,as:'chủ thư viện',want:'xem ảnh ngay trong Sách',so:'ảnh chụp, sơ đồ nằm đúng chỗ giữa các Tài liệu khác',ac:[
+ 'Ảnh hiện vừa khung. Bấm vào thì xem đúng kích thước thật và kéo để di chuyển, bấm lần nữa thì về vừa khung.',
+ 'Ảnh chụp điện thoại hiện đúng chiều.',
+ 'Ảnh không có Bookmark.']},
+{id:'19',t:'Nhớ Chỗ đang đọc và Đọc tiếp',w:AP0,pr:1,as:'chủ thư viện',want:'mở lại là về đúng chỗ đang đọc dở',so:'không phải nhớ mình đọc tới đâu',ac:[
+ 'App tự ghi Chỗ đang đọc chậm nhất 2 giây sau khi ngừng cuộn, và khi rời Tài liệu hoặc đóng app.',
+ 'Mở lại Tài liệu thì về đúng Trang và vị trí (PDF) hoặc đúng đoạn chữ (loại khác), kể cả khi đã đổi cỡ chữ.',
+ 'Nút Đọc tiếp ở màn hình chính ghi rõ sẽ mở gì, ví dụ "Đọc tiếp: Docker Handbook, Trang 23/60". Bấm một lần là vào đúng chỗ.',
+ 'Tài liệu đọc gần nhất đã bị xóa thì Đọc tiếp dùng Tài liệu gần nhất kế đó còn trong Sách.']},
+{id:'20',t:'Trạng thái đọc',w:ME,pr:2,as:'chủ thư viện',want:'biết Tài liệu nào đã đọc xong',so:'theo dõi được mình đi tới đâu trong Sách',ac:[
+ 'Mới thêm là Chưa đọc. Mở ra thì thành Đang đọc.',
+ 'Ở cuối Tài liệu đủ 3 giây thì tự thành Đã đọc. Ảnh và Tài liệu ngắn hơn một màn hình cũng theo quy tắc này.',
+ 'Đổi bằng tay được sang bất kỳ trạng thái nào. Đổi về Chưa đọc thì xóa luôn Chỗ đang đọc.',
+ 'Mở lại Tài liệu Đã đọc thì vẫn là Đã đọc.',
+ 'Thay file thì Trạng thái đọc giữ nguyên.']},
+{id:'21',t:'Bookmark',w:ME,pr:2,as:'chủ thư viện',want:'đánh dấu một chỗ kèm một dòng ghi chú',so:'quay lại đoạn quan trọng thật nhanh',ac:[
+ 'Bấm nút Bookmark hoặc Ctrl + B để đánh dấu chỗ đang xem. Ghi chú không bắt buộc, tối đa 200 ký tự.',
+ 'Mỗi Tài liệu có nhiều Bookmark, liệt kê theo thứ tự từ đầu tới cuối. Bấm vào thì nhảy tới đúng chỗ.',
+ 'Sửa ghi chú và xóa được. Xóa Bookmark không qua Thùng rác nhưng có nút Hoàn tác ngay trong câu báo.',
+ 'Sau khi Thay file, Bookmark không còn tìm được chỗ thì có dòng "Không còn đúng vị trí". Bookmark đó vẫn còn, bấm vào thì mở đầu Tài liệu.']},
+{id:'22',t:'Giao diện sáng, tối và cỡ chữ',w:ME,pr:2,as:'chủ thư viện',want:'chỉnh nền và cỡ chữ',so:'đọc buổi tối dễ chịu hơn',ac:[
+ 'Ba lựa chọn: Sáng, Tối, Theo Windows (mặc định). Đổi là thấy ngay, không phải mở lại app.',
+ 'Cỡ chữ có 5 mức: 14, 16, 18 (mặc định), 20, 24. Áp dụng cho Word, .md, .txt. File HTML có cỡ chữ riêng thì phóng theo cùng tỉ lệ.',
+ 'Giao diện Tối không đổi màu của PDF, ảnh và HTML, để nội dung đúng như bản gốc.',
+ 'Lựa chọn được nhớ cho lần sau.']},
+{id:'23',t:'Link và ảnh trỏ ra mạng',w:ME,pr:1,as:'chủ thư viện',want:'app không tự tải gì từ internet',so:'đọc được khi không có mạng và không lộ mình đang đọc gì',ac:[
+ 'Ảnh nằm trên mạng hiện thành khung trống kèm địa chỉ của ảnh. App không tải ảnh đó.',
+ 'Bấm link http, https hoặc mailto thì mở bằng trình duyệt hoặc app mail của Windows. Rê chuột vào thì thấy địa chỉ thật ở góc dưới.',
+ 'Link nhảy trong cùng Tài liệu thì cuộn tới đúng chỗ. Link loại khác, ví dụ <code>file:</code>, thì không mở và báo "Link này không mở được."']}]],
+['Tìm kiếm',[
+{id:'24',t:'Tìm theo tên và nội dung',w:ME,pr:1,as:'chủ thư viện',want:'tìm một cụm từ mà không nhớ nó nằm ở file nào',so:'lấy lại được thứ mình từng đọc',ac:[
+ 'Ctrl + K mở ô tìm ở bất kỳ màn hình nào. Gõ từ 2 ký tự thì ra kết quả ngay khi gõ.',
+ 'Tìm trong tên Sách, tên Mục, tên Tài liệu và nội dung bên trong Tài liệu.',
+ 'Không phân biệt hoa thường và dấu: gõ "cau hinh" ra "cấu hình", gõ "duong dan" ra "đường dẫn". Kết quả đúng dấu xếp trước.',
+ 'Tài liệu phải chứa đủ mọi từ đã gõ trong cùng một Trang (PDF) hoặc cùng một đoạn. Đặt trong ngoặc kép thì tìm đúng cụm.',
+ 'Mỗi Tài liệu là một dòng: tên, Sách › Mục, số Trang nếu là PDF, và đoạn trích có từ khóa tô đậm. Mỗi lượt hiện 50 kết quả, kéo xuống để xem thêm.',
+ 'Bấm kết quả thì mở đúng Tài liệu, đúng chỗ, từ khóa được tô.',
+ 'PDF scan và ảnh chỉ tìm được theo tên. Trong Mục lục, PDF không có chữ mang dòng "Không tìm được bên trong".',
+ 'Không ra gì thì hiện "Không tìm thấy "{từ khóa}"." Thứ đang ở trong Thùng rác không hiện trong kết quả.']}]],
+['Sửa, xóa và khôi phục',[
+{id:'25',t:'Đổi tên và thứ tự Tài liệu',w:ME,pr:1,as:'chủ thư viện',want:'đặt lại tên và thứ tự cho dễ đọc',so:'Mục lục không bị tên file khó hiểu',ac:[
+ 'Tên Tài liệu 1 đến 200 ký tự. Đổi tên không làm đổi File gốc hay tên file gốc.',
+ 'Kéo thả để đổi thứ tự trong Mục, hoặc dùng nút Lên, Xuống. Thứ tự mới được lưu ngay.']},
+{id:'26',t:'Chuyển Tài liệu sang Mục hoặc Sách khác',w:ME,pr:1,as:'chủ thư viện',want:'chuyển Tài liệu để nhầm chỗ',so:'không phải xóa rồi thêm lại',ac:[
+ 'Kéo sang Mục khác trong cùng Sách, hoặc bấm Chuyển tới rồi chọn Sách và Mục. Chọn được nhiều Tài liệu một lúc.',
+ 'Bookmark, Chỗ đang đọc và Trạng thái đọc đi theo.',
+ 'Tài liệu chuyển tới nằm cuối Mục mới, hoặc đúng chỗ thả nếu kéo.']},
+{id:'27',t:'Thay file bằng bản mới',w:ME,pr:1,as:'chủ thư viện',want:'đưa bản mới của file vào đúng chỗ bản cũ',so:'giữ được tên, thứ tự và Bookmark',ac:[
+ 'Bấm Thay file rồi chọn một file. File mới qua đúng các bước kiểm của US-10. Loại file được phép khác bản cũ, ví dụ .docx thay bằng .pdf.',
+ 'File giống hệt bản đang dùng thì báo "File này giống hệt bản đang dùng." và không đổi gì.',
+ 'Bản cũ vào Thùng rác, giữ 30 ngày. Tên Tài liệu, thứ tự và Trạng thái đọc không đổi.',
+ 'Bookmark được dò lại: PDF theo số Trang, loại khác theo đoạn chữ xung quanh. Đổi sang loại file khác thì mọi Bookmark thành "Không còn đúng vị trí".',
+ 'Xong thì báo, ví dụ "Đã thay file. 1 Bookmark không còn đúng vị trí."',
+ 'Chỗ đang đọc không còn trong bản mới thì về đầu Tài liệu. Lỗi giữa chừng thì bản cũ vẫn đang dùng.']},
+{id:'28',t:'Xóa vào Thùng rác',w:ME,pr:1,as:'chủ thư viện',want:'xóa Tài liệu, Mục hoặc cả Sách',so:'Thư viện gọn mà vẫn lấy lại được khi lỡ tay',ac:[
+ 'Xóa Tài liệu thì làm ngay và báo "Đã chuyển vào Thùng rác." kèm nút Khôi phục.',
+ 'Xóa Mục hoặc Sách có Tài liệu bên trong thì hỏi trước, ví dụ "Xóa Sách Học Docker và 12 Tài liệu?"',
+ 'Thùng rác hiện mỗi lượt xóa một dòng: tên, chỗ cũ, ngày xóa, còn mấy ngày. Xóa Sách có 12 Tài liệu là một dòng "Sách Học Docker, 12 Tài liệu".',
+ 'Bản cũ do Thay file hiện là "Bản cũ của {tên Tài liệu}".']},
+{id:'29',t:'Khôi phục từ Thùng rác',w:ME,pr:1,as:'chủ thư viện',want:'lấy lại thứ đã xóa',so:'sửa được lúc bấm nhầm',ac:[
+ 'Sách trở lại đủ Mục, Tài liệu, thứ tự, Bookmark và Chỗ đang đọc. Tài liệu đã bị xóa riêng từ trước đó thì vẫn nằm trong Thùng rác.',
+ 'Khôi phục Tài liệu mà Mục hoặc Sách của nó cũng đã xóa: Mục và Sách đó trở lại, chỉ kèm Tài liệu này. Dòng của Sách trong Thùng rác vẫn còn, chứa phần còn lại.',
+ 'Khôi phục "Bản cũ của {tên}" thì bản cũ lên thay, bản đang dùng vào Thùng rác.',
+ 'Khôi phục xong thì báo chỗ của nó và có nút Mở.']},
+{id:'30',t:'Xóa hẳn',w:ME,pr:2,as:'chủ thư viện',want:'xóa hẳn để lấy lại chỗ trống',so:'ổ đĩa không đầy vì đồ đã bỏ',ac:[
+ 'Quá 30 ngày thì app tự xóa hẳn ở lần mở app kế tiếp.',
+ 'Xóa hẳn bằng tay từng dòng, hoặc Dọn sạch Thùng rác. Luôn hỏi lại, ghi rõ số Tài liệu và dung lượng lấy lại được: "Xóa hẳn 12 Tài liệu, 340 MB? Không lấy lại được trong app."',
+ 'Xóa hẳn một Sách thì Tài liệu của Sách đó đang nằm riêng trong Thùng rác cũng bị xóa hẳn. Con số trong câu hỏi đã gồm cả chúng.',
+ 'File gốc chỉ bị xóa khỏi đĩa khi không còn Tài liệu nào dùng nó, kể cả trong Thùng rác.']}]],
+['Lấy ra, backup và khôi phục',[
+{id:'31',t:'Lưu file gốc ra ngoài',w:ME,pr:1,as:'chủ thư viện',want:'lấy lại đúng file mình đã đưa vào',so:'gửi cho người khác hoặc sửa bằng Word',ac:[
+ 'Tài liệu nào cũng có nút Lưu file gốc. Hộp lưu điền sẵn tên file lúc thêm vào.',
+ 'File lưu ra giống hệt từng byte file đã thêm. Tài liệu thêm bằng .zip thì lưu ra .zip.',
+ 'File gốc trong Thư viện bị mất hoặc sai mã băm thì báo "File gốc bị hỏng. Hãy khôi phục từ backup."']},
+{id:'32',t:'Xuất sách',w:ME,pr:2,as:'chủ thư viện',want:'chép cả quyển Sách ra một folder',so:'dữ liệu không bị kẹt trong app',ac:[
+ 'Chọn nơi lưu, app tạo folder theo mẫu <code>Học Docker\\01 Cơ bản\\01 Giới thiệu.pdf</code>. Số thứ tự theo Mục lục, từ 100 trở lên thì dùng 3 chữ số.',
+ 'Ký tự Windows không cho đặt tên (\\ / : * ? " &lt; &gt; |) được đổi thành dấu gạch ngang. Tên quá dài được cắt bớt.',
+ 'Đã có folder cùng tên thì tạo "Học Docker (2)", không ghi đè.',
+ 'Không đủ chỗ trống thì báo "Không đủ chỗ. Cần {x} MB, còn {y} MB." trước khi chép.']},
+{id:'33',t:'Backup tự động mỗi ngày',w:ME,pr:1,as:'chủ thư viện',want:'Thư viện tự được chép sang ổ khác',so:'hỏng máy vẫn còn sách',ac:[
+ 'Chọn thư mục backup trong Cài đặt. Nằm trong thư mục Thư viện thì từ chối: "Thư mục backup không được nằm trong Thư viện." Cùng ổ đĩa với Thư viện thì cảnh báo "Nên chọn ổ khác hoặc USB, vì hỏng ổ này là mất cả hai." nhưng vẫn dùng được.',
+ 'Mỗi ngày một lần, app tự backup ở nền trong lần mở đầu tiên. App mở qua đêm thì cứ 60 phút kiểm một lần xem đã sang ngày mới chưa.',
+ 'Chỉ chép File gốc và Bản đọc chưa có trong thư mục backup. Giữ 7 bản gần nhất, bản cũ hơn tự xóa sau khi bản mới xong.',
+ 'Có nút Backup ngay và dòng "Lần cuối: 25/12/2026 08:31, thành công".',
+ 'Vẫn đọc và thêm file được trong lúc backup. Đóng app giữa chừng thì bản dở bị bỏ, lần sau làm lại.']},
+{id:'34',t:'Cảnh báo khi chưa backup được',w:AP0,pr:1,as:'chủ thư viện',want:'được nhắc khi backup không chạy',so:'không phát hiện quá muộn',ac:[
+ 'Quá 7 ngày chưa có bản backup thành công thì màn hình chính hiện dải vàng "Đã {n} ngày chưa backup được. Lý do: không thấy thư mục E:\\Backup." kèm nút Backup ngay và Đổi thư mục.',
+ 'Chưa chọn thư mục backup thì tính 7 ngày từ lúc tạo Thư viện, câu báo là "Bạn chưa chọn thư mục backup."',
+ 'Dải chỉ mất khi có một bản backup thành công. Không dùng thông báo của Windows.']},
+{id:'35',t:'Khôi phục từ backup',w:ME,pr:1,as:'chủ thư viện',want:'dựng lại Thư viện từ bản backup',so:'dùng tiếp được trên máy mới hoặc sau khi hỏng ổ',ac:[
+ 'Vào từ màn hình Bắt đầu hoặc Cài đặt. Chọn thư mục backup thì hiện các bản theo ngày, kèm số Sách và số Tài liệu. Thư mục không có bản nào thì báo "Không thấy bản backup nào trong thư mục này."',
+ 'Chọn một bản và một thư mục trống để đặt Thư viện mới. Thư viện đang dùng không bị ghi đè hay xóa.',
+ 'Không đủ chỗ trống thì báo trước khi chép.',
+ 'App băm lại từng file khi chép. File hỏng trong backup thì vẫn khôi phục phần còn lại và báo "Đã khôi phục, 2 Tài liệu mất File gốc." kèm danh sách.',
+ 'Xong thì app mở Thư viện vừa khôi phục. Không thấy thư mục backup cũ trên máy này thì nhắc chọn lại.']},
+{id:'36',t:'Cài, cập nhật và gỡ app',w:ME,pr:1,as:'chủ thư viện',want:'cài bằng một file .exe',so:'không phải cài thêm gì khác',ac:[
+ 'Chạy file cài đặt, không cần quyền admin. Xong thì có BookStore trong Start Menu.',
+ 'File cài đặt chưa có chữ ký số nên Windows có thể hiện cảnh báo SmartScreen ở lần chạy đầu. README hướng dẫn cách đi tiếp.',
+ 'Cập nhật bằng cách chạy file cài đặt bản mới đè lên bản cũ. Thư viện giữ nguyên. App không tự kiểm bản mới vì không dùng mạng.',
+ 'Bản mới cần nâng cấp database thì app chép một bản <code>library.db</code> trước khi nâng. Nâng cấp lỗi thì dùng lại bản cũ và báo "Không nâng cấp được Thư viện."',
+ 'Gỡ app thì không xóa Thư viện và không xóa backup.']}]]];
+const PRN=['','Phải có','Nên có','Có thì tốt'];
+const nUS=E.reduce((s,e)=>s+e[1].length,0);
+$('storyh').textContent=`${nUS} user story, chia ${E.length} nhóm theo việc người dùng làm`;
+$('stories').innerHTML=E.map(([g,list])=>`<h3>${g}</h3>`+list.map(u=>`<details class="us" id="us-${u.id}"><summary><span class="m">US-${u.id}</span><span class="t">${u.t}</span><span class="meta"><span class="who">${u.w}</span><span class="pr p${u.pr}">${PRN[u.pr]}</span></span><span class="st">Là ${u.as}, tôi muốn ${u.want}, để ${u.so}.</span></summary><div class="usb"><b>Tiêu chí chấp nhận</b><ol>${u.ac.map(a=>`<li>${usl(a)}</li>`).join('')}</ol></div></details>`).join('')).join('');
+const setAll=(sel,v)=>document.querySelectorAll(sel).forEach(d=>d.open=v);
+$('openall').addEventListener('click',()=>setAll('.us',true));
+$('closeall').addEventListener('click',()=>setAll('.us',false));
+$('dbopen').addEventListener('click',()=>setAll('.tb',true));
+const openHash=()=>{let el=null;try{el=location.hash&&document.querySelector(location.hash)}catch(e){}if(el&&el.tagName==='DETAILS'){el.open=true;el.scrollIntoView()}};
+addEventListener('hashchange',openHash);
+
+/* ---------- journeys ---------- */
+const M0='Minh',AA='App';
+const J=[
+['Cài app và tạo quyển Sách đầu tiên','Thứ Bảy 02/01/2027, 08:30. File của Minh đang rải rác trong email, chat và folder Downloads.',[
+ [M0,'Chạy file cài đặt, mở BookStore từ Start Menu','Hiện màn hình Bắt đầu với ba lựa chọn','US-36, US-01'],
+ [M0,'Chọn thử thư mục trong OneDrive','Cảnh báo OneDrive có thể làm hỏng database','US-01'],
+ [M0,'Quay lại đường dẫn gợi ý, bấm Tạo','Tạo Thư viện, vào màn hình chính','US-01'],
+ [M0,'Tạo Sách "Học Docker", đổi Mục "Nội dung" thành "Cơ bản", thêm Mục "Nâng cao"','Mục lục có hai Mục, đều chưa có Tài liệu','US-05, US-08'],
+ [M0,'Kéo <code>Network.docx</code> vào Mục Nâng cao, gắn Nhãn "Học"','Tài liệu hiện ngay trong Mục lục','US-09, US-07'],
+ [M0,'Tạo Sách "Ghi chú công việc", thêm <code>Cheatsheet.md</code>','Màn hình chính có hai Sách','US-05, US-09'],
+ [M0,'Chọn thư mục backup <code>E:\\Backup</code> trên USB','Backup bản đầu tiên, báo thành công','US-33']]],
+['Thêm 12 file, một file lỗi, một file trùng','Cùng buổi sáng, 09:10. Minh gom được 12 file cho Mục Cơ bản, trong đó có PDF, Word, .md và ảnh.',[
+ [M0,'Kéo cả 12 file vào Mục Cơ bản','Hiện "Đang thêm 1/12", vẫn bấm chỗ khác được','US-09'],
+ [AA,'Gặp <code>Hop dong.pdf</code> có password','Ghi vào danh sách không thêm được, làm tiếp file sau','US-10'],
+ [AA,'Gặp một file giống hệt <code>Cheatsheet.md</code>','Báo đã có trong Sách Ghi chú công việc','US-11'],
+ [M0,'Bấm Vẫn thêm','Có Tài liệu thứ hai, trên đĩa vẫn một File gốc','US-11'],
+ [AA,'Thêm xong','"Đã thêm 11 file. 1 file không thêm được." kèm lý do','US-09, US-10'],
+ [M0,'Thấy <code>Cai dat.md</code> thiếu 3 ảnh, đóng gói .zip rồi Thay file','Ảnh hiện đủ, bản cũ vào Thùng rác','US-12, US-27']]],
+['Đọc buổi tối, hôm sau đọc tiếp','20:45 cùng ngày. Sách Học Docker có 12 Tài liệu.',[
+ [M0,'Chuyển giao diện Tối, mở Mục lục, bấm <code>Docker Handbook</code> (PDF, 60 Trang)','Hiện Trang 1/60, Trạng thái đọc thành Đang đọc','US-22, US-14, US-15, US-20'],
+ [M0,'Lướt tới Trang 47, bấm Ctrl + B, ghi "Compose mẫu"','Bookmark hiện trong danh sách','US-21'],
+ [M0,'Quay lại đọc tới Trang 23 rồi đóng app','Ghi Chỗ đang đọc trước khi đóng','US-19'],
+ [M0,'08:00 hôm sau mở app','Nút "Đọc tiếp: Docker Handbook, Trang 23/60"','US-19'],
+ [M0,'Đọc tới Trang 60, bấm Tiếp','Thành Đã đọc, sang Tài liệu kế tiếp','US-20, US-14']]],
+['Tìm lại một đoạn không nhớ nằm ở đâu','Thứ Tư 13/01/2027, 14:20. Minh cần cách cấu hình reverse proxy, chỉ nhớ là đã từng đọc.',[
+ [M0,'Bấm Ctrl + K, gõ "cau hinh reverse proxy"','Ba kết quả, có đoạn trích và từ khóa tô đậm','US-24'],
+ [M0,'Bấm kết quả <code>Network</code>','Mở đúng đoạn trong file Word, từ khóa được tô','US-24, US-16'],
+ [M0,'Bấm một link trong Tài liệu','Mở bằng trình duyệt của Windows','US-23'],
+ [M0,'Bấm Lưu file gốc để gửi đồng nghiệp','Có <code>Network.docx</code> giống hệt bản đã thêm','US-31']]],
+['Có bản mới của một file','Thứ Hai 18/01/2027, 10:05. Docker Handbook ra bản mới, rút còn 40 Trang.',[
+ [M0,'Bấm Thay file, chọn bản mới','Kiểm file như lúc thêm','US-27, US-10'],
+ [AA,'Đổi bản cũ sang Thùng rác, dò lại Bookmark','"Đã thay file. 1 Bookmark không còn đúng vị trí."','US-27'],
+ [M0,'Mở danh sách Bookmark','"Compose mẫu" có dòng "Không còn đúng vị trí", ghi chú vẫn còn','US-21'],
+ [M0,'Tìm lại chỗ mới, tạo Bookmark mới, xóa cái cũ','Có nút Hoàn tác sau khi xóa','US-21']]],
+['Xóa nhầm cả quyển Sách','Thứ Sáu 22/01/2027, 17:30. Minh dọn Thư viện và bấm nhầm quyển.',[
+ [M0,'Bấm Xóa ở Sách Học Docker, bấm đồng ý quá nhanh','Sách biến mất, Thùng rác có dòng "Sách Học Docker, 12 Tài liệu"','US-28'],
+ [M0,'Hai ngày sau tìm không thấy, mở Thùng rác','Dòng đó ghi còn 28 ngày','US-28'],
+ [M0,'Bấm Khôi phục','Sách trở lại đủ 2 Mục, 12 Tài liệu, Bookmark và Chỗ đang đọc','US-29'],
+ [M0,'Bấm Xuất sách để cất thêm một bản','Có folder <code>Học Docker</code> với file đánh số theo Mục lục','US-32']]],
+['Hỏng ổ cứng, dựng lại trên máy mới','Thứ Tư 10/02/2027. Ổ C hỏng. Bản backup gần nhất trên USB là ngày 09/02.',[
+ [AA,'Tuần trước USB bị rút 8 ngày','Màn hình chính hiện dải vàng, Minh cắm lại và Backup ngay','US-34, US-33'],
+ [M0,'Cài BookStore trên máy mới, chọn Khôi phục từ backup','Hỏi thư mục backup','US-36, US-35'],
+ [M0,'Chọn <code>E:\\Backup</code>','Hiện 7 bản, mới nhất 09/02/2027, 2 Sách, 13 Tài liệu','US-35'],
+ [M0,'Chọn bản mới nhất và thư mục trống','Chép và băm lại từng file, có thanh tiến độ','US-35'],
+ [AA,'Mở Thư viện vừa khôi phục','Đủ Sách, Bookmark và Chỗ đang đọc của ngày 09/02','US-35, US-19']]]];
+const NUM=['Một','Hai','Ba','Bốn','Năm','Sáu','Bảy','Tám','Chín','Mười'];
+$('jrh').textContent=`${NUM[J.length-1]} hành trình, từ lúc cài app tới lúc dựng lại trên máy mới`;
+$('journeys').innerHTML=J.map(([t,c,s],k)=>`<div class="jr"><h3>H${k+1}. ${t}</h3><p>${c}</p>${tbl(['Bước','Ai','Làm gì','Hệ thống phản hồi','Story'],s.map((r,i)=>[i+1,`<b>${r[0]}</b>`,r[1],r[2],usl(r[3])]))}</div>`).join('');
+/* ---------- diagram helpers (giữ nguyên) ----------
+   F(idSvg, nodes, edges, svgTrước='', svgSau='', dòngĐầuĐậm=false)
+   node = [khóa, kiểu, tâmX, tâmY, rộng, cao, [dòng chữ...]]
+     kiểu: 'st' bắt đầu/trạng thái (bo tròn), 'op' bước thường, 'dc' câu hỏi (hình thoi),
+           'er' lỗi (đỏ), 'ok' kết thúc tốt (xanh, bo tròn), 'hi' bước nổi bật (xanh)
+   edge = [[[x,y],[x,y],...], nhãn?, nhãnX, nhãnY, căn?('start'|'middle'|'end'), nétĐứt?]
+   lab(x,y,chữ,căn,thuộcTínhThêm) = nhãn có viền nền; loop(idSvg,x,chữ) = mũi tên tự quay về trạng thái ở y=85.
+   Vẽ xong phải chụp màn hình để kiểm chữ không đè nhau. */
+const lab=(x,y,s,a='middle',o='')=>`<text x="${x}" y="${y}" text-anchor="${a}" font-size="12" paint-order="stroke" stroke="var(--sf)" stroke-width="5" stroke-linejoin="round" ${o}>${s}</text>`;
+const F=(id,nodes,edges,pre='',post='',b1=false)=>{
+ const mk=`<defs><marker id="ah-${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>`;
+ const ed=edges.map(([p,l,lx,ly,a,d])=>`<path d="M${p.map(q=>q.join(',')).join(' L')}" fill="none" stroke="currentColor" stroke-width="1.3" ${d?'stroke-dasharray="5 4"':''} marker-end="url(#ah-${id})"/>`).join('');
+ const nd=nodes.map(([k,s,x,y,w,h,ls])=>{
+  let sh;
+  if(s==='dc')sh=`<polygon points="${x},${y-h/2} ${x+w/2},${y} ${x},${y+h/2} ${x-w/2},${y}" fill="var(--sf)" stroke="currentColor" stroke-width="1.3"/>`;
+  else{const rx=(s==='st'||s==='ok')?h/2:8;const f=s==='er'?'var(--dgt)':s==='ok'||s==='hi'?'var(--act)':'var(--sf)';const st=s==='er'?'var(--dg)':s==='ok'||s==='hi'?'var(--ac)':'currentColor';
+   sh=`<rect x="${x-w/2}" y="${y-h/2}" width="${w}" height="${h}" rx="${rx}" fill="${f}" stroke="${st}" stroke-width="${s==='op'||s==='st'?1.3:1.8}"/>`}
+  return sh+ls.map((l,i)=>`<text x="${x}" y="${y+(i-(ls.length-1)/2)*15+4}" text-anchor="middle" font-size="12.5" ${s==='st'||s==='ok'||(b1&&i===0)?'font-weight="600"':''}>${l}</text>`).join('')}).join('');
+ const lb=edges.filter(e=>e[1]).map(([p,l,lx,ly,a])=>lab(lx,ly,l,a||'middle')).join('');
+ $(id).innerHTML=`<g fill="currentColor">${mk}${pre}${ed}${nd}${lb}${post}</g>`;
+};
+const loop=(id,x,t)=>`<path d="M${x-30},85 C${x-35},35 ${x+35},35 ${x+30},85" fill="none" stroke="currentColor" stroke-width="1.3" marker-end="url(#ah-${id})"/>${lab(x,30,t)}`;
+
+/* mở app */
+F('f-open',[
+ ['a','st',280,40,220,44,['Mở BookStore']],
+ ['b','dc',280,145,230,86,['App đang','chạy sẵn?']],
+ ['b1','ok',660,145,290,52,['Đưa cửa sổ đang có lên trước']],
+ ['c','dc',280,270,230,86,['Đã chọn','Thư viện?']],
+ ['c1','op',660,270,290,72,['Màn hình Bắt đầu: Tạo mới,','Mở Thư viện có sẵn,','Khôi phục từ backup']],
+ ['d','dc',280,395,230,86,['Thấy thư mục','Thư viện?']],
+ ['d1','er',660,395,290,72,['Không tìm thấy Thư viện:','Thử lại, Chọn thư mục khác,','Khôi phục từ backup']],
+ ['e','dc',280,525,270,96,['Database lành và','không mới hơn app?']],
+ ['e1','er',660,525,290,72,['Hỏng: Khôi phục từ backup.','Mới hơn: cần bản app mới.','Không ghi gì vào thư mục']],
+ ['f','op',280,645,290,56,['Nâng cấp database nếu cần,','dọn file dở dang trong tmp/']],
+ ['g','op',280,745,290,56,['Xóa hẳn thứ đã quá 30 ngày','trong Thùng rác']],
+ ['h','ok',280,840,290,48,['Màn hình chính, có Đọc tiếp']],
+ ['i','op',660,840,290,56,['Ở nền: backup nếu hôm nay','chưa có bản nào']]],
+[
+ [[[280,62],[280,102]]],
+ [[[395,145],[513,145]],'Có',450,137],[[[280,188],[280,227]],'Không',290,212,'start'],
+ [[[395,270],[513,270]],'Chưa',450,262],[[[280,313],[280,352]],'Rồi',270,330,'end'],
+ [[[395,395],[513,395]],'Không',450,387],[[[280,438],[280,477]],'Có',290,462,'start'],
+ [[[415,525],[513,525]],'Không',462,517],[[[280,573],[280,617]],'Có',290,599,'start'],
+ [[[660,306],[660,336],[283,336]],'Chọn xong',480,328],
+ [[[280,673],[280,717]]],[[[280,773],[280,816]]],
+ [[[425,840],[513,840]],'',0,0,'middle',1]]);
+
+/* thêm file */
+F('f-main',[
+ ['a','st',170,80,240,44,['Kéo thả file vào Mục']],
+ ['b','op',170,180,280,56,['Quá 100 file thì báo ngay,','chưa gửi gì đi']],
+ ['c','op',680,180,290,72,['Từng file: kiểm loại, dung lượng,','password, chỗ trống;','chép vào tmp/, tính SHA-256']],
+ ['d','dc',680,305,200,86,['File nhận','được?']],
+ ['e1','er',900,305,150,72,['Ghi lý do,','làm file','kế tiếp']],
+ ['e','dc',680,430,200,86,['Đã có File gốc','giống hệt?']],
+ ['e2','op',170,430,280,56,['Hỏi: Bỏ qua hay Vẫn thêm']],
+ ['f','op',170,560,290,72,['PDF, Word: Web Worker đổi sang','Bản đọc và tách chữ.','Loại khác: Rust tự làm']],
+ ['g','op',680,670,290,56,['Làm sạch HTML; đưa File gốc và','Bản đọc vào thư mục Thư viện']],
+ ['h','op',680,770,290,56,['BEGIN; Mục còn không?; INSERT','documents, revisions, doc_texts']],
+ ['i','dc',680,870,200,80,['Ghi được?']],
+ ['i1','er',900,870,150,72,['ROLLBACK,','báo lỗi cho','file này']],
+ ['j','hi',680,960,200,44,['COMMIT']],
+ ['k','ok',170,960,280,52,['Hiện trong Mục lục,','sang file kế tiếp']]],
+[
+ [[[170,102],[170,152]]],
+ [[[310,180],[533,180]],'import_begin',420,171],
+ [[[680,216],[680,262]]],
+ [[[780,305],[823,305]],'Không',801,296],[[[680,348],[680,387]],'Có',690,372,'start'],
+ [[[580,430],[312,430]],'Có',446,421],
+ [[[170,458],[170,524]],'Vẫn thêm',180,495,'start'],
+ [[[680,473],[680,560],[317,560]],'Không',690,500,'start'],
+ [[[170,596],[170,670],[533,670]],'import_commit',420,661],
+ [[[680,698],[680,742]]],[[[680,798],[680,830]]],
+ [[[780,870],[823,870]],'Không',801,861],[[[680,910],[680,937]],'Có',690,929,'start'],
+ [[[580,960],[312,960]],'Tài liệu mới',446,951]],
+ `<rect x="10" y="10" width="480" height="984" rx="14" fill="currentColor" opacity=".035"/><rect x="505" y="10" width="485" height="984" rx="14" fill="currentColor" opacity=".035"/><text x="30" y="38" font-size="14" font-weight="700">Giao diện (WebView2)</text><text x="525" y="38" font-size="14" font-weight="700">Rust, SQLite và thư mục Thư viện</text>`);
+
+/* vòng đời */
+F('f-state',[
+ ['s1','st',300,110,150,50,['Trong Sách']],
+ ['s2','st',600,110,170,50,['Trong Thùng rác']],
+ ['s3','er',890,110,150,50,['Đã xóa hẳn']],
+ ['r1','st',300,260,150,50,['Chưa đọc']],
+ ['r2','st',600,260,170,50,['Đang đọc']],
+ ['r3','ok',890,260,150,50,['Đã đọc']]],
+[
+ [[[68,110],[223,110]],'Thêm file xong',145,100],
+ [[[375,100],[513,100]],'Xóa',444,92],[[[515,122],[377,122]],'Khôi phục',446,140],
+ [[[685,110],[813,110]],'Hết 30 ngày',749,100],
+ [[[300,135],[300,233]],'Mới thêm',310,188,'start',1],
+ [[[375,260],[513,260]],'Mở ra đọc',444,250],
+ [[[685,260],[813,260]],'Tới cuối, 3 giây',749,250],
+ [[[890,285],[890,330],[300,330],[300,287]],'Đổi bằng tay được, sang trạng thái nào cũng được',600,322,'middle',1]],
+ `<circle cx="60" cy="110" r="8"/><text x="20" y="40" font-size="14" font-weight="700">Vòng đời</text><text x="20" y="220" font-size="14" font-weight="700">Trạng thái đọc</text>`,
+ loop('f-state',300,'Thay file, đổi tên, chuyển Mục'));
+
+/* tuần tự Thay file */
+{
+ const P=[['Giao diện',100],['Rust',360],['Thư mục file',620],['SQLite',860]];
+ const X=Object.fromEntries(P.map(p=>[p[0],p[1]]));
+ const M=[
+  [95,'Giao diện','Rust','import_begin {document_id, path}'],
+  [128,'Rust','Thư mục file','chép vào tmp/, tính SHA-256'],
+  [161,'Rust','Giao diện','item_id, loại file',1],
+  [194,'Giao diện','Rust','import_commit {item_id, Bản đọc, chữ}'],
+  [227,'Rust','Thư mục file','ghi originals/ và views/'],
+  [260,'Rust','SQLite','BEGIN; bản cũ gắn trash_id; INSERT revisions'],
+  [293,'Rust','SQLite','ghi doc_texts, search_fts; dò lại bookmarks'],
+  [326,'Rust','SQLite','COMMIT'],
+  [359,'Rust','Giao diện','Tài liệu, số Bookmark lệch',1]];
+ const H=390;
+ let s=`<defs><marker id="ah-f-seq" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="currentColor"/></marker></defs>`;
+ s+=P.map(([n,x])=>`<line x1="${x}" y1="56" x2="${x}" y2="${H}" stroke="currentColor" stroke-dasharray="3 4" opacity=".5"/><rect x="${x-70}" y="18" width="140" height="38" rx="8" fill="${n==='Rust'?'var(--act)':'var(--sf)'}" stroke="${n==='Rust'?'var(--ac)':'currentColor'}" stroke-width="1.3"/><text x="${x}" y="42" text-anchor="middle" font-size="13" font-weight="700">${n}</text>`).join('');
+ s+=M.map(([y,a,b,t,r])=>{const x1=X[a],x2=X[b],d=x2>x1?1:-1;return `<path d="M${x1},${y} L${x2-d*2},${y}" fill="none" stroke="currentColor" stroke-width="1.3" ${r?'stroke-dasharray="5 4"':''} marker-end="url(#ah-f-seq)"/>`+lab((x1+x2)/2,y-6,t)}).join('');
+ $('f-seq').innerHTML=`<g fill="currentColor">${s}</g>`;
+}
+
+/* kiến trúc */
+F('f-arch',[
+ ['ui','op',150,110,210,64,['Giao diện','React trong WebView2']],
+ ['fr','op',150,270,210,64,['Khung đọc','không script, không mạng']],
+ ['rs','hi',460,110,210,64,['Lõi Rust (Tauri)','quy tắc, giao dịch']],
+ ['br','op',460,270,210,64,['Trình duyệt Windows','khi bấm link']],
+ ['db','op',830,90,220,56,['library.db','SQLite, FTS5']],
+ ['fs','op',830,190,220,56,['originals/, views/','File gốc và Bản đọc']],
+ ['bk','op',830,310,220,56,['Thư mục backup','ổ khác hoặc USB']]],
+[
+ [[[255,110],[353,110]],'command',304,101],
+ [[[150,142],[150,236]],'Bản đọc',160,193,'start'],
+ [[[460,142],[460,236]],'mở link',470,193,'start'],
+ [[[565,90],[718,90]],'SQL',610,81],
+ [[[565,110],[650,110],[650,190],[718,190]]],
+ [[[565,130],[630,130],[630,310],[718,310]],'mỗi ngày',640,290,'start']],
+ `<rect x="14" y="14" width="972" height="342" rx="16" fill="none" stroke="currentColor" stroke-dasharray="6 5" opacity=".6"/><text x="30" y="40" font-size="13" font-weight="700">Máy Windows của bạn</text><rect x="700" y="32" width="260" height="204" rx="12" fill="currentColor" opacity=".04"/><text x="714" y="52" font-size="13" font-weight="700">Thư mục Thư viện</text>`,'',true);
+
+/* ---------- modules ---------- */
+const MO=[
+['library','Tạo, mở, kiểm, nâng cấp Thư viện; một cửa sổ','settings','US-01, US-02, US-03, US-36'],
+['books','Sách, Mục, Nhãn, thứ tự, chuyển chỗ','books, sections, tags, book_tags, documents','US-04, US-05, US-06, US-07, US-08, US-25, US-26'],
+['import','Kiểm file, trùng, .zip, Thay file, dọn tmp/','revisions, blobs, doc_texts','US-09, US-10, US-11, US-12, US-13, US-27'],
+['reader','Bản đọc, khung cách ly, link, Chỗ đang đọc, Bookmark','reading_states, bookmarks','US-14, US-15, US-16, US-17, US-18, US-19, US-20, US-21, US-22, US-23'],
+['search','Bỏ dấu, tìm, đoạn trích','doc_texts, search_fts','US-24'],
+['trash','Xóa, Khôi phục, Xóa hẳn','trash_items','US-28, US-29, US-30'],
+['export','Lưu file gốc, Xuất sách','blobs','US-31, US-32'],
+['backup','Backup, cảnh báo, Khôi phục từ backup','backups','US-33, US-34, US-35']];
+$('mods').innerHTML=MO.map(m=>`<tr><td><code style="white-space:nowrap">${m[0]}</code></td><td>${m[1]}</td><td class="ref">${m[2]}</td><td>${usl(m[3])}</td></tr>`).join('');
+
+/* ---------- ERD ---------- */
+const TB=[
+['tags',30,30,200,[['id','PK'],['name','']]],
+['book_tags',30,150,200,[['book_id','PK FK'],['tag_id','PK FK']]],
+['trash_items',30,340,200,[['id','PK'],['kind',''],['deleted_at','']]],
+['backups',30,520,200,[['id','PK'],['status',''],['finished_at','']]],
+['books',270,150,200,[['id','PK'],['title',''],['cover_hash','FK'],['trash_id','FK']]],
+['sections',270,320,200,[['id','PK'],['book_id','FK'],['title',''],['position',''],['trash_id','FK']]],
+['blobs',270,520,200,[['hash','PK'],['size_bytes','']]],
+['settings',270,680,200,[['key','PK'],['value','']]],
+[HUB,510,320,200,[['id','PK'],['section_id','FK'],['title',''],['position',''],['trash_id','FK']]],
+['revisions',510,520,200,[['id','PK'],['document_id','FK'],['blob_hash','FK'],['kind',''],['trash_id','FK']]],
+['reading_states',760,150,200,[['document_id','PK FK'],['last_read_at',''],['finished_at','']]],
+['bookmarks',760,320,200,[['id','PK'],['document_id','FK'],['page_no',''],['note','']]],
+['doc_texts',760,520,200,[['id','PK'],['revision_id','FK'],['page_no',''],['body','']]],
+['search_fts',760,680,200,[['rowid','PK'],['body_norm','']]]];
+{
+ const R=[
+  ['M130,104 L130,148',[138,118],[138,142]],
+  ['M270,187 L232,187',[258,181],[238,181]],
+  ['M370,264 L370,318',[378,280],[378,312]],
+  ['M470,387 L508,387',[476,381],[496,381]],
+  ['M610,320 L610,197 L758,197',[618,312],[746,191],'1','1'],
+  ['M710,377 L758,377',[716,371],[746,371]],
+  ['M610,454 L610,518',[618,470],[618,512]],
+  ['M470,557 L508,557',[476,551],[496,551]],
+  ['M710,577 L758,577',[716,571],[746,571]],
+  ['M860,634 L860,678',[868,648],[868,672],'1','1'],
+  ['M230,387 L268,387',[236,381],[256,381]]];
+ let g=R.map(([d,a,b,la='1',lb='n'])=>`<path d="${d}" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".55"/><text x="${a[0]}" y="${a[1]}" font-size="12" opacity=".8">${la}</text><text x="${b[0]}" y="${b[1]}" font-size="12" opacity=".8">${lb}</text>`).join('');
+ g+=TB.map(([n,x,y,w,c])=>{const h=34+c.length*20;const acc=n===HUB;
+  return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="var(--sf)" stroke="${acc?'var(--ac)':'currentColor'}" stroke-width="${acc?2:1.2}"/><path d="M${x},${y+28} L${x+w},${y+28}" stroke="currentColor" stroke-width="1" opacity=".4"/><text x="${x+12}" y="${y+19}" font-size="13" font-weight="700" fill="${acc?'var(--ac)':'currentColor'}">${n}</text>`+
+  c.map(([k,t],i)=>`<text x="${x+12}" y="${y+44+i*20}" font-size="12">${k}</text><text x="${x+w-10}" y="${y+44+i*20}" font-size="10" text-anchor="end" font-weight="700" fill="${t.startsWith('PK')?'var(--ac)':'currentColor'}" opacity="${t?1:0}">${t}</text>`).join('')}).join('');
+ $('erds').innerHTML=`<g fill="currentColor">${g}</g>`;
+}
+
+/* ---------- table definitions ---------- */
+const TX='TEXT',IN='INTEGER',TS='TEXT (UTC)';
+const TRC=['trash_id',IN,'FK trash_items; NULL','Có giá trị là đang trong Thùng rác'];
+const DB=[
+['settings','Cài đặt',[
+ ['key',TX,'PK',''],
+ ['value',TX,'NOT NULL','JSON']],
+ ['Chỉ nhận các key trong bảng giá trị mặc định bên dưới.']],
+['books','Sách',[
+ ['id',IN,'PK',''],
+ ['title',TX,'NOT NULL; CHECK length 1–200',''],
+ ['title_norm',TX,'NOT NULL','Tên đã bỏ dấu, dùng để tìm'],
+ ['description',TX,"NOT NULL DEFAULT ''; CHECK length <= 500",''],
+ ['cover_hash',TX,'FK blobs; NULL','NULL là bìa tự vẽ'],
+ ['cover_color',TX,'NOT NULL','Màu của bìa tự vẽ, chọn lúc tạo'],
+ TRC,
+ ['created_at',TS,'NOT NULL',''],
+ ['updated_at',TS,'NOT NULL','']],
+ ['INDEX (trash_id).','Mới đọc gần đây tính bằng last_read_at lớn nhất của các Tài liệu trong Sách, không lưu riêng.']],
+['tags','Nhãn',[
+ ['id',IN,'PK',''],
+ ['name',TX,'NOT NULL; CHECK length 1–30',''],
+ ['name_key',TX,'NOT NULL; UNIQUE','Tên đổi sang chữ thường, vẫn giữ dấu']],
+ ['Xóa Nhãn là xóa dòng thật, không qua Thùng rác.']],
+['book_tags','Nhãn của Sách',[
+ ['book_id',IN,'PK, FK books ON DELETE CASCADE',''],
+ ['tag_id',IN,'PK, FK tags ON DELETE CASCADE','']],
+ ['Tối đa 10 dòng cho mỗi book_id, kiểm trong giao dịch.']],
+['sections','Mục',[
+ ['id',IN,'PK',''],
+ ['book_id',IN,'NOT NULL; FK books ON DELETE CASCADE',''],
+ ['title',TX,'NOT NULL; CHECK length 1–200',''],
+ ['title_norm',TX,'NOT NULL',''],
+ ['position',IN,'NOT NULL','Thứ tự trong Sách'],
+ TRC,
+ ['created_at',TS,'NOT NULL','']],
+ ['INDEX (book_id, position).','Đổi thứ tự thì đánh số lại cả Sách trong một giao dịch.']],
+['documents','Tài liệu',[
+ ['id',IN,'PK',''],
+ ['section_id',IN,'NOT NULL; FK sections ON DELETE CASCADE','Sách của Tài liệu lấy qua Mục'],
+ ['title',TX,'NOT NULL; CHECK length 1–200','Mặc định là tên file bỏ đuôi'],
+ ['title_norm',TX,'NOT NULL',''],
+ ['position',IN,'NOT NULL','Thứ tự trong Mục'],
+ TRC,
+ ['created_at',TS,'NOT NULL',''],
+ ['updated_at',TS,'NOT NULL','']],
+ ['INDEX (section_id, position); INDEX (trash_id).','Bản file đang dùng là dòng revisions có trash_id NULL. Tài liệu nào cũng có đúng một dòng như vậy.']],
+['revisions','Các bản file của Tài liệu',[
+ ['id',IN,'PK','Cũng là tên thư mục trong views/'],
+ ['document_id',IN,'NOT NULL; FK documents ON DELETE CASCADE',''],
+ ['blob_hash',TX,'NOT NULL; FK blobs','File gốc'],
+ ['file_name',TX,'NOT NULL','Tên file lúc thêm vào'],
+ ['kind',TX,'NOT NULL; CHECK in (pdf, docx, md, html, txt, image)',''],
+ ['is_zip',IN,'NOT NULL DEFAULT 0','1 là thêm bằng .zip'],
+ ['page_count',IN,'NULL','Chỉ có với PDF'],
+ ['has_text',IN,'NOT NULL','0 là PDF scan hoặc ảnh'],
+ ['had_script',IN,'NOT NULL DEFAULT 0','1 thì hiện dòng báo script đã tắt'],
+ ['missing_images',TX,"NOT NULL DEFAULT '[]'",'JSON, danh sách ảnh thiếu'],
+ TRC,
+ ['created_at',TS,'NOT NULL','']],
+ ['UNIQUE (document_id) WHERE trash_id IS NULL: mỗi Tài liệu chỉ có một bản đang dùng.','INDEX (blob_hash) để tìm file trùng.']],
+['blobs','File trên đĩa',[
+ ['hash',TX,'PK; CHECK length = 64','SHA-256, cũng là tên file trong originals/'],
+ ['size_bytes',IN,'NOT NULL',''],
+ ['created_at',TS,'NOT NULL','']],
+ ['Nhiều revisions dùng chung một dòng được. Không còn revisions hay books nào trỏ tới thì xóa dòng, rồi mới xóa file.']],
+['doc_texts','Chữ bên trong Tài liệu',[
+ ['id',IN,'PK',''],
+ ['revision_id',IN,'NOT NULL; FK revisions ON DELETE CASCADE',''],
+ ['seq',IN,'NOT NULL','Thứ tự đoạn'],
+ ['page_no',IN,'NULL','Số Trang, chỉ có với PDF'],
+ ['char_start',IN,'NOT NULL','Vị trí ký tự đầu của đoạn trong Tài liệu'],
+ ['body',TX,'NOT NULL','Chữ còn dấu, dùng cho đoạn trích']],
+ ['UNIQUE (revision_id, seq).','PDF: mỗi Trang một dòng. Loại khác: chia theo đoạn văn.']],
+['search_fts','Chỉ mục tìm kiếm',[
+ ['rowid',IN,'= doc_texts.id',''],
+ ['body_norm','FTS5','contentless, contentless_delete=1','Chữ đã bỏ dấu, đổi đ thành d']],
+ ['Bảng ảo FTS5. Dựng lại được từ doc_texts nếu hỏng.','Thứ trong Thùng rác được lọc ra lúc tìm, không xóa khỏi chỉ mục.']],
+['reading_states','Chỗ đang đọc và Trạng thái đọc',[
+ ['document_id',IN,'PK; FK documents ON DELETE CASCADE',''],
+ ['page_no',IN,'NULL','PDF'],
+ ['ratio','REAL','NULL; CHECK 0–1','Độ cao trong Trang (PDF)'],
+ ['char_offset',IN,'NULL','Vị trí ký tự (loại khác)'],
+ ['last_read_at',TS,'NULL','Có giá trị là đã từng mở'],
+ ['finished_at',TS,'NULL','Có giá trị là Đã đọc']],
+ ['INDEX (last_read_at) cho nút Đọc tiếp.','Trạng thái đọc suy ra từ hai cột cuối, không có cột riêng.']],
+['bookmarks','Bookmark',[
+ ['id',IN,'PK',''],
+ ['document_id',IN,'NOT NULL; FK documents ON DELETE CASCADE',''],
+ ['page_no',IN,'NULL','PDF'],
+ ['ratio','REAL','NULL; CHECK 0–1','PDF'],
+ ['char_offset',IN,'NULL','Loại khác'],
+ ['quote',TX,"NOT NULL DEFAULT ''",'Đoạn chữ xung quanh, để dò lại khi Thay file'],
+ ['note',TX,"NOT NULL DEFAULT ''; CHECK length <= 200",''],
+ ['is_lost',IN,'NOT NULL DEFAULT 0','1 là không còn đúng vị trí'],
+ ['created_at',TS,'NOT NULL','']],
+ ['INDEX (document_id).']],
+['trash_items','Mỗi lượt xóa một dòng',[
+ ['id',IN,'PK',''],
+ ['kind',TX,'NOT NULL; CHECK in (book, section, document, revision)','revision là bản cũ do Thay file'],
+ ['label',TX,'NOT NULL','Tên lúc xóa'],
+ ['place',TX,'NOT NULL','Chỗ cũ, ví dụ Học Docker › Cơ bản'],
+ ['document_count',IN,'NOT NULL',''],
+ ['deleted_at',TS,'NOT NULL',''],
+ ['expires_at',TS,'NOT NULL; CHECK > deleted_at','deleted_at + trash_days']],
+ ['INDEX (expires_at).','Xóa hẳn: xóa mọi dòng mang trash_id này, rồi xóa trash_items nào không còn dòng nào trỏ tới.','document_count được tính lại khi khôi phục một phần.']],
+['backups','Lịch sử backup',[
+ ['id',IN,'PK',''],
+ ['folder',TX,'NOT NULL','Thư mục backup lúc đó'],
+ ['status',TX,'NOT NULL; CHECK in (running, ok, failed)',''],
+ ['started_at',TS,'NOT NULL',''],
+ ['finished_at',TS,'NULL',''],
+ ['files_copied',IN,'NOT NULL DEFAULT 0',''],
+ ['bytes_copied',IN,'NOT NULL DEFAULT 0',''],
+ ['error_code',TX,'NULL','Mã trong bảng lỗi']],
+ ['UNIQUE (status) WHERE status = running: không có hai lần backup cùng lúc.','Lúc mở app, dòng running còn sót lại được đổi thành failed.']]];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+$('dbh').textContent=`${DB.length} bảng SQLite, xoay quanh bảng ${HUB}`;
+$('tables').innerHTML=DB.map(([n,v,r,x])=>`<details class="tb" id="tb-${n}"${n===HUB?' open':''}><summary><code>${n}</code><span>${v}</span><span class="ref">${r.length} cột</span></summary><div class="tbb">${tbl(['Cột','Kiểu','Ràng buộc','Ghi chú'],r.map(c=>[`<code>${c[0]}</code>`,c[1],esc(c[2]),c[3]]))}<ul>${x.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></div></details>`).join('');
+
+const SE=[
+['library_id','UUID, tạo cùng Thư viện','US-33, US-35'],
+['max_files_per_import','100','US-09'],
+['max_file_mb','300','US-10, US-12, US-15'],
+['max_zip_entries','500','US-12'],
+['min_free_gb','2','US-13'],
+['max_cover_mb','10','US-06'],
+['books_sort','recent (recent, title)','US-04'],
+['reading_save_seconds','2','US-19'],
+['done_seconds','3','US-20'],
+['theme','system (light, dark, system)','US-22'],
+['font_size','18','US-22'],
+['pdf_zoom','fit-width','US-15'],
+['search_min_chars','2','US-24'],
+['search_page_size','50','US-24'],
+['trash_days','30','US-27, US-28, US-30'],
+['backup_folder','trống','US-33'],
+['backup_keep','7','US-33'],
+['backup_check_minutes','60','US-33'],
+['backup_warn_days','7','US-34']];
+$('sets').innerHTML=SE.map(s=>`<tr><td><code>${s[0]}</code></td><td>${s[1]}</td><td>${usl(s[2])}</td></tr>`).join('');
+
+/* ---------- API ---------- [loại, tên, việc, story] */
+const AP=[
+['Thư viện',[
+ ['command','app_state','Đang ở màn hình nào: Bắt đầu, lỗi Thư viện hay màn hình chính','US-01, US-02'],
+ ['command','library_check_path','Kiểm một thư mục: trống, ghi được, OneDrive, chỗ trống','US-01, US-33, US-35'],
+ ['command','library_create','Tạo Thư viện mới','US-01'],
+ ['command','library_open','Mở Thư viện có sẵn','US-02'],
+ ['command','settings_get','Đọc cài đặt','US-22, US-33'],
+ ['command','settings_update','Đổi cài đặt','US-04, US-15, US-22, US-33']]],
+['Sách, Mục, Nhãn',[
+ ['command','home_get','Đọc tiếp, cảnh báo backup','US-04, US-19, US-34'],
+ ['command','books_list','Danh sách Sách; lọc theo Nhãn, sắp xếp','US-04, US-07'],
+ ['command','book_get','Thông tin Sách và Mục lục','US-14'],
+ ['command','book_create','Tạo Sách kèm Mục "Nội dung"','US-05'],
+ ['command','book_update','Sửa tên, mô tả, Nhãn','US-06, US-07'],
+ ['command','book_set_cover','Đặt hoặc bỏ ảnh bìa','US-06'],
+ ['command','tags_list','Mọi Nhãn và số Sách','US-07'],
+ ['command','tag_rename','Đổi tên Nhãn','US-07'],
+ ['command','tag_delete','Xóa Nhãn','US-07'],
+ ['command','section_create','Thêm Mục','US-08'],
+ ['command','section_rename','Đổi tên Mục','US-08'],
+ ['command','sections_reorder','Lưu thứ tự Mục','US-08']]],
+['Thêm file và Thay file',[
+ ['command','import_begin','Kiểm và nhận file; đích là một Mục hoặc một Tài liệu','US-09, US-10, US-11, US-12, US-27'],
+ ['command','import_commit','Ghi một file đã nhận','US-09, US-13, US-27'],
+ ['command','import_cancel','Dừng, bỏ các file chưa ghi','US-09, US-11'],
+ ['event','import:progress','Tiến độ: đang ở file thứ mấy','US-09']]],
+['Tài liệu và đọc',[
+ ['command','document_open','Thông tin, địa chỉ Bản đọc, Chỗ đang đọc, Bookmark, Trước và Tiếp','US-14, US-15, US-16, US-17, US-18, US-19'],
+ ['command','document_rename','Đổi tên Tài liệu','US-25'],
+ ['command','documents_move','Đổi thứ tự hoặc chuyển Mục, một hay nhiều Tài liệu','US-25, US-26'],
+ ['command','reading_save','Ghi Chỗ đang đọc, đã ở cuối hay chưa','US-19, US-20'],
+ ['command','reading_set_status','Đổi Trạng thái đọc bằng tay','US-20'],
+ ['command','bookmark_add','Thêm Bookmark, cũng dùng cho Hoàn tác','US-21'],
+ ['command','bookmark_update','Sửa ghi chú','US-21'],
+ ['command','bookmark_delete','Xóa Bookmark','US-21'],
+ ['command','link_open','Mở link bằng app của Windows','US-23'],
+ ['protocol','bookdoc://original/{revision_id}','File gốc PDF và ảnh, đọc từng đoạn được','US-15, US-18'],
+ ['protocol','bookdoc://view/{revision_id}/{path}','Bản đọc và ảnh của nó','US-16, US-17'],
+ ['protocol','bookdoc://cover/{book_id}','Ảnh bìa','US-04, US-06']]],
+['Tìm kiếm',[
+ ['command','search','Tìm theo tên và nội dung','US-24']]],
+['Xóa và Thùng rác',[
+ ['command','book_delete','Sách vào Thùng rác','US-28'],
+ ['command','section_delete','Mục vào Thùng rác','US-28, US-08'],
+ ['command','documents_delete','Một hay nhiều Tài liệu vào Thùng rác','US-28'],
+ ['command','trash_list','Danh sách lượt xóa','US-28'],
+ ['command','trash_restore','Khôi phục một dòng','US-29'],
+ ['command','trash_purge_preview','Số Tài liệu và dung lượng sẽ lấy lại','US-30'],
+ ['command','trash_purge','Xóa hẳn một dòng hoặc tất cả','US-30']]],
+['Lấy ra và backup',[
+ ['command','document_save_original','Chép File gốc ra ngoài','US-31'],
+ ['command','book_export','Xuất sách','US-32'],
+ ['command','backup_run','Backup ngay','US-33'],
+ ['command','backup_status','Lần cuối, kết quả, lịch sử','US-33, US-34'],
+ ['command','backup_snapshots','Các bản trong một thư mục backup','US-35'],
+ ['command','backup_restore','Dựng Thư viện ở thư mục trống','US-35'],
+ ['event','job:progress','Tiến độ Xuất sách, backup và khôi phục','US-32, US-33, US-35'],
+ ['event','backup:done','Backup xong hoặc lỗi','US-33, US-34']]]];
+const nApi=AP.reduce((s,g)=>s+g[1].length,0);
+$('apih').textContent=`${nApi} lời gọi giữa giao diện và Rust, chia ${AP.length} nhóm`;
+$('apis').innerHTML=AP.map(([g,r])=>`<h3>${g}</h3>${tbl(['Loại','Tên','Việc','Story'],r.map(a=>[`<span class="m">${a[0]}</span>`,`<code>${a[1]}</code>`,a[2],usl(a[3])]))}`).join('');
+
+const EX=[
+['Thêm ba file vào một Mục','import_begin',
+`{"target": {"section_id": 3},
+ "paths": ["D:\\\\Tai\\\\Docker Handbook.pdf",
+           "D:\\\\Tai\\\\Hop dong.pdf",
+           "D:\\\\Tai\\\\Cheatsheet.md"]}`,
+`Ok
+{"items": [
+  {"item_id": "9f1c…", "file_name": "Docker Handbook.pdf",
+   "kind": "pdf", "state": "ready"},
+  {"file_name": "Hop dong.pdf", "state": "rejected",
+   "error": {"code": "FILE_PASSWORD",
+     "message": "File này có password. Hãy bỏ password rồi thêm lại."}},
+  {"item_id": "c04a…", "file_name": "Cheatsheet.md",
+   "kind": "md", "state": "duplicate",
+   "found_in": {"book": "Ghi chú công việc", "section": "Nội dung"}}]}
+
+Err (quá nhiều file)
+{"code": "TOO_MANY_FILES",
+ "message": "Mỗi lần thêm tối đa 100 file. Bạn đang chọn 140 file.",
+ "details": {"max": 100, "count": 140}}`],
+['Ghi một file PDF đã nhận','import_commit',
+`{"item_id": "9f1c…", "allow_duplicate": false,
+ "converted": {"page_count": 60,
+   "texts": [{"page_no": 1, "body": "Docker là…"}]}}`,
+`Ok
+{"document": {"id": 41, "title": "Docker Handbook",
+  "section_id": 3, "position": 4, "kind": "pdf",
+  "page_count": 60, "status": "unread"},
+ "lost_bookmarks": 0}
+
+Err (Mục vừa bị xóa trong lúc thêm)
+{"code": "ITEM_IN_TRASH",
+ "message": "Mục này đang ở trong Thùng rác."}`],
+['Tìm không dấu','search',
+`{"q": "cau hinh reverse proxy", "limit": 50, "cursor": null}`,
+`Ok
+{"results": [
+  {"type": "document", "document_id": 12, "title": "Network",
+   "place": "Học Docker › Nâng cao", "page_no": null,
+   "char_offset": 1840,
+   "snippet": "…phần này nói về <cấu hình> <reverse> <proxy> cho…"}],
+ "next_cursor": null}
+
+Err
+{"code": "VALIDATION_ERROR",
+ "message": "Hãy gõ ít nhất 2 ký tự."}`],
+['Backup khi đã rút USB','backup_run',
+`{}`,
+`Err
+{"code": "BACKUP_FOLDER_MISSING",
+ "message": "Không thấy thư mục E:\\\\Backup. Hãy cắm ổ đĩa rồi thử lại.",
+ "details": {"last_ok_at": "2027-01-28T01:31:00Z"}}
+
+Ok (khi đã cắm lại)
+{"backup_id": 27, "status": "running"}
+rồi event backup:done
+{"backup_id": 27, "status": "ok",
+ "files_copied": 3, "bytes_copied": 18874368}`]];
+$('exs').innerHTML=EX.map(([t,h,q,r],i)=>`<div class="card"><h4><span>${t}</span><button class="cp" type="button" data-i="${i}">Sao chép</button></h4><pre><b>${esc(h)}</b>\n${esc(q)}</pre><pre>${esc(r)}</pre></div>`).join('');
+$('exs').addEventListener('click',e=>{const b=e.target.closest('.cp');if(!b)return;const x=EX[b.dataset.i];
+ navigator.clipboard.writeText(`${x[1]}\n${x[2]}\n\n${x[3]}`).then(()=>{b.textContent='Đã chép';setTimeout(()=>b.textContent='Sao chép',1500)},()=>{b.textContent='Không chép được'})});
+
+const ER=[
+['Dữ liệu','Thiếu hoặc sai dạng: tên trống, quá dài, từ khóa quá ngắn','VALIDATION_ERROR'],
+['Dữ liệu','Thứ được gọi không còn, hoặc đang ở trong Thùng rác','NOT_FOUND, ITEM_IN_TRASH'],
+['Dữ liệu','Nhãn trùng tên, quá 10 Nhãn, xóa Mục cuối cùng của Sách','TAG_EXISTS, TOO_MANY_TAGS, LAST_SECTION'],
+['Thư viện','Không thấy thư mục, không phải Thư viện, database hỏng, bản mới hơn app, đang mở ở nơi khác, nâng cấp lỗi','LIBRARY_NOT_FOUND, NOT_A_LIBRARY, LIBRARY_DAMAGED, LIBRARY_NEWER, LIBRARY_LOCKED, MIGRATION_FAILED'],
+['Thư mục','Thư mục đích đang có file, hoặc không ghi được','DIR_NOT_EMPTY, DIR_NOT_WRITABLE'],
+['Thêm file','Quá số file mỗi lần','TOO_MANY_FILES'],
+['Thêm file','Loại chưa hỗ trợ, .doc đời cũ, nội dung không khớp đuôi','FILE_TYPE_UNSUPPORTED, FILE_DOC_OLD, FILE_TYPE_MISMATCH'],
+['Thêm file','Quá lớn, trống, có password, hỏng, không đọc được','FILE_TOO_LARGE, FILE_EMPTY, FILE_PASSWORD, FILE_CORRUPT, FILE_UNREADABLE'],
+['Thêm file','.zip không có đúng một file .md hoặc .html; .zip quá lớn','ZIP_CONTENT_INVALID, ZIP_TOO_LARGE'],
+['Thêm file','File trùng mà chưa chọn Vẫn thêm; Thay bằng file giống hệt; item_id lạ hoặc đã hủy','DUPLICATE_FILE, SAME_FILE, IMPORT_ITEM_INVALID'],
+['Thêm file','Ảnh bìa sai loại hoặc quá lớn','COVER_INVALID'],
+['Ổ đĩa','Không đủ chỗ trống; lỗi đọc ghi khác','DISK_LOW, IO_ERROR'],
+['Đọc','Link không được phép mở; File gốc mất hoặc sai mã băm','LINK_BLOCKED, ORIGINAL_DAMAGED'],
+['Backup','Chưa chọn thư mục, không thấy thư mục, nằm trong Thư viện','BACKUP_FOLDER_NOT_SET, BACKUP_FOLDER_MISSING, BACKUP_FOLDER_INVALID'],
+['Backup','Đang có một lần backup chạy; thư mục không có bản nào','BACKUP_RUNNING, BACKUP_NOT_FOUND']];
+$('errs').innerHTML=ER.map(e=>`<tr><td class="m">${e[0]}</td><td>${e[1]}</td><td>${e[2].split(', ').map(c=>`<code>${c}</code>`).join(' ')}</td></tr>`).join('');
+
+openHash();
+}
+</script>
+</body>
+</html>
