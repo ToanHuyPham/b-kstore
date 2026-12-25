@@ -1,6 +1,6 @@
 # BookStore
 
-Thư viện cá nhân: gom file PDF, Word, Markdown và HTML thành từng quyển sách, mỗi sách có nhiều phần và nhiều trang, để đọc liền mạch. Trước đây chủ sản phẩm chưa có cách lưu nào cố định, file nằm rải rác nhiều nơi.
+Thư viện cá nhân: gom nhiều loại file (PDF, Word, Markdown, HTML, ảnh, text) thành từng quyển sách, mỗi sách có nhiều mục, để đọc liền mạch ngay trong app. Trước đây chủ sản phẩm chưa có cách lưu nào cố định, file nằm rải rác nhiều nơi.
 
 **Quy mô:** 1 người dùng · số sách và dung lượng chưa chốt · chạy trên máy cá nhân hoặc LAN · có mobile
 
