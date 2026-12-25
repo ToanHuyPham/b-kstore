@@ -207,6 +207,7 @@ footer{padding:28px max(5vw,16px);color:var(--mu);font-size:14px}
 
  <h3>Công nghệ</h3>
  <div class="scroll"><table class="stack"><thead><tr><th>Phần</th><th>Chọn</th><th>Vì sao</th></tr></thead><tbody>
+  <tr><td><b>Hệ điều hành</b></td><td>Windows 11. macOS, Linux làm sau</td><td>Chỗ chỉ Windows mới có nằm riêng trong lớp <code>platform/</code>, để sau này thêm hệ điều hành khác mà không sửa phần còn lại. Lý do ở <code>docs/adr/0003</code></td></tr>
   <tr><td><b>Khung app</b></td><td>Tauri 2, Rust</td><td>Ra file <code>.exe</code> nhỏ vì dùng WebView2 có sẵn trong Windows 11. Đã bỏ web app trong LAN và Rust 100%, lý do ở <code>docs/adr/0001</code></td></tr>
   <tr><td><b>Giao diện</b></td><td>React, TypeScript, Vite</td><td>Nhiều thư viện đọc file chạy sẵn trong môi trường này</td></tr>
   <tr><td><b>Nền cửa sổ</b></td><td>Mica của Windows 11, bật qua window effect của Tauri</td><td>Nền trong trong do Windows vẽ, gần như không tốn máy. Không làm mờ bằng CSS vì tốn GPU, không dùng Acrylic vì giật khi kéo cửa sổ. Windows tắt Transparency effects thì nền đặc. Bố cục và màu ở <code>docs/giao-dien.md</code></td></tr>
@@ -214,21 +215,23 @@ footer{padding:28px max(5vw,16px);color:var(--mu);font-size:14px}
   <tr><td><b>Tìm kiếm</b></td><td>SQLite FTS5</td><td>Nằm ngay trong database, không cần thêm chương trình</td></tr>
   <tr><td><b>PDF</b></td><td>pdf.js</td><td>Giữ đúng Trang gốc, biết đang ở Trang nào, lấy được chữ để tìm kiếm. Trình đọc PDF có sẵn của Edge không cho biết đang ở Trang nào</td></tr>
   <tr><td><b>Word, chế độ Dễ đọc</b></td><td>mammoth.js</td><td>Đổi .docx sang HTML gọn, giữ tiêu đề, bảng, ảnh</td></tr>
-  <tr><td><b>Office, đúng bố cục</b></td><td>Word, Excel, PowerPoint trên máy, gọi qua COM</td><td>Bố cục sát bản gốc nhất vì chính Office tạo ra PDF. Lý do và cái giá ở <code>docs/adr/0002</code></td></tr>
+  <tr><td><b>Office, đúng bố cục</b></td><td>Word, Excel, PowerPoint trên máy, gọi qua COM</td><td>Bố cục sát bản gốc nhất vì chính Office tạo ra PDF. Lý do và cái giá ở <code>docs/adr/0002</code>. Chỉ có trên Windows, nằm trong <code>platform/</code></td></tr>
   <tr><td><b>Bảng tính</b></td><td>calamine (Rust)</td><td>Đọc được .xlsx và .xls mà không cần Excel</td></tr>
-  <tr><td><b>Khung soạn</b></td><td>Tiptap, lưu ra Markdown</td><td>Soạn kiểu Word, có sẵn bảng, ô đánh dấu, dán ảnh. File .md mở được bằng app khác</td></tr>
+  <tr><td><b>Khung soạn</b></td><td>Tiptap 3 và gói <code>@tiptap/markdown</code>, lưu ra Markdown</td><td>Soạn kiểu Word, có sẵn bảng, ô đánh dấu, dán ảnh. File .md mở được bằng app khác. Gói Markdown còn ở bản beta, nên phải thử đi và về trước</td></tr>
   <tr><td><b>Âm thanh, video</b></td><td>Trình phát của WebView2</td><td>Có sẵn, phát được MP3 và MP4 (H.264)</td></tr>
   <tr><td><b>.md, HTML, EPUB</b></td><td>comrak, ammonia (Rust)</td><td>Đổi Markdown sang HTML, mở gói EPUB, rồi bỏ script và thẻ nguy hiểm ở phía Rust</td></tr>
-  <tr><td><b>Bộ cài</b></td><td>NSIS, cài cho riêng tài khoản Windows</td><td>Một file <code>.exe</code>, không cần quyền admin</td></tr>
+  <tr><td><b>Bộ cài</b></td><td>NSIS, cài cho riêng tài khoản Windows</td><td>Một file <code>.exe</code>, không cần quyền admin. Bộ đóng gói của Tauri cũng ra được <code>.dmg</code> và AppImage khi cần</td></tr>
+  <tr><td><b>Kiểm thử</b></td><td><code>cargo test</code>, Vitest, WebdriverIO qua <code>tauri-driver</code></td><td>Quy tắc và giao dịch test bằng Rust, không cần mở app. Giao diện test bằng Vitest. Vài luồng chính chạy trên app thật, với Thư viện mẫu nằm ngoài OneDrive</td></tr>
  </tbody></table></div>
 
  <h3>Chia mã nguồn theo lớp</h3>
- <p class="note">Bốn lớp đầu là Rust, nằm trong <code>src-tauri/src/</code>. Hai lớp sau là TypeScript, nằm trong <code>src/</code>.</p>
+ <p class="note">Năm lớp đầu là Rust, nằm trong <code>src-tauri/src/</code>. Hai lớp sau là TypeScript, nằm trong <code>src/</code>.</p>
  <div class="layers">
   <div><b>commands/</b><span>Nhận lời gọi từ giao diện, kiểm dạng dữ liệu, gọi services, đổi lỗi thành mã và câu báo.</span></div>
   <div><b>services/</b><span>Toàn bộ quy tắc và giao dịch. Không biết gì về Tauri nên test được bằng <code>cargo test</code>.</span></div>
   <div><b>store/</b><span>Câu SQL và migration.</span></div>
   <div><b>files/</b><span>Đọc, ghi, băm file; dọn <code>tmp/</code>; đường dẫn trong thư mục thư viện.</span></div>
+  <div><b>platform/</b><span>Chỗ chỉ Windows mới có: Mica, gọi Office qua COM, khóa Thư viện, thư mục cấu hình. Mỗi việc là một trait, nên sau này thêm macOS, Linux mà không sửa lớp khác.</span></div>
   <div><b>ui/</b><span>Giao diện React: màn hình chính, Sách, màn hình đọc, khung soạn, Thùng rác, Cài đặt.</span></div>
   <div><b>convert/</b><span>Web Worker chạy pdf.js và mammoth.js để tạo Bản đọc và lấy chữ, không làm đứng giao diện.</span></div>
  </div>
@@ -264,7 +267,7 @@ footer{padding:28px max(5vw,16px);color:var(--mu);font-size:14px}
   <div class="card"><h4>Word thật của bạn</h4><p>Lấy 5–10 file .docx bạn đang dùng, xem mammoth.js đổi ra có dễ đọc không.</p></div>
   <div class="card"><h4>Office chạy nền</h4><p>Gọi Word, Excel, PowerPoint từ Rust để tạo PDF, kể cả khi bạn đang mở sẵn file khác. Đọc được bản vừa lưu khi Office còn giữ file. Chưa thử.</p></div>
   <div class="card"><h4>Markdown đi và về</h4><p>Mở file .md thật bằng Tiptap, không sửa gì, lưu lại rồi so với bản đầu. Không được mất nội dung nào.</p></div>
-  <div class="card"><h4>Build ra .exe</h4><p>Máy đã có Rust, Node, WebView2 và đủ bộ Office. Chưa thấy linker C++ của Visual Studio trong PATH, cần có trước ticket đầu tiên.</p></div>
+  <div class="card"><h4>Build ra .exe</h4><p>Máy đã có Rust 1.100 (MSVC), Node 24, WebView2, Windows SDK và đủ bộ Office. Còn thiếu Visual Studio Build Tools 2026 với phần C++ để link ra <code>.exe</code>, cần có trước ticket đầu tiên.</p></div>
  </div>
 </div></section>
 
@@ -292,7 +295,7 @@ footer{padding:28px max(5vw,16px);color:var(--mu);font-size:14px}
  <div class="scroll"><table class="stack"><thead><tr><th>Nhóm</th><th>Khi nào</th><th>Mã</th></tr></thead><tbody id="errs"></tbody></table></div>
 </div></section>
 
-<footer>Bản v0.3, 25/12/2026. So với v0.2: giao diện ba cột; đọc bằng cách cuộn dọc thay cho lật ngang (US-14, US-15, US-16, US-17, US-43, US-44); nền cửa sổ dùng Mica. Bản v0.2 so với v0.1: viết và sửa ngay trong app (US-37 tới US-41); đọc thêm Excel, PowerPoint, .doc, EPUB, GIF, SVG, MP3, MP4 (US-42 tới US-46); đọc bằng cách lật ngang thay cho cuộn; thêm bảng edit_sessions, sơ đồ Sửa bằng Word và hai hành trình.</footer>
+<footer>Bản v0.3, 25/12/2026, sửa cùng ngày: thêm lớp <code>platform/</code> để sau này chạy được macOS, Linux (<code>docs/adr/0003</code>), ghi rõ Tiptap 3 và công cụ kiểm thử. So với v0.2: giao diện ba cột; đọc bằng cách cuộn dọc thay cho lật ngang (US-14, US-15, US-16, US-17, US-43, US-44); nền cửa sổ dùng Mica. Bản v0.2 so với v0.1: viết và sửa ngay trong app (US-37 tới US-41); đọc thêm Excel, PowerPoint, .doc, EPUB, GIF, SVG, MP3, MP4 (US-42 tới US-46); đọc bằng cách lật ngang thay cho cuộn; thêm bảng edit_sessions, sơ đồ Sửa bằng Word và hai hành trình.</footer>
 <script>
 {
 const $=id=>document.getElementById(id);
