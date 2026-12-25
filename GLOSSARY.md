@@ -13,15 +13,19 @@ Một nhóm **Tài liệu** có tên trong một quyển **Sách**. Chứa đư�
 _Tránh dùng_: phần, chương, section
 
 **Tài liệu**:
-Một file đã được đưa vào **Sách** để đọc. File PDF 200 trang vẫn là một **Tài liệu**.
+Một thứ đọc được trong **Sách**: file được đưa vào, hoặc **Bài viết** viết ngay trong app. File PDF 200 trang vẫn là một **Tài liệu**.
 _Tránh dùng_: trang, bài, file (khi nói về thứ người dùng đọc)
 
+**Bài viết**:
+Một **Tài liệu** do người dùng viết ngay trong app, tạo bằng nút Viết mới.
+_Tránh dùng_: trang mới, ghi chú, note
+
 **Trang**:
-Một trang bên trong **Tài liệu** PDF. Các loại khác không có **Trang**.
+Một trang bên trong **Tài liệu** PDF, hoặc một slide PowerPoint. Các loại khác không có **Trang**.
 _Tránh dùng_: dùng "trang" để chỉ **Tài liệu**
 
 **File gốc**:
-File đúng như lúc người dùng tải lên. App luôn giữ nguyên và cho tải lại.
+File của bản đang dùng, giữ nguyên từng byte và lưu ra ngoài được. Sửa thì tạo **File gốc** mới, file trước đó thành **Bản cũ**.
 _Tránh dùng_: bản gốc, nguồn
 
 **Mục lục**:
@@ -40,6 +44,14 @@ _Tránh dùng_: kho, database, tủ sách
 Đưa bản mới vào chỗ **File gốc** của một **Tài liệu**. Bản cũ vào **Thùng rác**.
 _Tránh dùng_: cập nhật, upload lại, sửa file
 
+**Sửa bằng Office**:
+Mở một **Tài liệu** Word, Excel hoặc PowerPoint bằng đúng app Office của nó. Lưu trong Office thì bản mới tự về **Sách**.
+_Tránh dùng_: mở ngoài, đồng bộ
+
+**Bản cũ**:
+Bản của một **Tài liệu** trước lần sửa hoặc **Thay file** gần nhất, nằm trong **Thùng rác** 30 ngày.
+_Tránh dùng_: phiên bản, version, lịch sử
+
 **Thùng rác**:
 Nơi giữ những thứ đã xóa hoặc đã bị thay trong 30 ngày, khôi phục được trong thời gian đó.
 _Tránh dùng_: lưu trữ, archive
@@ -53,7 +65,7 @@ Xóa khỏi **Thùng rác**, không lấy lại được trong app.
 _Tránh dùng_: dọn, purge
 
 **Bản đọc**:
-Bản app tạo ra từ **File gốc** để hiển thị Word, .md, HTML và .txt. PDF và ảnh hiển thị thẳng từ **File gốc**.
+Bản app tạo ra từ **File gốc** để hiển thị. PDF, ảnh, âm thanh và video hiển thị thẳng từ **File gốc**.
 _Tránh dùng_: bản xem trước, bản chuyển đổi
 
 **Nhãn**:
