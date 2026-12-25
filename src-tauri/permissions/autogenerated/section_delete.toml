@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-section-delete"
+description = "Enables the section_delete command without any pre-configured scope."
+commands.allow = ["section_delete"]
+
+[[permission]]
+identifier = "deny-section-delete"
+description = "Denies the section_delete command without any pre-configured scope."
+commands.deny = ["section_delete"]

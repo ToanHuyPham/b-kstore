@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-section-rename"
+description = "Enables the section_rename command without any pre-configured scope."
+commands.allow = ["section_rename"]
+
+[[permission]]
+identifier = "deny-section-rename"
+description = "Denies the section_rename command without any pre-configured scope."
+commands.deny = ["section_rename"]

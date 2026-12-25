@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-section-create"
+description = "Enables the section_create command without any pre-configured scope."
+commands.allow = ["section_create"]
+
+[[permission]]
+identifier = "deny-section-create"
+description = "Denies the section_create command without any pre-configured scope."
+commands.deny = ["section_create"]

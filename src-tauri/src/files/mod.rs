@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use sha2::{Digest, Sha256};
 
 #[derive(Debug, thiserror::Error)]
 pub enum FileError {
@@ -107,4 +108,60 @@ pub fn read_range(path: &Path, start: u64, len: u64) -> Result<Vec<u8>, FileErro
     let mut buf = Vec::with_capacity(usize::try_from(len).unwrap_or(0));
     file.take(len).read_to_end(&mut buf).map_err(io)?;
     Ok(buf)
+}
+
+/// Đọc cả file nếu nó không lớn hơn `max` byte. Lớn hơn thì trả về `None` mà không đọc.
+pub fn read_at_most(path: &Path, max: u64) -> Result<Option<Vec<u8>>, FileError> {
+    if len(path)? > max {
+        return Ok(None);
+    }
+    std::fs::read(path).map(Some).map_err(|source| FileError::Io { path: path.to_owned(), source })
+}
+
+/// SHA-256 của `bytes`, dạng 64 chữ số hex viết thường. Cũng là tên File gốc trong `originals/`.
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Chỗ của File gốc có mã băm `hash`: `originals/ab/ab3f…`.
+pub fn original_path(library_dir: &Path, hash: &str) -> PathBuf {
+    library_dir.join("originals").join(&hash[..2]).join(hash)
+}
+
+/// Ghi `bytes` thành File gốc có mã băm `hash`. Ghi vào `tmp/`, đẩy xuống đĩa, chuyển sang `originals/`
+/// rồi đặt chỉ đọc, nên tắt máy giữa chừng thì chỉ dư file trong `tmp/`. Đã có File gốc này thì thôi.
+pub fn store_original(library_dir: &Path, hash: &str, bytes: &[u8]) -> Result<(), FileError> {
+    let target = original_path(library_dir, hash);
+    if target.is_file() {
+        return Ok(());
+    }
+    let tmp_dir = library_dir.join("tmp");
+    create_dir(&tmp_dir)?;
+    create_dir(target.parent().expect("File gốc luôn nằm trong originals/"))?;
+    let mut tmp = tempfile::NamedTempFile::new_in(&tmp_dir).map_err(io(&tmp_dir))?;
+    tmp.write_all(bytes).map_err(io(tmp.path()))?;
+    tmp.as_file().sync_all().map_err(io(tmp.path()))?;
+    let file = tmp.persist(&target).map_err(|e| io(&target)(e.error))?;
+    let mut perms = file.metadata().map_err(io(&target))?.permissions();
+    perms.set_readonly(true);
+    file.set_permissions(perms).map_err(io(&target))
+}
+
+fn io(path: &Path) -> impl FnOnce(std::io::Error) -> FileError + '_ {
+    move |source| FileError::Io { path: path.to_owned(), source }
+}
+
+/// Xóa một File gốc, kể cả khi đang đặt chỉ đọc. Không có thì thôi.
+pub fn remove_original(library_dir: &Path, hash: &str) -> Result<(), FileError> {
+    let path = original_path(library_dir, hash);
+    let io = |source| FileError::Io { path: path.clone(), source };
+    let mut perms = match std::fs::metadata(&path) {
+        Ok(m) => m.permissions(),
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(io(e)),
+    };
+    #[expect(clippy::permissions_set_readonly_false, reason = "chỉ để xóa được file")]
+    perms.set_readonly(false);
+    std::fs::set_permissions(&path, perms).map_err(io)?;
+    std::fs::remove_file(&path).map_err(io)
 }

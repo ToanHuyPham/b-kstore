@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-book-update"
+description = "Enables the book_update command without any pre-configured scope."
+commands.allow = ["book_update"]
+
+[[permission]]
+identifier = "deny-book-update"
+description = "Denies the book_update command without any pre-configured scope."
+commands.deny = ["book_update"]

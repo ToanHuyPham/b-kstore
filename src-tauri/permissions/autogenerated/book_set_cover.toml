@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-book-set-cover"
+description = "Enables the book_set_cover command without any pre-configured scope."
+commands.allow = ["book_set_cover"]
+
+[[permission]]
+identifier = "deny-book-set-cover"
+description = "Denies the book_set_cover command without any pre-configured scope."
+commands.deny = ["book_set_cover"]

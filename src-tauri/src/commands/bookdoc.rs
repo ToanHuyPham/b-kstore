@@ -1,5 +1,6 @@
-//! Protocol `bookdoc://`: giao diện nạp File gốc qua địa chỉ nội bộ, đọc từng đoạn theo Range.
-//! Trên Windows, WebView2 thấy địa chỉ này dưới dạng `http://bookdoc.localhost/original/{revision_id}`.
+//! Protocol `bookdoc://`: giao diện nạp File gốc và ảnh bìa qua địa chỉ nội bộ, đọc từng đoạn theo Range.
+//! Trên Windows, WebView2 thấy địa chỉ này dưới dạng `http://bookdoc.localhost/original/{revision_id}`
+//! và `http://bookdoc.localhost/cover/{book_id}`.
 
 use std::path::PathBuf;
 
@@ -8,7 +9,16 @@ use tauri::http::{HeaderValue, Method, Request, Response, StatusCode, header};
 use super::ApiError;
 use crate::{files, services};
 
-/// File gốc của một bản, do `find` tìm ra từ `revision_id`.
+/// Thứ được xin qua `bookdoc://`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Resource {
+    /// `/original/{revision_id}`: File gốc của một bản.
+    Original(i64),
+    /// `/cover/{book_id}`: ảnh bìa của một Sách.
+    Cover(i64),
+}
+
+/// File trên đĩa mà `find` tìm ra cho một `Resource`.
 pub struct Original {
     pub path: PathBuf,
     pub mime: String,
@@ -39,7 +49,7 @@ pub const MAX_WHOLE: u64 = 32 * 1024 * 1024;
 pub fn respond(
     req: &Request<Vec<u8>>,
     app_origin: &str,
-    find: impl Fn(i64) -> Option<Original>,
+    find: impl Fn(Resource) -> Option<Original>,
 ) -> Response<Vec<u8>> {
     let mut res = match *req.method() {
         Method::GET => serve(req, &find).unwrap_or_else(Failure::into_response),
@@ -78,11 +88,11 @@ fn allow_app_origin(res: &mut Response<Vec<u8>>, req: &Request<Vec<u8>>, app_ori
     }
 }
 
-fn serve(req: &Request<Vec<u8>>, find: &impl Fn(i64) -> Option<Original>) -> Result<Response<Vec<u8>>, Failure> {
+fn serve(req: &Request<Vec<u8>>, find: &impl Fn(Resource) -> Option<Original>) -> Result<Response<Vec<u8>>, Failure> {
     let not_found = || Failure::new(StatusCode::NOT_FOUND, ApiError::bookdoc_not_found(req.uri().path()));
-    let id = revision_id(req.uri().path()).ok_or_else(not_found)?;
-    let original = find(id).ok_or_else(not_found)?;
-    let read_failed = |e| Failure::from_read_error(id, e);
+    let resource = resource(req.uri().path()).ok_or_else(not_found)?;
+    let original = find(resource).ok_or_else(not_found)?;
+    let read_failed = |e| Failure::from_read_error(resource, e);
     let total = files::len(&original.path).map_err(read_failed)?;
     let headers = Response::builder()
         .header(header::CONTENT_TYPE, &original.mime)
@@ -109,10 +119,14 @@ fn serve(req: &Request<Vec<u8>>, find: &impl Fn(i64) -> Option<Original>) -> Res
         .expect("header hợp lệ"))
 }
 
-/// `revision_id` trong đường dẫn `/original/{revision_id}`.
-fn revision_id(path: &str) -> Option<i64> {
-    let id = digits(path.strip_prefix("/original/")?)?;
-    i64::try_from(id).ok()
+/// Thứ được xin, từ đường dẫn `/original/{revision_id}` hoặc `/cover/{book_id}`.
+fn resource(path: &str) -> Option<Resource> {
+    let id = |rest: &str| digits(rest).and_then(|n| i64::try_from(n).ok());
+    if let Some(rest) = path.strip_prefix("/original/") {
+        id(rest).map(Resource::Original)
+    } else {
+        id(path.strip_prefix("/cover/")?).map(Resource::Cover)
+    }
 }
 
 /// Số viết bằng chữ số thập phân, không dấu, không khoảng trắng.
@@ -135,10 +149,14 @@ impl Failure {
         Failure { status, content_range: None, error }
     }
 
-    /// Lỗi khi đọc File gốc của bản `revision_id`: file mất là `ORIGINAL_DAMAGED`, lỗi khác là `IO_ERROR`.
-    fn from_read_error(revision_id: i64, e: files::FileError) -> Self {
+    /// Lỗi khi đọc file của `resource`: file mất là `ORIGINAL_DAMAGED`, lỗi khác là `IO_ERROR`.
+    fn from_read_error(resource: Resource, e: files::FileError) -> Self {
         if e.is_not_found() {
-            Failure::new(StatusCode::NOT_FOUND, ApiError::original_missing(revision_id))
+            let error = match resource {
+                Resource::Original(revision_id) => ApiError::original_missing(revision_id),
+                Resource::Cover(book_id) => ApiError::cover_missing(book_id),
+            };
+            Failure::new(StatusCode::NOT_FOUND, error)
         } else {
             Failure::new(StatusCode::INTERNAL_SERVER_ERROR, services::Error::from(e).into())
         }
@@ -219,8 +237,8 @@ mod tests {
     }
 
     /// Chỉ có bản 7, là file `f`.
-    fn only_7(f: &tempfile::NamedTempFile) -> impl Fn(i64) -> Option<Original> + '_ {
-        move |id| (id == 7).then(|| Original { path: f.path().to_owned(), mime: "application/pdf".into() })
+    fn only_7(f: &tempfile::NamedTempFile) -> impl Fn(Resource) -> Option<Original> + '_ {
+        move |r| (r == Resource::Original(7)).then(|| Original { path: f.path().to_owned(), mime: "application/pdf".into() })
     }
 
     fn header_of(res: &Response<Vec<u8>>, name: header::HeaderName) -> &str {
@@ -366,6 +384,35 @@ mod tests {
         let e = error_of(&res);
         assert_eq!(e["code"], "ORIGINAL_DAMAGED");
         assert_eq!(e["details"]["revision_id"], 7);
+    }
+
+    #[test]
+    fn anh_bia_tra_ca_file_theo_book_id() {
+        let f = sample(100);
+        let find = |r| {
+            (r == Resource::Cover(3)).then(|| Original { path: f.path().to_owned(), mime: "image/png".into() })
+        };
+        let res = respond(&get("http://bookdoc.localhost/cover/3", None), APP, find);
+        assert_eq!(res.status(), StatusCode::OK);
+        assert_eq!(res.body().len(), 100);
+        assert_eq!(header_of(&res, header::CONTENT_TYPE), "image/png");
+
+        for uri in ["http://bookdoc.localhost/cover/4", "http://bookdoc.localhost/cover/", "http://bookdoc.localhost/cover/x"] {
+            assert_eq!(respond(&get(uri, None), APP, find).status(), StatusCode::NOT_FOUND, "{uri}");
+        }
+    }
+
+    #[test]
+    fn anh_bia_mat_tren_dia_thi_bao_original_damaged() {
+        let dir = tempfile::tempdir().unwrap();
+        let gone = dir.path().join("ab3f");
+        let find = |_| Some(Original { path: gone.clone(), mime: "image/png".into() });
+        let res = respond(&get("http://bookdoc.localhost/cover/3", None), APP, find);
+
+        assert_eq!(res.status(), StatusCode::NOT_FOUND);
+        let e = error_of(&res);
+        assert_eq!(e["code"], "ORIGINAL_DAMAGED");
+        assert_eq!(e["details"]["book_id"], 3);
     }
 
     fn request(method: &str, origin: &str) -> Request<Vec<u8>> {

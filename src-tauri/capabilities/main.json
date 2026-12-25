@@ -9,6 +9,22 @@
     "allow-library-create",
     "allow-library-open",
     "allow-folder-pick",
-    "allow-window-backdrop"
+    "allow-window-backdrop",
+    "allow-home-get",
+    "allow-books-list",
+    "allow-book-get",
+    "allow-book-create",
+    "allow-book-update",
+    "allow-book-set-cover",
+    "allow-cover-pick",
+    "allow-tags-list",
+    "allow-tag-rename",
+    "allow-tag-delete",
+    "allow-section-create",
+    "allow-section-rename",
+    "allow-sections-reorder",
+    "allow-section-delete",
+    "allow-settings-get",
+    "allow-settings-update"
   ]
 }

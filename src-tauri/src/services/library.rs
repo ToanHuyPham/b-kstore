@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -43,10 +44,31 @@ pub struct LibrarySession {
 }
 
 /// Thư viện đang mở. Thứ tự trường là thứ tự đóng: đóng database xong mới nhả khóa.
-struct Library {
-    path: PathBuf,
-    _db: Db,
+/// Việc với Sách, Mục, Nhãn nằm ở `books`, cài đặt ở `settings`.
+pub struct Library {
+    pub(super) path: PathBuf,
+    pub(super) db: Db,
+    /// `request_id` của các lần Tạo Sách đã xong, để bấm Tạo hai lần vẫn chỉ có một Sách.
+    pub(super) created_books: HashMap<String, i64>,
     _lock: LibraryLockGuard,
+}
+
+impl Library {
+    fn new(path: &Path, db: Db, lock: LibraryLockGuard) -> Self {
+        Library { path: path.to_owned(), db, created_books: HashMap::new(), _lock: lock }
+    }
+
+    /// Thư viện mới tạo trong `path`, không khóa. Chỉ cho test của `services/`.
+    #[cfg(test)]
+    pub(super) fn create_for_test(path: &Path) -> Self {
+        Library::new(path, Db::create(path).unwrap(), Box::new(()))
+    }
+
+    /// Mở lại Thư viện ở `path`, như lần mở app sau. Chỉ cho test của `services/`.
+    #[cfg(test)]
+    pub(super) fn reopen_for_test(path: &Path) -> Self {
+        Library::new(path, Db::open(path).unwrap(), Box::new(()))
+    }
 }
 
 impl LibrarySession {
@@ -91,7 +113,7 @@ impl LibrarySession {
         let lock = self.lock(path)?;
         let created = Db::create(path)
             .map_err(|e| store_error(path, e))
-            .and_then(|db| self.enter(Library { path: path.to_owned(), _db: db, _lock: lock }));
+            .and_then(|db| self.enter(Library::new(path, db, lock)));
         if created.is_err() {
             // Thư mục trống và đã khóa được, nên library.db trong đó là của lần tạo hỏng này.
             // Để lại thì bấm Tạo lần nữa sẽ bị báo thư mục đang có file khác.
@@ -110,6 +132,11 @@ impl LibrarySession {
     /// Đóng Thư viện lúc tắt app.
     pub fn close(&mut self) {
         self.library = None;
+    }
+
+    /// Thư viện đang mở, để làm việc với Sách. Chưa mở thì báo `NoLibrary`.
+    pub fn library(&mut self) -> Result<&mut Library, Error> {
+        self.library.as_mut().ok_or(Error::NoLibrary)
     }
 
     fn enter(&mut self, library: Library) -> Result<AppState, Error> {
@@ -133,7 +160,7 @@ impl LibrarySession {
         store::inspect(path).map_err(|e| store_error(path, e))?;
         let lock = self.lock(path)?;
         let db = Db::open(path).map_err(|e| store_error(path, e))?;
-        Ok(Library { path: path.to_owned(), _db: db, _lock: lock })
+        Ok(Library::new(path, db, lock))
     }
 
     fn lock(&self, path: &Path) -> Result<LibraryLockGuard, Error> {

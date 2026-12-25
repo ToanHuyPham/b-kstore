@@ -7,6 +7,22 @@ const COMMANDS: &[&str] = &[
     "library_open",
     "folder_pick",
     "window_backdrop",
+    "home_get",
+    "books_list",
+    "book_get",
+    "book_create",
+    "book_update",
+    "book_set_cover",
+    "cover_pick",
+    "tags_list",
+    "tag_rename",
+    "tag_delete",
+    "section_create",
+    "section_rename",
+    "sections_reorder",
+    "section_delete",
+    "settings_get",
+    "settings_update",
 ];
 
 fn main() {

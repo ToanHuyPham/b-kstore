@@ -30,6 +30,10 @@ pub enum ErrorCode {
     ValidationError,
     NotFound,
     OriginalDamaged,
+    TagExists,
+    TooManyTags,
+    LastSection,
+    CoverInvalid,
 }
 
 impl ApiError {
@@ -82,6 +86,26 @@ impl ApiError {
     }
 }
 
+/// Lỗi dạng dữ liệu của một ô: `details` cho biết ô nào và giới hạn bao nhiêu.
+fn field(code: ErrorCode, message: String, name: &str, max: usize) -> ApiError {
+    ApiError { code, message, details: Some(json!({ "field": name, "max": max })) }
+}
+
+fn not_found(message: &str, key: &str, id: i64) -> ApiError {
+    ApiError { code: ErrorCode::NotFound, message: message.into(), details: Some(json!({ key: id })) }
+}
+
+impl ApiError {
+    /// Sách `book_id` có ảnh bìa nhưng file ảnh không còn trên đĩa.
+    pub fn cover_missing(book_id: i64) -> Self {
+        ApiError {
+            code: ErrorCode::OriginalDamaged,
+            message: "Ảnh bìa của Sách này không còn trong thư mục Thư viện.".into(),
+            details: Some(json!({ "book_id": book_id })),
+        }
+    }
+}
+
 impl From<services::Error> for ApiError {
     fn from(e: services::Error) -> Self {
         use ErrorCode as C;
@@ -118,6 +142,45 @@ impl From<services::Error> for ApiError {
                 code: C::IoError,
                 message: format!("Không đọc ghi được {}.", path.display()),
                 details: Some(json!({ "path": path, "reason": reason })),
+            },
+            E::NoLibrary => ApiError { code: C::NotFound, message: "Chưa mở Thư viện nào.".into(), details: None },
+            E::Database(reason) => ApiError {
+                code: C::IoError,
+                message: "Không đọc ghi được database của Thư viện.".into(),
+                details: Some(json!({ "reason": reason })),
+            },
+            E::TitleInvalid { max } => {
+                field(C::ValidationError, format!("Tên phải có từ 1 đến {max} ký tự."), "title", max)
+            }
+            E::DescriptionTooLong { max } => {
+                field(C::ValidationError, format!("Mô tả có tối đa {max} ký tự."), "description", max)
+            }
+            E::TagNameInvalid { max } => {
+                field(C::ValidationError, format!("Nhãn phải có từ 1 đến {max} ký tự."), "tag", max)
+            }
+            E::TooManyTags { max } => field(C::TooManyTags, format!("Mỗi Sách có tối đa {max} Nhãn."), "tags", max),
+            E::TagExists(name) => ApiError {
+                code: C::TagExists,
+                message: "Đã có Nhãn này.".into(),
+                details: Some(json!({ "name": name })),
+            },
+            E::LastSection => ApiError {
+                code: C::LastSection,
+                message: "Sách phải còn ít nhất một Mục.".into(),
+                details: None,
+            },
+            E::CoverInvalid { max_mb } => ApiError {
+                code: C::CoverInvalid,
+                message: format!("Ảnh bìa phải là PNG, JPG hoặc WEBP, tối đa {max_mb} MB."),
+                details: Some(json!({ "max_mb": max_mb })),
+            },
+            E::BookNotFound(id) => not_found("Không tìm thấy Sách này.", "book_id", id),
+            E::SectionNotFound(id) => not_found("Không tìm thấy Mục này.", "section_id", id),
+            E::TagNotFound(id) => not_found("Không tìm thấy Nhãn này.", "tag_id", id),
+            E::SectionsMismatch => ApiError {
+                code: C::ValidationError,
+                message: "Danh sách Mục không khớp với Sách. Hãy mở lại Sách rồi thử lại.".into(),
+                details: None,
             },
         }
     }
@@ -179,6 +242,28 @@ mod tests {
             assert_eq!(json["message"], message);
             assert_eq!(json["details"]["path"], r"D:\Tai");
         }
+    }
+
+    /// Câu báo chép nguyên văn từ US-05 tới US-08 và bảng Lỗi của spec.
+    #[test]
+    fn cau_bao_khi_sua_sach_muc_nhan() {
+        use services::Error as E;
+        for (error, code, message) in [
+            (E::TitleInvalid { max: 200 }, "VALIDATION_ERROR", "Tên phải có từ 1 đến 200 ký tự."),
+            (E::DescriptionTooLong { max: 500 }, "VALIDATION_ERROR", "Mô tả có tối đa 500 ký tự."),
+            (E::TagNameInvalid { max: 30 }, "VALIDATION_ERROR", "Nhãn phải có từ 1 đến 30 ký tự."),
+            (E::TooManyTags { max: 10 }, "TOO_MANY_TAGS", "Mỗi Sách có tối đa 10 Nhãn."),
+            (E::TagExists("Học".into()), "TAG_EXISTS", "Đã có Nhãn này."),
+            (E::LastSection, "LAST_SECTION", "Sách phải còn ít nhất một Mục."),
+            (E::CoverInvalid { max_mb: 10 }, "COVER_INVALID", "Ảnh bìa phải là PNG, JPG hoặc WEBP, tối đa 10 MB."),
+            (E::BookNotFound(4), "NOT_FOUND", "Không tìm thấy Sách này."),
+        ] {
+            let json = to_json(error);
+            assert_eq!(json["code"], code);
+            assert_eq!(json["message"], message);
+        }
+        assert_eq!(to_json(E::TitleInvalid { max: 200 })["details"], json!({ "field": "title", "max": 200 }));
+        assert_eq!(to_json(E::SectionNotFound(7))["details"], json!({ "section_id": 7 }));
     }
 
     #[test]

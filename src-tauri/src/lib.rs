@@ -34,7 +34,8 @@ pub fn run() {
                     .and_then(|w| w.url().ok())
                     .map(|u| u.origin().ascii_serialization())
                     .unwrap_or_default();
-                let res = commands::bookdoc::respond(&req, &app_origin, commands::bookdoc::find_original);
+                let ctx = app.state::<commands::AppContext>();
+                let res = commands::bookdoc::respond(&req, &app_origin, |r| ctx.find_file(r));
                 responder.respond(res);
             });
         })
@@ -44,7 +45,23 @@ pub fn run() {
             commands::library_create,
             commands::library_open,
             commands::folder_pick,
-            commands::window_backdrop
+            commands::window_backdrop,
+            commands::home_get,
+            commands::books_list,
+            commands::book_get,
+            commands::book_create,
+            commands::book_update,
+            commands::book_set_cover,
+            commands::cover_pick,
+            commands::tags_list,
+            commands::tag_rename,
+            commands::tag_delete,
+            commands::section_create,
+            commands::section_rename,
+            commands::sections_reorder,
+            commands::section_delete,
+            commands::settings_get,
+            commands::settings_update
         ])
         .build(tauri::generate_context!())
         .expect("không mở được app")

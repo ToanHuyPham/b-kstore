@@ -1,11 +1,17 @@
 //! Câu SQL và migration.
 
+pub mod books;
+pub mod settings;
+
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use rusqlite::backup::{Backup, Progress};
 use rusqlite::config::DbConfig;
 use rusqlite::{Connection, ErrorCode, MAIN_DB, OpenFlags, TransactionBehavior};
+
+// Câu trong `books`, `settings` nhận `&Conn`, nên chạy được cả trong giao dịch `Tx`.
+pub use rusqlite::{Connection as Conn, Error as SqlError, Transaction as Tx};
 
 use crate::files;
 
@@ -21,7 +27,7 @@ const APPLICATION_ID: i32 = 0x424B_5354;
 
 /// Mỗi phần tử đưa database lên một bản. `user_version` của SQLite là số migration đã chạy.
 /// Bản đã phát hành thì không sửa, chỉ thêm vào cuối. Mỗi ticket thêm bảng của mô-đun mình.
-const MIGRATIONS: &[&str] = &[include_str!("migrations/0001-settings.sql")];
+const MIGRATIONS: &[&str] = &[include_str!("migrations/0001-settings.sql"), include_str!("migrations/0002-books.sql")];
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
@@ -69,7 +75,6 @@ pub fn remove(library_dir: &Path) {
 
 /// Kết nối ghi duy nhất tới `library.db` của Thư viện đang mở.
 pub struct Db {
-    #[cfg_attr(not(test), expect(dead_code, reason = "từ ticket 09 mới đọc ghi Sách"))]
     conn: Connection,
 }
 
@@ -101,6 +106,16 @@ impl Db {
             upgrade(&mut conn, library_dir, version, migrations)?;
         }
         Ok(Db { conn })
+    }
+
+    /// Để đọc. Ghi thì dùng `transaction`.
+    pub fn conn(&self) -> &Connection {
+        &self.conn
+    }
+
+    /// Mở giao dịch ghi. Bỏ giá trị trả về mà chưa `commit` thì không đổi gì.
+    pub fn transaction(&mut self) -> rusqlite::Result<Tx<'_>> {
+        self.conn.transaction_with_behavior(TransactionBehavior::Immediate)
     }
 }
 
@@ -356,6 +371,33 @@ mod tests {
         let check: String = db.conn.query_row("PRAGMA integrity_check", [], |r| r.get(0)).unwrap();
         assert_eq!(check, "ok");
         assert!(copy_before_upgrade_path(dir.path()).is_file(), "vẫn giữ bản chép");
+    }
+
+    #[test]
+    fn thu_vien_tao_o_ban_chua_co_sach_thi_mo_ra_co_bang_sach_va_giu_library_id() {
+        let dir = tempfile::tempdir().unwrap();
+        let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE;
+        let mut conn = connect(dir.path(), flags).unwrap();
+        let tx = conn.transaction().unwrap();
+        tx.pragma_update(None, "application_id", APPLICATION_ID).unwrap();
+        migrate(&tx, 0, &MIGRATIONS[..1]).unwrap();
+        tx.execute("INSERT INTO settings (key, value) VALUES ('library_id', '\"cu\"')", []).unwrap();
+        tx.commit().unwrap();
+        drop(conn);
+
+        inspect(dir.path()).unwrap();
+        let db = Db::open(dir.path()).unwrap();
+        assert_eq!(library_id(&db), "\"cu\"");
+        let tables: i64 = db
+            .conn
+            .query_row(
+                "SELECT count(*) FROM sqlite_schema WHERE type = 'table'
+                 AND name IN ('books', 'sections', 'tags', 'book_tags', 'documents', 'blobs', 'trash_items', 'reading_states')",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(tables, 8);
     }
 
     #[test]

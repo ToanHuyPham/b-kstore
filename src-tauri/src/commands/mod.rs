@@ -14,7 +14,11 @@ pub use error::ApiError;
 
 use crate::files;
 use crate::platform::{Backdrop, Platform, WindowBackdrop};
-use crate::services::{self, LibrarySession, Surroundings};
+use crate::services::{
+    self, BookDetail, BookInput, BookSummary, Home, Library, LibrarySession, Settings, SettingsChange, Surroundings, Tag,
+    TagSummary,
+};
+use bookdoc::{Original, Resource};
 
 /// Dữ liệu dùng chung của mọi command.
 pub struct AppContext {
@@ -40,6 +44,23 @@ impl AppContext {
     pub fn close_library(&self) {
         if let Ok(mut session) = self.session() {
             session.close();
+        }
+    }
+
+    /// Làm một việc với Thư viện đang mở.
+    fn with_library<T>(&self, f: impl FnOnce(&mut Library) -> Result<T, services::Error>) -> Result<T, ApiError> {
+        let mut session = self.session()?;
+        Ok(f(session.library()?)?)
+    }
+
+    /// File cho protocol `bookdoc://`. Không có, hay chưa mở Thư viện nào, thì `None`.
+    pub fn find_file(&self, resource: Resource) -> Option<Original> {
+        match resource {
+            Resource::Original(revision_id) => bookdoc::find_original(revision_id),
+            Resource::Cover(book_id) => {
+                let found = self.with_library(|lib| lib.cover_file(book_id)).ok().flatten();
+                found.map(|(path, mime)| Original { path, mime: mime.into() })
+            }
         }
     }
 
@@ -118,4 +139,120 @@ pub fn folder_pick(window: tauri::WebviewWindow, start: Option<PathBuf>) -> Opti
 #[tauri::command]
 pub fn window_backdrop(ctx: State<'_, AppContext>) -> Backdrop {
     ctx.backdrop.current()
+}
+
+// Sách, Mục, Nhãn (US-04 tới US-08). Tên tham số giữ snake_case như spec.
+
+/// Màn hình chính: Tài liệu để Đọc tiếp.
+#[tauri::command(async)]
+pub fn home_get(ctx: State<'_, AppContext>) -> Result<Home, ApiError> {
+    ctx.with_library(|lib| lib.home())
+}
+
+/// Danh sách Sách theo cách xếp đã lưu; `tag_id` để lọc theo Nhãn.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn books_list(ctx: State<'_, AppContext>, tag_id: Option<i64>) -> Result<Vec<BookSummary>, ApiError> {
+    ctx.with_library(|lib| lib.books(tag_id))
+}
+
+/// Thông tin Sách và Mục lục.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn book_get(ctx: State<'_, AppContext>, book_id: i64) -> Result<BookDetail, ApiError> {
+    ctx.with_library(|lib| lib.book(book_id))
+}
+
+/// Tạo Sách kèm Mục "Nội dung". Gửi lại cùng `request_id` thì nhận lại Sách vừa tạo.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn book_create(
+    ctx: State<'_, AppContext>,
+    request_id: String,
+    title: String,
+    description: String,
+    tags: Vec<String>,
+) -> Result<BookDetail, ApiError> {
+    ctx.with_library(|lib| lib.create_book(&request_id, &BookInput { title, description, tags }))
+}
+
+/// Sửa tên, mô tả và toàn bộ Nhãn của Sách.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn book_update(
+    ctx: State<'_, AppContext>,
+    book_id: i64,
+    title: String,
+    description: String,
+    tags: Vec<String>,
+) -> Result<BookDetail, ApiError> {
+    ctx.with_library(|lib| lib.update_book(book_id, &BookInput { title, description, tags }))
+}
+
+/// Đặt ảnh bìa từ file `path`, hoặc bỏ ảnh bìa khi `path` là `null`.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn book_set_cover(ctx: State<'_, AppContext>, book_id: i64, path: Option<PathBuf>) -> Result<BookDetail, ApiError> {
+    ctx.with_library(|lib| lib.set_cover(book_id, path.as_deref()))
+}
+
+/// Hộp thoại chọn ảnh bìa của Windows, chỉ hiện PNG, JPG, WEBP. `None` là người dùng bấm Hủy.
+#[tauri::command(async)]
+pub fn cover_pick(window: tauri::WebviewWindow) -> Option<PathBuf> {
+    let dialog = window
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .add_filter("Ảnh PNG, JPG, WEBP", &["png", "jpg", "jpeg", "webp"]);
+    dialog.blocking_pick_file()?.into_path().ok()
+}
+
+/// Mọi Nhãn kèm số Sách.
+#[tauri::command(async)]
+pub fn tags_list(ctx: State<'_, AppContext>) -> Result<Vec<TagSummary>, ApiError> {
+    ctx.with_library(|lib| lib.tags())
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn tag_rename(ctx: State<'_, AppContext>, tag_id: i64, name: String) -> Result<Tag, ApiError> {
+    ctx.with_library(|lib| lib.rename_tag(tag_id, &name))
+}
+
+/// Xóa Nhãn: chỉ gỡ khỏi các Sách, không qua Thùng rác.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn tag_delete(ctx: State<'_, AppContext>, tag_id: i64) -> Result<(), ApiError> {
+    ctx.with_library(|lib| lib.delete_tag(tag_id))
+}
+
+/// Thêm Mục vào cuối Sách.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn section_create(ctx: State<'_, AppContext>, book_id: i64, title: String) -> Result<BookDetail, ApiError> {
+    ctx.with_library(|lib| lib.create_section(book_id, &title))
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn section_rename(ctx: State<'_, AppContext>, section_id: i64, title: String) -> Result<BookDetail, ApiError> {
+    ctx.with_library(|lib| lib.rename_section(section_id, &title))
+}
+
+/// Lưu thứ tự Mục: `section_ids` là mọi Mục của Sách theo thứ tự mới.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn sections_reorder(
+    ctx: State<'_, AppContext>,
+    book_id: i64,
+    section_ids: Vec<i64>,
+) -> Result<BookDetail, ApiError> {
+    ctx.with_library(|lib| lib.reorder_sections(book_id, &section_ids))
+}
+
+/// Mục và các Tài liệu trong đó vào Thùng rác. Không xóa được Mục cuối cùng của Sách.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn section_delete(ctx: State<'_, AppContext>, section_id: i64) -> Result<BookDetail, ApiError> {
+    ctx.with_library(|lib| lib.delete_section(section_id))
+}
+
+#[tauri::command(async)]
+pub fn settings_get(ctx: State<'_, AppContext>) -> Result<Settings, ApiError> {
+    ctx.with_library(|lib| lib.settings())
+}
+
+/// Đổi những cài đặt có trong `changes`. Key lạ hay giá trị sai thì Tauri báo lỗi, không lưu gì.
+#[tauri::command(async)]
+pub fn settings_update(ctx: State<'_, AppContext>, changes: SettingsChange) -> Result<Settings, ApiError> {
+    ctx.with_library(|lib| lib.update_settings(changes))
 }

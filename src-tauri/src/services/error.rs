@@ -21,6 +21,41 @@ pub enum Error {
     DirNotWritable(PathBuf),
     #[error("lỗi đọc ghi {path}: {reason}")]
     Io { path: PathBuf, reason: String },
+    #[error("chưa mở Thư viện nào")]
+    NoLibrary,
+    #[error("lỗi database: {0}")]
+    Database(String),
+    /// Tên Sách hay tên Mục trống, toàn dấu cách, hoặc dài quá `max` ký tự.
+    #[error("tên phải có từ 1 đến {max} ký tự")]
+    TitleInvalid { max: usize },
+    #[error("mô tả dài quá {max} ký tự")]
+    DescriptionTooLong { max: usize },
+    #[error("Nhãn phải có từ 1 đến {max} ký tự")]
+    TagNameInvalid { max: usize },
+    #[error("mỗi Sách có tối đa {max} Nhãn")]
+    TooManyTags { max: usize },
+    #[error("đã có Nhãn {0}")]
+    TagExists(String),
+    #[error("Sách phải còn ít nhất một Mục")]
+    LastSection,
+    /// Ảnh bìa không phải PNG, JPG, WEBP, trống, hoặc lớn hơn `max_mb` MB.
+    #[error("ảnh bìa không hợp lệ")]
+    CoverInvalid { max_mb: u64 },
+    #[error("không thấy Sách {0}")]
+    BookNotFound(i64),
+    #[error("không thấy Mục {0}")]
+    SectionNotFound(i64),
+    #[error("không thấy Nhãn {0}")]
+    TagNotFound(i64),
+    /// Danh sách Mục gửi lên không đúng là các Mục đang có của Sách.
+    #[error("danh sách Mục không khớp với Sách")]
+    SectionsMismatch,
+}
+
+impl From<crate::store::SqlError> for Error {
+    fn from(e: crate::store::SqlError) -> Self {
+        Error::Database(e.to_string())
+    }
 }
 
 impl From<crate::files::FileError> for Error {
