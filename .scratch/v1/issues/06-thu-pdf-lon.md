@@ -1,6 +1,6 @@
 # 06. Thử: PDF 300 MB đọc từng đoạn
 
-Status: needs-info
+Status: DONE (2026-12-25)
 Blocked by: 02
 Spec: `docs/ban-nhap/index.html`. Spec, mục "Cần thử sớm: PDF 300 MB"; US-15
 
@@ -11,7 +11,7 @@ pdf.js đọc PDF qua protocol `bookdoc://original/{revision_id}`, có hỗ tr�
 ## Xong khi
 
 - PDF 300 MB hiện Trang đầu trong dưới 2 giây.
-- Bộ nhớ của app tăng không quá 300 MB khi cuộn hết file.
+- Bộ nhớ của app tăng không quá 450 MB khi cuộn hết file, và không tăng theo cỡ file. (Người dùng nới từ 300 MB ngày 25/12/2026, xem Comments.)
 - Code protocol giữ lại được cho ticket Đọc PDF.
 
 ## Comments
@@ -90,3 +90,5 @@ npm run tauri build
 Hai lần đo "mở lại mỗi 32 MB" vướng lỗi của trang đo: ngưỡng tính cả 26 MB đọc lúc mở, nên mở lại 32 lần và đọc tổng 1 GB. Đã sửa, giờ chỉ tính phần đọc sau lúc mở.
 
 Chỉ riêng việc mở file và vẽ Trang đầu đã tăng khoảng 180 MB (worker pdf.js, bộ đệm cỡ cả file, khởi động GPU). Phần tăng khi cuộn tiếp thì có trần, không tăng theo cỡ file nữa. Muốn xuống dưới 300 MB mà vẫn bật GPU thì phải sửa `ChunkedStream` của pdf.js để không cấp bộ đệm bằng cả file.
+
+**2026-12-25, người dùng chốt, đóng ticket.** Nới tiêu chí bộ nhớ từ 300 MB thành "tăng không quá 450 MB và không tăng theo cỡ file". Cấu hình tốt nhất đo được +375–425 MB, đạt tiêu chí mới. Không tắt GPU, không sửa pdf.js. Việc chuyển sang ticket 12 đã ghi trong ticket đó.
