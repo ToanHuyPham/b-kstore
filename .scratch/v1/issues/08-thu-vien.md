@@ -43,3 +43,5 @@ Màn hình Bắt đầu, tạo và mở Thư viện, `config.json`, migration đ
 - Màu cảnh báo lấy đúng của bản nháp. Test của `services/` dùng khóa giả, theo ADR 0003.
 
 Để nguyên: `folder_pick` gọi thẳng `files`, vì chỉ là tìm thư mục để mở hộp thoại, không có quy tắc nào. Việc nhận ra OneDrive thật (biến môi trường, registry) không có test tự động, đã kiểm trên app thật với biến môi trường.
+
+**2026-12-25, người dùng chốt.** Màn hình lỗi Thư viện có thêm nút Tạo Thư viện mới, đưa về Bắt đầu với đường dẫn gợi ý. Chưa bấm Tạo ở đó thì `config.json` vẫn trỏ tới Thư viện cũ. Đã làm, có test ở `services/` và giao diện; US-02 và sơ đồ mở app trong spec đã sửa theo.

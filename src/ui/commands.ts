@@ -4,7 +4,7 @@ import { call, type ErrorShape } from './api';
 export type AppState =
   | { screen: 'start'; suggested_path: string | null }
   | { screen: 'home'; library_path: string }
-  | { screen: 'library_error'; library_path: string; error: ErrorShape };
+  | { screen: 'library_error'; library_path: string; error: ErrorShape; suggested_path: string | null };
 
 /** Nền cửa sổ: Mica, hay nền đặc khi Windows tắt Transparency effects. */
 export type Backdrop = 'mica' | 'solid';

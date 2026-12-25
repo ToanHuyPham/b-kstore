@@ -14,8 +14,8 @@ pub enum AppState {
     Start { suggested_path: Option<PathBuf> },
     /// Thư viện đang mở: màn hình chính.
     Home { library_path: PathBuf },
-    /// Thư viện đã dùng lần trước không mở được (US-02).
-    LibraryError { library_path: PathBuf, error: Error },
+    /// Thư viện đã dùng lần trước không mở được (US-02). `suggested_path` dùng khi người dùng chọn tạo mới.
+    LibraryError { library_path: PathBuf, error: Error, suggested_path: Option<PathBuf> },
 }
 
 /// Kết quả kiểm một thư mục định đặt Thư viện mới.
@@ -60,16 +60,21 @@ impl LibrarySession {
             return Ok(AppState::Home { library_path: library.path.clone() });
         }
         let Some(library_path) = self.last_library_path()? else {
-            let suggested_path = self.around.home_dir.as_ref().map(|home| home.join("BookStore"));
-            return Ok(AppState::Start { suggested_path });
+            return Ok(AppState::Start { suggested_path: self.suggested_path() });
         };
         match self.open_library(&library_path) {
             Ok(library) => {
                 self.library = Some(library);
                 Ok(AppState::Home { library_path })
             }
-            Err(error) => Ok(AppState::LibraryError { library_path, error }),
+            Err(error) => {
+                Ok(AppState::LibraryError { library_path, error, suggested_path: self.suggested_path() })
+            }
         }
+    }
+
+    fn suggested_path(&self) -> Option<PathBuf> {
+        self.around.home_dir.as_ref().map(|home| home.join("BookStore"))
     }
 
     /// Kiểm thư mục định đặt Thư viện mới. Không tạo gì.
@@ -412,7 +417,7 @@ mod tests {
 
         let mut app = m.start_app();
         match app.state() {
-            Ok(AppState::LibraryError { library_path, error: Error::LibraryNotFound(p) }) => {
+            Ok(AppState::LibraryError { library_path, error: Error::LibraryNotFound(p), .. }) => {
                 assert_eq!((library_path, p), (old.clone(), old.clone()));
             }
             other => panic!("cần LibraryNotFound, nhận {other:?}"),
@@ -420,6 +425,24 @@ mod tests {
         assert!(!old.exists(), "không được tự tạo Thư viện trống thay vào");
 
         assert_home(app.open(&new), &new);
+        drop(app);
+        assert_home(m.start_app().state(), &new);
+    }
+
+    #[test]
+    fn thu_vien_mat_han_thi_tao_thu_vien_moi_o_cho_goi_y_duoc() {
+        let m = Machine::new();
+        let old = m.path("home/O ngoai");
+        m.start_app().create(&old).unwrap();
+        std::fs::remove_dir_all(&old).unwrap();
+
+        let mut app = m.start_app();
+        let new = match app.state() {
+            Ok(AppState::LibraryError { suggested_path: Some(p), .. }) => p,
+            other => panic!("cần LibraryError có đường dẫn gợi ý, nhận {other:?}"),
+        };
+        assert_eq!(new, m.path("home/BookStore"));
+        assert_home(app.create(&new), &new);
         drop(app);
         assert_home(m.start_app().state(), &new);
     }

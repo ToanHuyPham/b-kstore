@@ -12,6 +12,7 @@ const OK_PATH = { onedrive: false, error: null };
 const NOT_FOUND = {
   screen: 'library_error',
   library_path: 'E:\\BookStore',
+  suggested_path: SUGGESTED,
   error: { code: 'LIBRARY_NOT_FOUND', message: 'Không tìm thấy Thư viện ở E:\\BookStore.', details: { path: 'E:\\BookStore' } },
 };
 
@@ -164,13 +165,23 @@ describe('App', () => {
   });
 
   describe('Thư viện không mở được (US-02)', () => {
-    it('hiện câu báo của Rust và ba nút', async () => {
+    it('hiện câu báo của Rust và bốn nút', async () => {
       rust({ app_state: NOT_FOUND, window_backdrop: 'mica' });
       render(<App />);
       expect((await screen.findByRole('alert')).textContent).toBe('Không tìm thấy Thư viện ở E:\\BookStore.');
       expect(await button('Thử lại')).toBeTruthy();
       expect(await button('Chọn thư mục khác')).toBeTruthy();
       expect(await button('Khôi phục từ backup')).toBeTruthy();
+      expect(await button('Tạo Thư viện mới')).toBeTruthy();
+    });
+
+    it('bấm Tạo Thư viện mới thì về Bắt đầu, chưa tạo gì cho tới khi bấm Tạo', async () => {
+      rust({ app_state: NOT_FOUND, library_check_path: OK_PATH, window_backdrop: 'mica' });
+      render(<App />);
+      await click('Tạo Thư viện mới');
+      expect(await screen.findByRole('heading', { name: 'Bắt đầu' })).toBeTruthy();
+      expect(screen.getByLabelText<HTMLInputElement>('Nơi lưu Thư viện').value).toBe(SUGGESTED);
+      expect(invokeMock).not.toHaveBeenCalledWith('library_create', expect.anything());
     });
 
     it('cắm lại ổ rồi bấm Thử lại thì vào màn hình chính', async () => {
@@ -182,7 +193,7 @@ describe('App', () => {
       expect(await screen.findByRole('heading', { name: 'Tất cả Sách' })).toBeTruthy();
     });
 
-    it('chọn thư mục khác mà không phải Thư viện thì hiện lý do mới, vẫn còn ba nút', async () => {
+    it('chọn thư mục khác mà không phải Thư viện thì hiện lý do mới, vẫn còn các nút', async () => {
       const message = 'Thư mục này không có Thư viện BookStore.';
       rust({
         app_state: NOT_FOUND,

@@ -5,7 +5,10 @@ import { useStateAction } from './useStateAction';
 
 type Props = { state: Extract<AppState, { screen: 'library_error' }>; onState: (s: AppState) => void };
 
-/** Thư viện đã dùng lần trước không mở được (US-02). Dữ liệu còn nguyên, nên không mời tạo Thư viện mới. */
+/**
+ * Thư viện đã dùng lần trước không mở được (US-02). "Tạo Thư viện mới" chỉ đưa về Bắt đầu:
+ * chưa bấm Tạo ở đó thì app vẫn nhớ Thư viện cũ.
+ */
 export function LibraryError({ state, onState }: Props) {
   const { busy, error, run } = useStateAction(onState);
 
@@ -21,6 +24,13 @@ export function LibraryError({ state, onState }: Props) {
           Chọn thư mục khác
         </button>
         <RestoreButton />
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => onState({ screen: 'start', suggested_path: state.suggested_path })}
+        >
+          Tạo Thư viện mới
+        </button>
       </div>
     </div>
   );

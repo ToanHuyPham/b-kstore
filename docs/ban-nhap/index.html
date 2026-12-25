@@ -296,7 +296,7 @@ footer{padding:28px max(5vw,16px);color:var(--mu);font-size:14px}
  <div class="scroll"><table class="stack"><thead><tr><th>Nhóm</th><th>Khi nào</th><th>Mã</th></tr></thead><tbody id="errs"></tbody></table></div>
 </div></section>
 
-<footer>Bản v0.3, 25/12/2026, sửa cùng ngày: thêm lớp <code>platform/</code> để sau này chạy được macOS, Linux (<code>docs/adr/0003</code>), ghi rõ Tiptap 3 và công cụ kiểm thử; lúc dựng khung app (ticket 02) thêm command <code>window_backdrop</code> và mã lỗi <code>INTERNAL_ERROR</code>; lúc làm Thư viện (ticket 08) thêm command <code>folder_pick</code>, file khóa <code>library.lock</code>, và ghi rõ <code>config.json</code> hỏng thì về Bắt đầu. So với v0.2: giao diện ba cột; đọc bằng cách cuộn dọc thay cho lật ngang (US-14, US-15, US-16, US-17, US-43, US-44); nền cửa sổ dùng Mica. Bản v0.2 so với v0.1: viết và sửa ngay trong app (US-37 tới US-41); đọc thêm Excel, PowerPoint, .doc, EPUB, GIF, SVG, MP3, MP4 (US-42 tới US-46); đọc bằng cách lật ngang thay cho cuộn; thêm bảng edit_sessions, sơ đồ Sửa bằng Word và hai hành trình.</footer>
+<footer>Bản v0.3, 25/12/2026, sửa cùng ngày: thêm lớp <code>platform/</code> để sau này chạy được macOS, Linux (<code>docs/adr/0003</code>), ghi rõ Tiptap 3 và công cụ kiểm thử; lúc dựng khung app (ticket 02) thêm command <code>window_backdrop</code> và mã lỗi <code>INTERNAL_ERROR</code>; lúc làm Thư viện (ticket 08) thêm command <code>folder_pick</code>, file khóa <code>library.lock</code>, và ghi rõ <code>config.json</code> hỏng thì về Bắt đầu, màn hình lỗi Thư viện có thêm nút Tạo Thư viện mới (US-02). So với v0.2: giao diện ba cột; đọc bằng cách cuộn dọc thay cho lật ngang (US-14, US-15, US-16, US-17, US-43, US-44); nền cửa sổ dùng Mica. Bản v0.2 so với v0.1: viết và sửa ngay trong app (US-37 tới US-41); đọc thêm Excel, PowerPoint, .doc, EPUB, GIF, SVG, MP3, MP4 (US-42 tới US-46); đọc bằng cách lật ngang thay cho cuộn; thêm bảng edit_sessions, sơ đồ Sửa bằng Word và hai hành trình.</footer>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -324,7 +324,7 @@ const E=[
  'Tạo xong thì vào màn hình chính, có nút Tạo Sách đầu tiên và lời nhắc chọn thư mục backup (US-33).']},
 {id:'02',t:'Mở Thư viện có sẵn, xử lý khi không mở được',w:ME,pr:1,as:'chủ thư viện',want:'mở lại Thư viện đã có, kể cả khi thư mục bị chuyển chỗ',so:'không tưởng là mất dữ liệu',ac:[
  'Những lần sau app tự mở Thư viện đã dùng gần nhất, không hỏi lại.',
- 'Không thấy thư mục (rút ổ ngoài, đổi tên) thì báo "Không tìm thấy Thư viện ở {đường dẫn}." với ba nút: Thử lại, Chọn thư mục khác, Khôi phục từ backup. App không tự tạo Thư viện trống thay vào.',
+ 'Không thấy thư mục (rút ổ ngoài, đổi tên) thì báo "Không tìm thấy Thư viện ở {đường dẫn}." với bốn nút: Thử lại, Chọn thư mục khác, Khôi phục từ backup, Tạo Thư viện mới. App không tự tạo Thư viện trống thay vào. Nút Tạo Thư viện mới chỉ đưa về màn hình Bắt đầu; chưa tạo xong thì app vẫn nhớ Thư viện cũ.',
  'Chọn thư mục không phải Thư viện thì báo "Thư mục này không có Thư viện BookStore."',
  'Database hỏng thì báo "Thư viện bị hỏng, không mở được. Hãy khôi phục từ backup." và không ghi gì thêm vào thư mục đó.',
  'Thư viện do bản app mới hơn tạo ra thì báo "Thư viện này cần bản BookStore mới hơn." và không mở.',
@@ -682,7 +682,7 @@ F('f-open',[
  ['c','dc',280,270,230,86,['Đã chọn','Thư viện?']],
  ['c1','op',660,270,290,72,['Màn hình Bắt đầu: Tạo mới,','Mở Thư viện có sẵn,','Khôi phục từ backup']],
  ['d','dc',280,395,230,86,['Thấy thư mục','Thư viện?']],
- ['d1','er',660,395,290,72,['Không tìm thấy Thư viện:','Thử lại, Chọn thư mục khác,','Khôi phục từ backup']],
+ ['d1','er',660,395,290,72,['Không tìm thấy Thư viện:','Thử lại, Chọn thư mục khác,','Khôi phục từ backup, Tạo mới']],
  ['e','dc',280,525,270,96,['Database lành và','không mới hơn app?']],
  ['e1','er',660,525,290,72,['Hỏng: Khôi phục từ backup.','Mới hơn: cần bản app mới.','Không ghi gì vào thư mục']],
  ['f','op',280,645,290,56,['Nâng cấp database nếu cần, dọn','tmp/, tìm bản đang sửa dở']],
@@ -1020,7 +1020,7 @@ $('sets').innerHTML=SE.map(s=>`<tr><td><code>${s[0]}</code></td><td>${s[1]}</td>
 /* ---------- API ---------- [loại, tên, việc, story] */
 const AP=[
 ['Thư viện',[
- ['command','app_state','Đang ở màn hình nào: Bắt đầu (kèm đường dẫn gợi ý), lỗi Thư viện hay màn hình chính. Chưa mở Thư viện nào thì tự mở Thư viện đã dùng gần nhất; gọi lại là Thử lại','US-01, US-02'],
+ ['command','app_state','Đang ở màn hình nào: Bắt đầu (kèm đường dẫn gợi ý), lỗi Thư viện (cũng kèm đường dẫn gợi ý) hay màn hình chính. Chưa mở Thư viện nào thì tự mở Thư viện đã dùng gần nhất; gọi lại là Thử lại','US-01, US-02'],
  ['command','window_backdrop','Nền cửa sổ: Mica, hay nền đặc khi Windows tắt Transparency effects. Giao diện hỏi lại mỗi lần cửa sổ được focus','docs/giao-dien.md'],
  ['command','folder_pick','Hộp thoại chọn thư mục của Windows','US-01, US-02'],
  ['command','library_check_path','Kiểm một thư mục: trống, ghi được, OneDrive, chỗ trống','US-01, US-33, US-35'],

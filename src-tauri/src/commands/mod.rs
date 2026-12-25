@@ -55,7 +55,7 @@ impl AppContext {
 pub enum AppStateDto {
     Start { suggested_path: Option<PathBuf> },
     Home { library_path: PathBuf },
-    LibraryError { library_path: PathBuf, error: ApiError },
+    LibraryError { library_path: PathBuf, error: ApiError, suggested_path: Option<PathBuf> },
 }
 
 impl From<services::AppState> for AppStateDto {
@@ -63,8 +63,8 @@ impl From<services::AppState> for AppStateDto {
         match s {
             services::AppState::Start { suggested_path } => AppStateDto::Start { suggested_path },
             services::AppState::Home { library_path } => AppStateDto::Home { library_path },
-            services::AppState::LibraryError { library_path, error } => {
-                AppStateDto::LibraryError { library_path, error: error.into() }
+            services::AppState::LibraryError { library_path, error, suggested_path } => {
+                AppStateDto::LibraryError { library_path, error: error.into(), suggested_path }
             }
         }
     }
