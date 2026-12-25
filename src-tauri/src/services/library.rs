@@ -1,0 +1,506 @@
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use super::Error;
+use crate::files::{self, FileError};
+use crate::platform::{CloudFolders, LibraryLock, LibraryLockGuard};
+use crate::store::{self, Db, StoreError};
+
+/// Màn hình app mở ra lúc khởi động, hoặc sau khi tạo, mở Thư viện.
+#[derive(Debug)]
+pub enum AppState {
+    /// Chưa có Thư viện nào: màn hình Bắt đầu (US-01). `suggested_path` điền sẵn vào ô đường dẫn.
+    Start { suggested_path: Option<PathBuf> },
+    /// Thư viện đang mở: màn hình chính.
+    Home { library_path: PathBuf },
+    /// Thư viện đã dùng lần trước không mở được (US-02).
+    LibraryError { library_path: PathBuf, error: Error },
+}
+
+/// Kết quả kiểm một thư mục định đặt Thư viện mới.
+#[derive(Debug)]
+pub struct PathCheck {
+    /// Nằm trong OneDrive: nên chọn chỗ khác, nhưng vẫn tạo được.
+    pub onedrive: bool,
+    /// Lý do không tạo được ở đây, nếu có.
+    pub error: Option<Error>,
+}
+
+/// Những thứ ở ngoài Thư viện mà việc mở Thư viện cần tới.
+pub struct Surroundings {
+    /// Thư mục chứa config.json.
+    pub config_dir: PathBuf,
+    pub home_dir: Option<PathBuf>,
+    pub lock: Box<dyn LibraryLock>,
+    pub cloud: Box<dyn CloudFolders>,
+}
+
+/// Một lần chạy app: mỗi lúc chỉ có tối đa một Thư viện đang mở.
+pub struct LibrarySession {
+    around: Surroundings,
+    library: Option<Library>,
+}
+
+/// Thư viện đang mở. Thứ tự trường là thứ tự đóng: đóng database xong mới nhả khóa.
+struct Library {
+    path: PathBuf,
+    _db: Db,
+    _lock: LibraryLockGuard,
+}
+
+impl LibrarySession {
+    pub fn new(around: Surroundings) -> Self {
+        LibrarySession { around, library: None }
+    }
+
+    /// Màn hình cần hiện. Chưa mở Thư viện nào thì thử mở Thư viện đã dùng gần nhất.
+    pub fn state(&mut self) -> Result<AppState, Error> {
+        if let Some(library) = &self.library {
+            return Ok(AppState::Home { library_path: library.path.clone() });
+        }
+        let Some(library_path) = self.last_library_path()? else {
+            let suggested_path = self.around.home_dir.as_ref().map(|home| home.join("BookStore"));
+            return Ok(AppState::Start { suggested_path });
+        };
+        match self.open_library(&library_path) {
+            Ok(library) => {
+                self.library = Some(library);
+                Ok(AppState::Home { library_path })
+            }
+            Err(error) => Ok(AppState::LibraryError { library_path, error }),
+        }
+    }
+
+    /// Kiểm thư mục định đặt Thư viện mới. Không tạo gì.
+    pub fn check_path(&self, path: &Path) -> PathCheck {
+        let onedrive = self.around.cloud.onedrive_roots().iter().any(|root| files::is_inside(path, root));
+        PathCheck { onedrive, error: check_new_library_dir(path).err() }
+    }
+
+    /// Tạo Thư viện mới trong một thư mục trống, mở luôn và nhớ cho lần sau.
+    pub fn create(&mut self, path: &Path) -> Result<AppState, Error> {
+        self.library = None;
+        check_new_library_dir(path)?;
+        files::create_dir(path).map_err(|_| Error::DirNotWritable(path.to_owned()))?;
+        let lock = self.lock(path)?;
+        let db = Db::create(path).map_err(|e| store_error(path, e))?;
+        self.enter(Library { path: path.to_owned(), _db: db, _lock: lock })
+    }
+
+    /// Mở Thư viện có sẵn và nhớ cho lần sau. Không mở được thì vẫn nhớ Thư viện cũ.
+    pub fn open(&mut self, path: &Path) -> Result<AppState, Error> {
+        self.library = None;
+        let library = self.open_library(path)?;
+        self.enter(library)
+    }
+
+    fn enter(&mut self, library: Library) -> Result<AppState, Error> {
+        let library_path = library.path.clone();
+        files::write_json(&self.config_file(), &Config { library_path: library_path.clone() })?;
+        self.library = Some(library);
+        Ok(AppState::Home { library_path })
+    }
+
+    fn open_library(&self, path: &Path) -> Result<Library, Error> {
+        if !files::is_dir(path) {
+            return Err(Error::LibraryNotFound(path.to_owned()));
+        }
+        if !files::is_file(&store::db_path(path)) {
+            return Err(Error::NotALibrary(path.to_owned()));
+        }
+        let lock = self.lock(path)?;
+        let db = Db::open(path).map_err(|e| store_error(path, e))?;
+        Ok(Library { path: path.to_owned(), _db: db, _lock: lock })
+    }
+
+    fn lock(&self, path: &Path) -> Result<LibraryLockGuard, Error> {
+        match self.around.lock.try_lock(path) {
+            Ok(Some(guard)) => Ok(guard),
+            Ok(None) => Err(Error::LibraryLocked(path.to_owned())),
+            Err(e) => Err(Error::Io { path: path.to_owned(), reason: e.to_string() }),
+        }
+    }
+
+    /// `config.json` hỏng thì coi như chưa chọn Thư viện: Sách nằm trong `library.db` nên không mất,
+    /// người dùng mở lại thư mục Thư viện là xong.
+    fn last_library_path(&self) -> Result<Option<PathBuf>, Error> {
+        match files::read_json::<Config>(&self.config_file()) {
+            Ok(config) => Ok(config.map(|c| c.library_path)),
+            Err(FileError::Json { .. }) => Ok(None),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    fn config_file(&self) -> PathBuf {
+        self.around.config_dir.join("config.json")
+    }
+}
+
+/// `config.json`: đường dẫn Thư viện phải biết trước khi mở database.
+#[derive(Debug, Serialize, Deserialize)]
+struct Config {
+    library_path: PathBuf,
+}
+
+fn check_new_library_dir(path: &Path) -> Result<(), Error> {
+    if !path.is_absolute() || (path.exists() && !files::is_dir(path)) {
+        return Err(Error::DirNotWritable(path.to_owned()));
+    }
+    if files::has_entries(path) {
+        return Err(Error::DirNotEmpty(path.to_owned()));
+    }
+    if !files::is_writable_dir(path) {
+        return Err(Error::DirNotWritable(path.to_owned()));
+    }
+    Ok(())
+}
+
+fn store_error(library_dir: &Path, e: StoreError) -> Error {
+    match e {
+        StoreError::Damaged(_) => Error::LibraryDamaged(library_dir.to_owned()),
+        StoreError::Foreign => Error::NotALibrary(library_dir.to_owned()),
+        StoreError::Newer(_) => Error::LibraryNewer(library_dir.to_owned()),
+        StoreError::Migration(e) => Error::MigrationFailed { path: library_dir.to_owned(), reason: e.to_string() },
+        StoreError::Sqlite(e) => Error::Io { path: store::db_path(library_dir), reason: e.to_string() },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::TempDir;
+
+    /// Một "máy" riêng cho mỗi test, nằm trong %TEMP%, ngoài OneDrive: có thư mục cấu hình,
+    /// thư mục người dùng và một thư mục giả làm OneDrive.
+    struct Machine {
+        root: TempDir,
+    }
+
+    struct FakeOneDrive(PathBuf);
+    impl CloudFolders for FakeOneDrive {
+        fn onedrive_roots(&self) -> Vec<PathBuf> {
+            vec![self.0.clone()]
+        }
+    }
+
+    impl Machine {
+        fn new() -> Self {
+            let root = tempfile::tempdir().unwrap();
+            for dir in ["home", "OneDrive"] {
+                std::fs::create_dir(root.path().join(dir)).unwrap();
+            }
+            Machine { root }
+        }
+
+        fn path(&self, p: &str) -> PathBuf {
+            self.root.path().join(p)
+        }
+
+        /// Mở app. Bỏ giá trị trả về là tắt app.
+        fn start_app(&self) -> LibrarySession {
+            LibrarySession::new(Surroundings {
+                config_dir: self.path("config"),
+                home_dir: Some(self.path("home")),
+                lock: crate::platform::current().lock,
+                cloud: Box::new(FakeOneDrive(self.path("OneDrive"))),
+            })
+        }
+
+        fn write_config(&self, text: &str) {
+            std::fs::create_dir_all(self.path("config")).unwrap();
+            std::fs::write(self.path("config/config.json"), text).unwrap();
+        }
+    }
+
+    fn assert_home(state: Result<AppState, Error>, path: &Path) {
+        match state {
+            Ok(AppState::Home { library_path }) => assert_eq!(library_path, path),
+            other => panic!("cần Home {path:?}, nhận {other:?}"),
+        }
+    }
+
+    #[test]
+    fn chua_co_thu_vien_thi_bat_dau_voi_duong_dan_goi_y_trong_thu_muc_nguoi_dung() {
+        let m = Machine::new();
+        match m.start_app().state() {
+            Ok(AppState::Start { suggested_path }) => assert_eq!(suggested_path, Some(m.path("home/BookStore"))),
+            other => panic!("cần Start, nhận {other:?}"),
+        }
+    }
+
+    #[test]
+    fn config_hong_thi_coi_nhu_chua_chon_thu_vien() {
+        for broken in ["{ library_path: ", "", "{}", "[1]"] {
+            let m = Machine::new();
+            m.write_config(broken);
+            assert!(matches!(m.start_app().state(), Ok(AppState::Start { .. })), "{broken:?}");
+        }
+    }
+
+    #[test]
+    fn tao_xong_thi_vao_man_hinh_chinh_va_lan_sau_tu_mo_lai() {
+        let m = Machine::new();
+        let path = m.path("home/Sách/BookStore");
+
+        let mut app = m.start_app();
+        assert_home(app.create(&path), &path);
+        assert_home(app.state(), &path);
+        assert!(path.join("library.db").is_file(), "tự tạo thư mục chưa có và library.db");
+        drop(app);
+
+        assert_home(m.start_app().state(), &path);
+    }
+
+    /// Mọi file trong thư mục và nội dung của chúng, để so trước và sau.
+    fn contents(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+        let mut all: Vec<_> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .map(|p| (p.clone(), std::fs::read(&p).unwrap()))
+            .collect();
+        all.sort();
+        all
+    }
+
+    /// Thư viện đã tạo xong, app đã tắt.
+    fn closed_library(m: &Machine) -> PathBuf {
+        let path = m.path("home/BookStore");
+        m.start_app().create(&path).unwrap();
+        path
+    }
+
+    // US-01: chọn chỗ đặt Thư viện mới
+
+    #[test]
+    fn thu_muc_trong_hoac_chua_co_thi_tao_duoc_va_kiem_khong_de_lai_gi() {
+        let m = Machine::new();
+        std::fs::create_dir(m.path("trong")).unwrap();
+        for dir in ["trong", "home/chua-co/BookStore"] {
+            let check = m.start_app().check_path(&m.path(dir));
+            assert!(check.error.is_none(), "{dir}: {:?}", check.error);
+            assert!(!check.onedrive, "{dir}");
+        }
+        assert_eq!(std::fs::read_dir(m.path("trong")).unwrap().count(), 0);
+        assert_eq!(std::fs::read_dir(m.path("home")).unwrap().count(), 0, "mới kiểm thì chưa tạo thư mục");
+    }
+
+    #[test]
+    fn thu_muc_dang_co_file_khac_thi_khong_tao_duoc() {
+        let m = Machine::new();
+        let path = m.path("home/Tai");
+        std::fs::create_dir(&path).unwrap();
+        std::fs::write(path.join("ghi-chu.txt"), b"file khac").unwrap();
+        let before = contents(&path);
+
+        let mut app = m.start_app();
+        assert!(matches!(app.check_path(&path).error, Some(Error::DirNotEmpty(p)) if p == path));
+        assert!(matches!(app.create(&path), Err(Error::DirNotEmpty(p)) if p == path));
+        assert_eq!(contents(&path), before);
+        assert!(matches!(m.start_app().state(), Ok(AppState::Start { .. })), "không nhớ thư mục tạo hỏng");
+    }
+
+    #[test]
+    fn khong_ghi_duoc_vao_thu_muc_thi_khong_tao_duoc() {
+        let m = Machine::new();
+        // Chỗ này không bao giờ thành thư mục được, vì cha của nó là một file.
+        std::fs::write(m.path("home/file.txt"), b"").unwrap();
+        for path in [m.path("home/file.txt/BookStore"), m.path("home/file.txt")] {
+            let mut app = m.start_app();
+            assert!(matches!(app.check_path(&path).error, Some(Error::DirNotWritable(p)) if p == path));
+            assert!(matches!(app.create(&path), Err(Error::DirNotWritable(p)) if p == path));
+        }
+    }
+
+    #[test]
+    fn trong_onedrive_thi_canh_bao_nhung_van_tao_duoc() {
+        let m = Machine::new();
+        let mut app = m.start_app();
+        for dir in ["OneDrive", "OneDrive/Tai lieu/BookStore", "home/../OneDrive/BookStore"] {
+            let check = app.check_path(&m.path(dir));
+            assert!(check.onedrive, "{dir}");
+            assert!(check.error.is_none(), "{dir}: {:?}", check.error);
+        }
+        assert!(!app.check_path(&m.path("OneDrive khac/BookStore")).onedrive, "chỉ giống tên ở phần đầu");
+
+        let path = m.path("OneDrive/BookStore");
+        assert_home(app.create(&path), &path);
+    }
+
+    // US-02: mở Thư viện có sẵn
+
+    #[test]
+    fn chuyen_ca_thu_muc_sang_cho_khac_roi_chon_lai_thi_mo_duoc_va_nho_cho_moi() {
+        let m = Machine::new();
+        let old = closed_library(&m);
+        let new = m.path("home/Sách 100% #1");
+        std::fs::rename(&old, &new).unwrap();
+
+        let mut app = m.start_app();
+        match app.state() {
+            Ok(AppState::LibraryError { library_path, error: Error::LibraryNotFound(p) }) => {
+                assert_eq!((library_path, p), (old.clone(), old.clone()));
+            }
+            other => panic!("cần LibraryNotFound, nhận {other:?}"),
+        }
+        assert!(!old.exists(), "không được tự tạo Thư viện trống thay vào");
+
+        assert_home(app.open(&new), &new);
+        drop(app);
+        assert_home(m.start_app().state(), &new);
+    }
+
+    #[test]
+    fn cam_lai_o_ngoai_roi_thu_lai_thi_mo_duoc() {
+        let m = Machine::new();
+        let path = closed_library(&m);
+        std::fs::rename(&path, m.path("da-rut")).unwrap();
+        let mut app = m.start_app();
+        assert!(matches!(app.state(), Ok(AppState::LibraryError { .. })));
+
+        std::fs::rename(m.path("da-rut"), &path).unwrap();
+        assert_home(app.state(), &path);
+    }
+
+    #[test]
+    fn thu_muc_khong_co_database_thi_khong_phai_thu_vien() {
+        let m = Machine::new();
+        let used = closed_library(&m);
+        let other = m.path("home/Tai");
+        std::fs::create_dir(&other).unwrap();
+        std::fs::write(other.join("ghi-chu.txt"), b"file khac").unwrap();
+        let before = contents(&other);
+
+        assert!(matches!(m.start_app().open(&other), Err(Error::NotALibrary(p)) if p == other));
+        assert_eq!(contents(&other), before);
+        assert_home(m.start_app().state(), &used);
+    }
+
+    #[test]
+    fn library_db_cua_app_khac_thi_khong_phai_thu_vien() {
+        let m = Machine::new();
+        let path = m.path("home/App khac");
+        std::fs::create_dir(&path).unwrap();
+        let conn = rusqlite::Connection::open(path.join("library.db")).unwrap();
+        conn.execute_batch("CREATE TABLE songs (id INTEGER PRIMARY KEY)").unwrap();
+        drop(conn);
+        let before = contents(&path);
+
+        assert!(matches!(m.start_app().open(&path), Err(Error::NotALibrary(p)) if p == path));
+        assert_eq!(contents(&path), before);
+    }
+
+    /// Mở `path` phải báo hỏng, và mọi file trong đó còn nguyên từng byte.
+    fn assert_damaged_and_untouched(m: &Machine, path: &Path) {
+        let before = contents(path);
+        match m.start_app().open(path) {
+            Err(Error::LibraryDamaged(p)) => assert_eq!(p, path),
+            other => panic!("cần LibraryDamaged, nhận {other:?}"),
+        }
+        assert_eq!(contents(path), before, "database hỏng thì không ghi gì thêm");
+    }
+
+    #[test]
+    fn database_hong_thi_bao_hong_va_khong_ghi_gi_vao_thu_muc() {
+        // Không còn là SQLite, trống trơn, và hỏng ở giữa file.
+        for damage in [
+            (|f| std::fs::write(f, b"khong phai sqlite, chi la chu thoi").unwrap()) as fn(&Path),
+            |f| std::fs::write(f, b"").unwrap(),
+            |f| {
+                let mut bytes = std::fs::read(f).unwrap();
+                bytes[4096..].fill(0xFF);
+                std::fs::write(f, bytes).unwrap();
+            },
+        ] {
+            let m = Machine::new();
+            let path = closed_library(&m);
+            damage(&path.join("library.db"));
+            assert_damaged_and_untouched(&m, &path);
+        }
+    }
+
+    /// Chép Thư viện đang mở, có dữ liệu mới chỉ nằm trong `-wal`: giống hệt lúc vừa mất điện.
+    fn library_after_power_cut(m: &Machine) -> PathBuf {
+        let path = closed_library(m);
+        let conn = rusqlite::Connection::open(path.join("library.db")).unwrap();
+        conn.execute("INSERT INTO settings (key, value) VALUES ('theme', '\"dark\"')", []).unwrap();
+        let copy = m.path("home/Mat dien");
+        std::fs::create_dir(&copy).unwrap();
+        for f in ["library.db", "library.db-wal"] {
+            std::fs::copy(path.join(f), copy.join(f)).unwrap();
+        }
+        copy
+    }
+
+    #[test]
+    fn mat_dien_giua_chung_thi_lan_sau_van_mo_duoc_va_du_du_lieu() {
+        let m = Machine::new();
+        let path = library_after_power_cut(&m);
+
+        assert_home(m.start_app().open(&path), &path);
+        let conn = rusqlite::Connection::open(path.join("library.db")).unwrap();
+        let theme: String =
+            conn.query_row("SELECT value FROM settings WHERE key = 'theme'", [], |r| r.get(0)).unwrap();
+        assert_eq!(theme, "\"dark\"");
+    }
+
+    #[test]
+    fn mat_dien_ma_database_cung_hong_thi_khong_ghi_gi_vao_thu_muc() {
+        let m = Machine::new();
+        let path = library_after_power_cut(&m);
+        std::fs::write(path.join("library.db"), vec![0xFF; 8192]).unwrap();
+        assert_damaged_and_untouched(&m, &path);
+    }
+
+    #[test]
+    fn thu_vien_do_ban_app_moi_hon_tao_thi_khong_mo_va_khong_ghi_gi() {
+        let m = Machine::new();
+        let path = closed_library(&m);
+        let conn = rusqlite::Connection::open(path.join("library.db")).unwrap();
+        conn.pragma_update(None, "user_version", 9999).unwrap();
+        drop(conn);
+        let before = contents(&path);
+
+        assert!(matches!(m.start_app().open(&path), Err(Error::LibraryNewer(p)) if p == path));
+        assert_eq!(contents(&path), before);
+    }
+
+    // US-03: hai bản app không cùng mở một Thư viện
+
+    #[test]
+    fn thu_vien_dang_mo_o_noi_khac_thi_bao_va_dong_o_do_roi_thi_mo_duoc() {
+        let m = Machine::new();
+        let path = closed_library(&m);
+        let mut first = m.start_app();
+        assert_home(first.state(), &path);
+
+        let mut second = m.start_app();
+        assert!(matches!(
+            second.state(),
+            Ok(AppState::LibraryError { error: Error::LibraryLocked(p), .. }) if p == path
+        ));
+
+        drop(first);
+        assert_home(second.state(), &path);
+    }
+
+    #[test]
+    fn library_db_chay_wal_va_moi_thu_vien_mot_library_id() {
+        let m = Machine::new();
+        let ids: Vec<String> = ["home/Mot", "home/Hai"]
+            .iter()
+            .map(|dir| {
+                m.start_app().create(&m.path(dir)).unwrap();
+                let conn = rusqlite::Connection::open(m.path(dir).join("library.db")).unwrap();
+                let mode: String = conn.pragma_query_value(None, "journal_mode", |r| r.get(0)).unwrap();
+                assert_eq!(mode, "wal");
+                conn.query_row("SELECT value FROM settings WHERE key = 'library_id'", [], |r| r.get(0)).unwrap()
+            })
+            .collect();
+        assert_ne!(ids[0], ids[1]);
+        for id in &ids {
+            let id: String = serde_json::from_str(id).expect("value là JSON");
+            assert_eq!(id.len(), 36, "UUID: {id}");
+        }
+    }
+}

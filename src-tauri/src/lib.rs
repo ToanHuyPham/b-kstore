@@ -5,13 +5,23 @@ mod services;
 mod store;
 
 use tauri::Manager;
+use tauri_plugin_window_state::StateFlags;
 
 pub fn run() {
+    let platform = platform::current();
+    let window_state = tauri_plugin_window_state::Builder::new()
+        .with_state_flags(StateFlags::POSITION | StateFlags::SIZE | StateFlags::MAXIMIZED)
+        .with_filename(window_state_file(&platform))
+        .build();
     tauri::Builder::default()
-        .manage(commands::AppContext { platform: platform::current() })
+        // Phải đứng đầu: app đang chạy sẵn thì lần mở này dừng ở đây, chưa đụng tới Thư viện hay cửa sổ.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| bring_to_front(app)))
+        .plugin(window_state)
+        .plugin(tauri_plugin_dialog::init())
+        .manage(commands::AppContext::new(platform))
         .setup(|app| {
             let window = app.get_webview_window("main").expect("không có cửa sổ main");
-            app.state::<commands::AppContext>().platform.backdrop.apply(&window);
+            app.state::<commands::AppContext>().apply_backdrop(&window);
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol("bookdoc", |ctx, req, responder| {
@@ -28,7 +38,40 @@ pub fn run() {
                 responder.respond(res);
             });
         })
-        .invoke_handler(tauri::generate_handler![commands::app_state, commands::window_backdrop])
+        .invoke_handler(tauri::generate_handler![
+            commands::app_state,
+            commands::library_check_path,
+            commands::library_create,
+            commands::library_open,
+            commands::folder_pick,
+            commands::window_backdrop
+        ])
         .run(tauri::generate_context!())
         .expect("không mở được app");
+}
+
+/// Đưa cửa sổ đang có lên trước, kể cả khi đang thu nhỏ (US-03).
+fn bring_to_front(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let shown = window.unminimize().and_then(|()| window.show()).and_then(|()| window.set_focus());
+        if let Err(e) = shown {
+            eprintln!("Không đưa được cửa sổ lên trước: {e}");
+        }
+    }
+}
+
+/// Vị trí cửa sổ nằm cạnh config.json. Plugin nối tên file vào thư mục cấu hình của Tauri,
+/// đường dẫn tuyệt đối thì thay luôn thư mục đó.
+fn window_state_file(platform: &platform::Platform) -> String {
+    const NAME: &str = "window.json";
+    match platform.config.config_dir() {
+        Ok(dir) => {
+            // Plugin không tự tạo thư mục này. Tạo không được thì app vẫn chạy, chỉ không nhớ vị trí.
+            if let Err(e) = files::create_dir(&dir) {
+                eprintln!("Không nhớ được vị trí cửa sổ: {e}");
+            }
+            dir.join(NAME).to_string_lossy().into_owned()
+        }
+        Err(_) => NAME.into(),
+    }
 }

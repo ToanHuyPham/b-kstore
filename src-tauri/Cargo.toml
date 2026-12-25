@@ -17,14 +17,19 @@ thu-pdf = []
 tauri-build = { version = "2.8.1", features = [] }
 
 [dependencies]
+rusqlite = { version = "0.43.0", features = ["bundled"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 tauri = { version = "2.13.1", features = [] }
+tauri-plugin-dialog = "2.9.0"
+tauri-plugin-single-instance = "2.5.5"
+tauri-plugin-window-state = "2.5.1"
+tempfile = "3.27.0"
 thiserror = "2.0.24"
+uuid = { version = "1.30.0", features = ["v4"] }
 
 [dev-dependencies]
 pdf-extract = "0.12.1"
-tempfile = "3.27.0"
 zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
 
 [target."cfg(windows)".dependencies]

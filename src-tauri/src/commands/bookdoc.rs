@@ -14,8 +14,8 @@ pub struct Original {
     pub mime: String,
 }
 
-/// File gốc của bản `revision_id`. Chưa có Thư viện nên chưa tìm được bản nào;
-/// ticket 08 và 10 thay bằng tra `revisions` trong `library.db`.
+/// File gốc của bản `revision_id`. Chưa thêm được file nên chưa có bản nào;
+/// ticket 10 thay bằng tra `revisions` trong `library.db`.
 #[cfg(not(feature = "thu-pdf"))]
 pub fn find_original(_revision_id: i64) -> Option<Original> {
     None

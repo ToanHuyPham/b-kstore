@@ -239,6 +239,7 @@ footer{padding:28px max(5vw,16px);color:var(--mu);font-size:14px}
  <h3>Thư mục thư viện</h3>
  <pre>C:\Users\{tên}\BookStore\
 ├── library.db              Sách, Mục, Bookmark, chỉ mục tìm kiếm
+├── library.lock            Khóa, chỉ có khi app đang mở Thư viện
 ├── originals\ab\ab3f…      File gốc, đặt tên theo SHA-256
 ├── views\{revision_id}\    Bản đọc: index.html, ảnh, layout.pdf
 ├── drafts\{session_id}\    Bản nháp đang viết, bản làm việc của Office
@@ -280,7 +281,7 @@ footer{padding:28px max(5vw,16px);color:var(--mu);font-size:14px}
  <div class="tools"><button class="btn" type="button" id="dbopen">Mở tất cả bảng</button></div>
  <div id="tables"></div>
  <h3>Giá trị mặc định trong bảng settings</h3>
- <p class="note">Màn hình Cài đặt đổi được: <code>theme</code>, <code>font_size</code>, <code>pdf_zoom</code>, <code>books_sort</code>, <code>backup_folder</code>. Các giá trị còn lại chưa có chỗ chỉnh trên giao diện. Cố định trong mã: tên tối đa 200 ký tự, mô tả 500, Nhãn 30, ghi chú Bookmark 200, mỗi Sách tối đa 10 Nhãn, 5 mức cỡ chữ (14, 16, 18, 20, 24), PDF phóng từ 50% tới 300%, dưới 1000 px thì hiện một trang, các mức tốc độ phát. Đường dẫn Thư viện nằm trong <code>%APPDATA%\BookStore\config.json</code>, vì phải biết nó trước khi mở database.</p>
+ <p class="note">Màn hình Cài đặt đổi được: <code>theme</code>, <code>font_size</code>, <code>pdf_zoom</code>, <code>books_sort</code>, <code>backup_folder</code>. Các giá trị còn lại chưa có chỗ chỉnh trên giao diện. Cố định trong mã: tên tối đa 200 ký tự, mô tả 500, Nhãn 30, ghi chú Bookmark 200, mỗi Sách tối đa 10 Nhãn, 5 mức cỡ chữ (14, 16, 18, 20, 24), PDF phóng từ 50% tới 300%, dưới 1000 px thì hiện một trang, các mức tốc độ phát. Đường dẫn Thư viện nằm trong <code>%APPDATA%\BookStore\config.json</code>, vì phải biết nó trước khi mở database. File này hỏng thì app coi như chưa chọn Thư viện và mở màn hình Bắt đầu. Vị trí cửa sổ nằm ở <code>window.json</code> cùng chỗ.</p>
  <div class="scroll"><table class="stack"><thead><tr><th>key</th><th>Mặc định</th><th>Dùng ở</th></tr></thead><tbody id="sets"></tbody></table></div>
 </div></section>
 
@@ -295,7 +296,7 @@ footer{padding:28px max(5vw,16px);color:var(--mu);font-size:14px}
  <div class="scroll"><table class="stack"><thead><tr><th>Nhóm</th><th>Khi nào</th><th>Mã</th></tr></thead><tbody id="errs"></tbody></table></div>
 </div></section>
 
-<footer>Bản v0.3, 25/12/2026, sửa cùng ngày: thêm lớp <code>platform/</code> để sau này chạy được macOS, Linux (<code>docs/adr/0003</code>), ghi rõ Tiptap 3 và công cụ kiểm thử; lúc dựng khung app (ticket 02) thêm command <code>window_backdrop</code> và mã lỗi <code>INTERNAL_ERROR</code>. So với v0.2: giao diện ba cột; đọc bằng cách cuộn dọc thay cho lật ngang (US-14, US-15, US-16, US-17, US-43, US-44); nền cửa sổ dùng Mica. Bản v0.2 so với v0.1: viết và sửa ngay trong app (US-37 tới US-41); đọc thêm Excel, PowerPoint, .doc, EPUB, GIF, SVG, MP3, MP4 (US-42 tới US-46); đọc bằng cách lật ngang thay cho cuộn; thêm bảng edit_sessions, sơ đồ Sửa bằng Word và hai hành trình.</footer>
+<footer>Bản v0.3, 25/12/2026, sửa cùng ngày: thêm lớp <code>platform/</code> để sau này chạy được macOS, Linux (<code>docs/adr/0003</code>), ghi rõ Tiptap 3 và công cụ kiểm thử; lúc dựng khung app (ticket 02) thêm command <code>window_backdrop</code> và mã lỗi <code>INTERNAL_ERROR</code>; lúc làm Thư viện (ticket 08) thêm command <code>folder_pick</code>, file khóa <code>library.lock</code>, và ghi rõ <code>config.json</code> hỏng thì về Bắt đầu. So với v0.2: giao diện ba cột; đọc bằng cách cuộn dọc thay cho lật ngang (US-14, US-15, US-16, US-17, US-43, US-44); nền cửa sổ dùng Mica. Bản v0.2 so với v0.1: viết và sửa ngay trong app (US-37 tới US-41); đọc thêm Excel, PowerPoint, .doc, EPUB, GIF, SVG, MP3, MP4 (US-42 tới US-46); đọc bằng cách lật ngang thay cho cuộn; thêm bảng edit_sessions, sơ đồ Sửa bằng Word và hai hành trình.</footer>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -1019,11 +1020,12 @@ $('sets').innerHTML=SE.map(s=>`<tr><td><code>${s[0]}</code></td><td>${s[1]}</td>
 /* ---------- API ---------- [loại, tên, việc, story] */
 const AP=[
 ['Thư viện',[
- ['command','app_state','Đang ở màn hình nào: Bắt đầu, lỗi Thư viện hay màn hình chính','US-01, US-02'],
+ ['command','app_state','Đang ở màn hình nào: Bắt đầu (kèm đường dẫn gợi ý), lỗi Thư viện hay màn hình chính. Chưa mở Thư viện nào thì tự mở Thư viện đã dùng gần nhất; gọi lại là Thử lại','US-01, US-02'],
  ['command','window_backdrop','Nền cửa sổ: Mica, hay nền đặc khi Windows tắt Transparency effects. Giao diện hỏi lại mỗi lần cửa sổ được focus','docs/giao-dien.md'],
+ ['command','folder_pick','Hộp thoại chọn thư mục của Windows','US-01, US-02'],
  ['command','library_check_path','Kiểm một thư mục: trống, ghi được, OneDrive, chỗ trống','US-01, US-33, US-35'],
  ['command','library_create','Tạo Thư viện mới','US-01'],
- ['command','library_open','Mở Thư viện có sẵn','US-02'],
+ ['command','library_open','Mở Thư viện có sẵn, nhớ cho lần sau','US-02'],
  ['command','settings_get','Đọc cài đặt','US-22, US-33'],
  ['command','settings_update','Đổi cài đặt','US-04, US-15, US-22, US-33']]],
 ['Sách, Mục, Nhãn',[

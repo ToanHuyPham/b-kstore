@@ -2,18 +2,21 @@ mod com;
 mod office;
 mod process;
 
-use std::path::PathBuf;
+use std::os::windows::fs::OpenOptionsExt;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use tauri::window::{Effect, EffectsBuilder};
 
-use super::{Backdrop, ConfigDir, Platform, WindowBackdrop};
+use super::{Backdrop, CloudFolders, ConfigDir, LibraryLock, LibraryLockGuard, Platform, WindowBackdrop};
 
 pub fn platform() -> Platform {
     Platform {
         backdrop: Box::new(Mica { applied: AtomicBool::new(false) }),
         config: Box::new(AppData),
         office: Box::new(office::ComOffice::default()),
+        lock: Box::new(ExclusiveFile),
+        cloud: Box::new(OneDrive),
     }
 }
 
@@ -59,5 +62,69 @@ impl ConfigDir for AppData {
         let appdata = std::env::var_os("APPDATA")
             .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "không có biến APPDATA"))?;
         Ok(PathBuf::from(appdata).join("BookStore"))
+    }
+}
+
+/// File `library.lock` mở riêng: khi còn mở thì không ai khác mở được, kể cả tài khoản Windows khác.
+/// Windows tự xóa file này lúc đóng, nên thư mục Thư viện không dư gì.
+struct ExclusiveFile;
+
+const FILE_FLAG_DELETE_ON_CLOSE: u32 = 0x0400_0000;
+const ERROR_SHARING_VIOLATION: i32 = 32;
+
+impl LibraryLock for ExclusiveFile {
+    fn try_lock(&self, library_dir: &Path) -> std::io::Result<Option<LibraryLockGuard>> {
+        let opened = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .share_mode(0)
+            .custom_flags(FILE_FLAG_DELETE_ON_CLOSE)
+            .open(library_dir.join("library.lock"));
+        match opened {
+            Ok(file) => Ok(Some(LibraryLockGuard(file))),
+            Err(e) if e.raw_os_error() == Some(ERROR_SHARING_VIOLATION) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+}
+
+/// OneDrive báo thư mục của nó qua biến môi trường, và qua registry cho từng tài khoản (cá nhân, công ty).
+/// Có máy chỉ có một trong hai, nên đọc cả hai.
+struct OneDrive;
+
+impl CloudFolders for OneDrive {
+    fn onedrive_roots(&self) -> Vec<PathBuf> {
+        let from_env = ["OneDrive", "OneDriveConsumer", "OneDriveCommercial"]
+            .into_iter()
+            .filter_map(std::env::var_os)
+            .map(PathBuf::from);
+        from_env
+            .chain(onedrive_accounts().unwrap_or_default())
+            .filter(|root| !root.as_os_str().is_empty())
+            .collect()
+    }
+}
+
+fn onedrive_accounts() -> windows_registry::Result<Vec<PathBuf>> {
+    let accounts = windows_registry::CURRENT_USER.open(r"Software\Microsoft\OneDrive\Accounts")?;
+    let folders = accounts.keys()?.filter_map(|name| accounts.open(name).ok()?.get_string("UserFolder").ok());
+    Ok(folders.map(PathBuf::from).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn khoa_thu_vien_chi_mot_noi_giu_duoc_va_nha_ra_thi_khong_de_lai_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = ExclusiveFile.try_lock(dir.path()).unwrap();
+        assert!(first.is_some());
+        assert!(ExclusiveFile.try_lock(dir.path()).unwrap().is_none(), "đang có nơi khác giữ");
+
+        drop(first);
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+        assert!(ExclusiveFile.try_lock(dir.path()).unwrap().is_some());
     }
 }

@@ -1,15 +1,21 @@
 import { useEffect, useState } from 'react';
-import { ApiError } from './api';
+import { Alert } from './Alert';
+import type { ApiError } from './api';
 import { appState, windowBackdrop, type AppState } from './commands';
+import { Home } from './Home';
+import { LibraryError } from './LibraryError';
+import { Start } from './Start';
 
 type StartupLoad = { kind: 'loading' } | { kind: 'ready'; state: AppState } | { kind: 'failed'; error: ApiError };
 
 export function App() {
   const [load, setLoad] = useState<StartupLoad>({ kind: 'loading' });
 
+  const show = (state: AppState) => setLoad({ kind: 'ready', state });
+
   useEffect(() => {
     appState().then(
-      (state) => setLoad({ kind: 'ready', state }),
+      show,
       (error: ApiError) => setLoad({ kind: 'failed', error }),
     );
   }, []);
@@ -27,30 +33,24 @@ export function App() {
           <span>Cài đặt</span>
         </div>
       </nav>
-      <main className="center">{load.kind !== 'loading' && <Screen load={load} />}</main>
+      <main className="center">{load.kind !== 'loading' && <Screen load={load} onState={show} />}</main>
     </div>
   );
 }
 
-function Screen({ load }: { load: Exclude<StartupLoad, { kind: 'loading' }> }) {
+type ScreenProps = { load: Exclude<StartupLoad, { kind: 'loading' }>; onState: (state: AppState) => void };
+
+function Screen({ load, onState }: ScreenProps) {
   if (load.kind === 'failed') return <Alert message={load.error.message} />;
   const { state } = load;
   switch (state.screen) {
     case 'start':
-      return <h1>Bắt đầu</h1>;
+      return <Start suggestedPath={state.suggested_path} onState={onState} />;
     case 'home':
-      return <h1>Tất cả Sách</h1>;
+      return <Home />;
     case 'library_error':
-      return <Alert message={state.error.message} />;
+      return <LibraryError state={state} onState={onState} />;
   }
-}
-
-function Alert({ message }: { message: string }) {
-  return (
-    <p className="alert" role="alert">
-      {message}
-    </p>
-  );
 }
 
 /**

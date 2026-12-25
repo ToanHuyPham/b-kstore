@@ -102,11 +102,27 @@ pub trait OfficePdf: Send + Sync {
     ) -> Result<(), OfficeError>;
 }
 
+pub trait LibraryLock: Send + Sync {
+    /// Giữ riêng thư mục Thư viện, để hai bản app không cùng mở. Bỏ giá trị trả về là nhả khóa.
+    /// `None` là Thư viện đang được mở ở nơi khác, kể cả ở tài khoản khác trên cùng máy.
+    fn try_lock(&self, library_dir: &Path) -> std::io::Result<Option<LibraryLockGuard>>;
+}
+
+/// Đang giữ khóa Thư viện. App tắt, kể cả tắt đột ngột, thì hệ điều hành tự nhả.
+pub struct LibraryLockGuard(#[expect(dead_code, reason = "chỉ giữ cho file mở")] std::fs::File);
+
+pub trait CloudFolders: Send + Sync {
+    /// Các thư mục gốc mà OneDrive đang sync. SQLite nằm trong đó dễ hỏng.
+    fn onedrive_roots(&self) -> Vec<PathBuf>;
+}
+
 pub struct Platform {
     pub backdrop: Box<dyn WindowBackdrop>,
     pub config: Box<dyn ConfigDir>,
     #[expect(dead_code, reason = "ticket 15 dùng khi thêm file Office")]
     pub office: Box<dyn OfficePdf>,
+    pub lock: Box<dyn LibraryLock>,
+    pub cloud: Box<dyn CloudFolders>,
 }
 
 #[cfg(windows)]

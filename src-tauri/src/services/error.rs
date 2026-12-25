@@ -7,6 +7,18 @@ pub enum Error {
     LibraryNotFound(PathBuf),
     #[error("{0} không phải Thư viện")]
     NotALibrary(PathBuf),
+    #[error("Thư viện {0} bị hỏng")]
+    LibraryDamaged(PathBuf),
+    #[error("Thư viện {0} do bản app mới hơn tạo ra")]
+    LibraryNewer(PathBuf),
+    #[error("Thư viện {0} đang được mở ở nơi khác")]
+    LibraryLocked(PathBuf),
+    #[error("không nâng cấp được Thư viện {path}: {reason}")]
+    MigrationFailed { path: PathBuf, reason: String },
+    #[error("thư mục {0} đang có file")]
+    DirNotEmpty(PathBuf),
+    #[error("không ghi được vào thư mục {0}")]
+    DirNotWritable(PathBuf),
     #[error("lỗi đọc ghi {path}: {reason}")]
     Io { path: PathBuf, reason: String },
 }

@@ -1,7 +1,14 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "Cửa sổ chính gọi được command của app. Không có quyền mạng, không có plugin. Khung đọc là iframe sandbox, không gọi được command.",
+  "description": "Cửa sổ chính gọi được command của app. Không có quyền mạng. Plugin chỉ dùng từ Rust, giao diện không gọi được plugin nào. Khung đọc là iframe sandbox, không gọi được command.",
   "windows": ["main"],
-  "permissions": ["allow-app-state", "allow-window-backdrop"]
+  "permissions": [
+    "allow-app-state",
+    "allow-library-check-path",
+    "allow-library-create",
+    "allow-library-open",
+    "allow-folder-pick",
+    "allow-window-backdrop"
+  ]
 }
