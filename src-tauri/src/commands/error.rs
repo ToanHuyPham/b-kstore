@@ -7,16 +7,25 @@ use crate::services;
 /// `message` hiện thẳng cho người dùng; `details` chứa dữ liệu thêm, hoặc `null`.
 #[derive(Debug, Serialize)]
 pub struct ApiError {
-    pub code: &'static str,
+    pub code: ErrorCode,
     pub message: String,
     pub details: Option<Value>,
+}
+
+/// Mã lỗi trong bảng Lỗi của spec. Thêm mã mới thì ghi vào spec cùng lúc.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum ErrorCode {
+    LibraryNotFound,
+    NotALibrary,
+    IoError,
 }
 
 impl ApiError {
     /// Hệ điều hành không cho biết thư mục cấu hình (lỗi từ `platform`).
     pub fn config_dir_unavailable(e: &std::io::Error) -> Self {
         ApiError {
-            code: "IO_ERROR",
+            code: ErrorCode::IoError,
             message: "Không tìm thấy thư mục cấu hình của app.".into(),
             details: Some(json!({ "reason": e.to_string() })),
         }
@@ -28,17 +37,17 @@ impl From<services::Error> for ApiError {
         use services::Error as E;
         match e {
             E::LibraryNotFound(path) => ApiError {
-                code: "LIBRARY_NOT_FOUND",
+                code: ErrorCode::LibraryNotFound,
                 message: format!("Không tìm thấy Thư viện ở {}.", path.display()),
                 details: Some(json!({ "path": path })),
             },
             E::NotALibrary(path) => ApiError {
-                code: "NOT_A_LIBRARY",
+                code: ErrorCode::NotALibrary,
                 message: "Thư mục này không có Thư viện BookStore.".into(),
                 details: Some(json!({ "path": path })),
             },
             E::Io { path, reason } => ApiError {
-                code: "IO_ERROR",
+                code: ErrorCode::IoError,
                 message: format!("Không đọc ghi được {}.", path.display()),
                 details: Some(json!({ "path": path, "reason": reason })),
             },

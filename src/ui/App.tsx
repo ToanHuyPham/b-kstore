@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react';
 import { ApiError } from './api';
 import { appState, windowBackdrop, type AppState } from './commands';
 
-type Load = { kind: 'loading' } | { kind: 'ready'; state: AppState } | { kind: 'failed'; error: ApiError };
+type StartupLoad = { kind: 'loading' } | { kind: 'ready'; state: AppState } | { kind: 'failed'; error: ApiError };
 
 export function App() {
-  const [load, setLoad] = useState<Load>({ kind: 'loading' });
+  const [load, setLoad] = useState<StartupLoad>({ kind: 'loading' });
 
   useEffect(() => {
     appState().then(
@@ -28,13 +28,11 @@ export function App() {
         </div>
       </nav>
       <main className="center">{load.kind !== 'loading' && <Screen load={load} />}</main>
-      {/* Tạm hiện luôn cho thấy đủ ba cột. Khi có màn hình Đọc (ticket 11) chỉ hiện ở Đọc và Viết, theo docs/giao-dien.md. */}
-      <aside className="info" aria-label="Thông tin" />
     </div>
   );
 }
 
-function Screen({ load }: { load: Exclude<Load, { kind: 'loading' }> }) {
+function Screen({ load }: { load: Exclude<StartupLoad, { kind: 'loading' }> }) {
   if (load.kind === 'failed') return <Alert message={load.error.message} />;
   const { state } = load;
   switch (state.screen) {

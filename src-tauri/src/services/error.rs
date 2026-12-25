@@ -14,9 +14,10 @@ pub enum Error {
 impl From<crate::files::FileError> for Error {
     fn from(e: crate::files::FileError) -> Self {
         use crate::files::FileError;
-        match e {
-            FileError::Io { path, source } => Error::Io { path, reason: source.to_string() },
-            FileError::Json { path, source } => Error::Io { path, reason: source.to_string() },
-        }
+        let (path, reason) = match e {
+            FileError::Io { path, source } => (path, source.to_string()),
+            FileError::Json { path, source } => (path, source.to_string()),
+        };
+        Error::Io { path, reason }
     }
 }

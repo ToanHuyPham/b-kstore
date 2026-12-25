@@ -29,6 +29,7 @@ Thumbs.db
 desktop.ini
 .claude/settings.local.json
 
-# Tauri: target/ đã đặt ra ngoài OneDrive qua .cargo/config.toml; schema do tauri-build sinh ra
+# Tauri: target/ đặt ra ngoài OneDrive qua .cargo/config.toml (riêng từng máy, do scripts/chuan-bi-may.ps1 tạo); schema do tauri-build sinh ra
+.cargo/config.toml
 src-tauri/target/
 src-tauri/gen/

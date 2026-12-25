@@ -52,11 +52,15 @@ h1 {
   margin: 0 0 16px;
 }
 
-/* Ba cột: trái nằm thẳng trên Mica, giữa và phải là lớp hơi trong. */
+/* Cột trái nằm thẳng trên Mica, cột giữa và phải là lớp hơi trong.
+   Cột phải (.info) chỉ có ở màn hình Đọc và Viết. */
 .app {
   display: grid;
-  grid-template-columns: 256px minmax(0, 1fr) 256px;
+  grid-template-columns: 256px minmax(0, 1fr);
   height: 100%;
+}
+.app:has(> .info) {
+  grid-template-columns: 256px minmax(0, 1fr) 256px;
 }
 
 .side {
@@ -114,7 +118,7 @@ h1 {
 
 /* Hẹp hơn 1180 px thì ẩn cột phải; hẹp hơn 820 px thì ẩn luôn cột trái. */
 @media (max-width: 1179px) {
-  .app {
+  .app:has(> .info) {
     grid-template-columns: 256px minmax(0, 1fr);
   }
   .info {
@@ -122,7 +126,8 @@ h1 {
   }
 }
 @media (max-width: 819px) {
-  .app {
+  .app,
+  .app:has(> .info) {
     grid-template-columns: minmax(0, 1fr);
   }
   .side {

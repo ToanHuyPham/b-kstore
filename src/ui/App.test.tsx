@@ -58,13 +58,13 @@ describe('App', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('Không đọc ghi được config.json.');
   });
 
-  it('có ba cột: trái, giữa, phải', async () => {
+  it('màn hình chính có cột trái và cột giữa; cột phải chỉ có ở Đọc và Viết', async () => {
     rust({ app_state: { screen: 'home', library_path: 'C:\\L' }, window_backdrop: 'mica' });
     render(<App />);
     await screen.findByRole('heading', { name: 'Tất cả Sách' });
     expect(screen.getByRole('navigation', { name: 'Thư viện' })).toBeTruthy();
     expect(screen.getByRole('main')).toBeTruthy();
-    expect(screen.getByRole('complementary', { name: 'Thông tin' })).toBeTruthy();
+    expect(screen.queryByRole('complementary')).toBeNull();
   });
 
   it('Windows bật Transparency effects thì dùng Mica', async () => {
