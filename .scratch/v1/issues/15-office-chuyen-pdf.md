@@ -14,3 +14,11 @@ Hàng đợi chuyển file ở nền, mỗi lúc một file. Dùng trait trong `
 - Máy không có Office thì báo đúng câu của US-10.
 
 ## Comments
+
+**2026-12-25, từ ticket 07.** Dùng `Platform.office.export_pdf(source, format, pdf, timeout)`. Hàm này tự chép bản tạm cạnh `pdf`, tự xếp hàng mỗi lúc một file và chặn luồng gọi, nên gọi trong `spawn_blocking`.
+
+- Đổi lỗi: `NotInstalled` thành `OFFICE_REQUIRED`; `TimedOut` và `Failed` thành `OFFICE_FAILED`.
+- File có password trả `Failed` ngay, không treo. Câu báo của US-10 vẫn phải tự nhận ra password trước khi gọi Office.
+- **Cần người dùng chốt:** Excel không có máy in thì trả `Failed` với câu "No printers are installed…". Đề xuất: file vẫn được thêm, chỗ Đúng bố cục ghi "Excel cần một máy in trong Windows để tạo bản này. Hãy bật Print Spooler hoặc thêm Microsoft Print to PDF."
+- Đóng BookStore khi đang chuyển thì Office ẩn không tự thoát (gần 6 phút sau vẫn còn chạy). Lúc đóng app phải chờ `export_pdf` trả về; giao diện đã có câu hỏi "Đang thêm file. Vẫn đóng?" ở US-13.
+- Trong lúc Word đang chuyển file, file người dùng bấm đúp chỉ hiện ra khi Word chuyển xong.

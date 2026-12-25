@@ -1,7 +1,8 @@
 //! Chỗ chỉ Windows mới có. Mỗi việc là một trait, bản đầu chỉ có phần cài cho Windows.
 //! Ngoài thư mục này không dùng `#[cfg(windows)]` và không gọi API của Windows. Xem docs/adr/0003.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use serde::Serialize;
 
@@ -27,9 +28,85 @@ pub trait ConfigDir: Send + Sync {
     fn config_dir(&self) -> std::io::Result<PathBuf>;
 }
 
+/// App Office đọc được một loại file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum OfficeApp {
+    Word,
+    Excel,
+    PowerPoint,
+}
+
+/// Loại file Office mà app nhận. Không có loại chứa macro theo đuôi (.docm, .xlsm, .pptm).
+#[cfg_attr(not(test), expect(dead_code, reason = "ticket 15 dùng khi thêm file Office"))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OfficeFormat {
+    Docx,
+    Doc,
+    Xlsx,
+    Xls,
+    Pptx,
+    Ppt,
+}
+
+impl OfficeFormat {
+    pub fn app(self) -> OfficeApp {
+        match self {
+            OfficeFormat::Docx | OfficeFormat::Doc => OfficeApp::Word,
+            OfficeFormat::Xlsx | OfficeFormat::Xls => OfficeApp::Excel,
+            OfficeFormat::Pptx | OfficeFormat::Ppt => OfficeApp::PowerPoint,
+        }
+    }
+
+    /// Đuôi file, không có dấu chấm.
+    pub fn extension(self) -> &'static str {
+        match self {
+            OfficeFormat::Docx => "docx",
+            OfficeFormat::Doc => "doc",
+            OfficeFormat::Xlsx => "xlsx",
+            OfficeFormat::Xls => "xls",
+            OfficeFormat::Pptx => "pptx",
+            OfficeFormat::Ppt => "ppt",
+        }
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum OfficeError {
+    /// Máy không có app Office cần dùng.
+    #[error("máy không có {0:?}")]
+    NotInstalled(OfficeApp),
+    /// Quá giờ. Việc đã dừng, file người dùng đang mở trong Office không bị ảnh hưởng.
+    #[error("{0:?} chưa làm xong trong thời gian cho phép")]
+    TimedOut(OfficeApp),
+    /// Office không mở hoặc không chuyển được file: file hỏng, có password, không có gì để in.
+    #[error("{app:?} không chuyển được file: {reason}")]
+    Failed { app: OfficeApp, reason: String },
+    #[error("lỗi đọc ghi {path}: {source}")]
+    Io { path: PathBuf, source: std::io::Error },
+}
+
+pub trait OfficePdf: Send + Sync {
+    /// Nhờ Office trên máy tạo bản PDF `pdf` từ file `source`, chạy ẩn, mỗi lúc một file.
+    ///
+    /// Office chỉ thấy một bản chép tạm, đặt cạnh `pdf` và xóa khi xong, nên `source` là File gốc
+    /// (không có đuôi, chỉ đọc) hay file đang mở trong Office đều được. Macro không chạy, link ngoài
+    /// không cập nhật. Hàm chặn luồng gọi, tối đa `timeout` cộng khoảng 10 giây dọn dẹp.
+    /// Có lỗi thì không để lại `pdf` dở dang. `pdf` phải là đường dẫn tuyệt đối.
+    #[cfg_attr(not(test), expect(dead_code, reason = "ticket 15 dùng khi thêm file Office"))]
+    fn export_pdf(
+        &self,
+        source: &Path,
+        format: OfficeFormat,
+        pdf: &Path,
+        timeout: Duration,
+    ) -> Result<(), OfficeError>;
+}
+
 pub struct Platform {
     pub backdrop: Box<dyn WindowBackdrop>,
     pub config: Box<dyn ConfigDir>,
+    #[expect(dead_code, reason = "ticket 15 dùng khi thêm file Office")]
+    pub office: Box<dyn OfficePdf>,
 }
 
 #[cfg(windows)]

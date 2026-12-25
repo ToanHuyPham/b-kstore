@@ -23,7 +23,27 @@ tauri = { version = "2.13.1", features = [] }
 thiserror = "2.0.24"
 
 [dev-dependencies]
+pdf-extract = "0.12.1"
 tempfile = "3.27.0"
+zip = { version = "9.10.1", default-features = false, features = ["deflate"] }
 
 [target."cfg(windows)".dependencies]
 windows-registry = "0.101.0"
+
+# Cùng phiên bản với Tauri để không biên dịch hai lần.
+[target."cfg(windows)".dependencies.windows]
+version = "0.62.2"
+features = [
+  "Win32_Foundation",
+  "Win32_System_Com",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_Ole",
+  "Win32_System_Threading",
+  "Win32_System_Variant",
+  "Win32_UI_WindowsAndMessaging",
+]
+
+# Test đóng vai người dùng cần nối vào cửa sổ Word đang mở.
+[target."cfg(windows)".dev-dependencies.windows]
+version = "0.62.2"
+features = ["Win32_UI_Accessibility"]

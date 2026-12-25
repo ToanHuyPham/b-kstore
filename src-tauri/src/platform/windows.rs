@@ -1,3 +1,7 @@
+mod com;
+mod office;
+mod process;
+
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -6,7 +10,11 @@ use tauri::window::{Effect, EffectsBuilder};
 use super::{Backdrop, ConfigDir, Platform, WindowBackdrop};
 
 pub fn platform() -> Platform {
-    Platform { backdrop: Box::new(Mica { applied: AtomicBool::new(false) }), config: Box::new(AppData) }
+    Platform {
+        backdrop: Box::new(Mica { applied: AtomicBool::new(false) }),
+        config: Box::new(AppData),
+        office: Box::new(office::ComOffice::default()),
+    }
 }
 
 /// Mica của Windows 11. Khi Transparency effects tắt, Windows tự vẽ Mica thành nền đặc;

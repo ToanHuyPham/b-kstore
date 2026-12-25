@@ -37,6 +37,7 @@ Repo nằm trong OneDrive, OneDrive có thể khóa hoặc sync dở file đang 
 
 ## Lệnh
 - `npm test`: Vitest. `cd src-tauri; cargo test`: test Rust.
+- `cd src-tauri; cargo test office -- --ignored`: test với Word, Excel, PowerPoint thật, có mở cửa sổ Office, mất khoảng 2 phút. Chạy khi sửa `platform/windows/`. Phần Excel tạo PDF cần máy có máy in.
 - `npm run typecheck`: TypeScript.
 - `npm run tauri dev`: chạy app. `npm run tauri build`: ra bộ cài NSIS trong `%LOCALAPPDATA%\BookStore-dev\target\release\bundle\nsis\`.
 - Thêm command: khai báo trong `src-tauri/build.rs`, cho phép trong `src-tauri/capabilities/main.json`, ghi vào bảng API của spec.

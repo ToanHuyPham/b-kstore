@@ -10,3 +10,7 @@ App nhờ Word, Excel, PowerPoint đã cài trên máy tạo bản PDF để đ�
 ## Hệ quả
 
 Máy không có Office thì không thêm được PowerPoint và `.doc`. Thứ đã thêm vẫn đọc được, vì bản PDF nằm sẵn trong Thư viện.
+
+Excel cần Windows có ít nhất một máy in, kể cả Microsoft Print to PDF, nên dịch vụ Print Spooler phải đang chạy. Không có thì `.xlsx`, `.xls` chỉ thiếu chế độ Đúng bố cục.
+
+Tiến trình Office không phải lúc nào cũng là của riêng app. PowerPoint chỉ có một tiến trình, dùng chung với người dùng. Word thì mở file người dùng bấm đúp vào tiến trình ẩn đang chạy. Vì vậy trước khi thoát hay tắt Office, app phải xem người dùng có đang dùng nhờ không.
