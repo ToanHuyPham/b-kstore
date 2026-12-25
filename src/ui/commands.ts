@@ -20,3 +20,9 @@ export const libraryOpen = (path: string) => call<AppState>('library_open', { pa
 /** Hộp thoại chọn thư mục của Windows, mở sẵn ở `start`. Trả về `null` khi bấm Hủy. */
 export const folderPick = (start: string | null) => call<string | null>('folder_pick', { start });
 export const windowBackdrop = () => call<Backdrop>('window_backdrop');
+
+/** Hỏi thư mục rồi mở Thư viện trong đó. Trả về `null` khi bấm Hủy. */
+export async function pickAndOpenLibrary(start: string | null): Promise<AppState | null> {
+  const path = await folderPick(start);
+  return path ? libraryOpen(path) : null;
+}

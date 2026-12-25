@@ -1,7 +1,15 @@
 import { useEffect, useState } from 'react';
 import { Alert } from './Alert';
 import type { ApiError } from './api';
-import { folderPick, libraryCheckPath, libraryCreate, libraryOpen, type AppState, type PathCheck } from './commands';
+import {
+  folderPick,
+  libraryCheckPath,
+  libraryCreate,
+  pickAndOpenLibrary,
+  type AppState,
+  type PathCheck,
+} from './commands';
+import { RestoreButton } from './RestoreButton';
 import { useStateAction } from './useStateAction';
 
 /** Màn hình Bắt đầu: tạo Thư viện mới, mở Thư viện có sẵn, hoặc khôi phục từ backup (US-01). */
@@ -31,11 +39,6 @@ export function Start({ suggestedPath, onState }: { suggestedPath: string | null
       const path = await folderPick(place.path || null);
       if (path) setPlace({ path });
       return null;
-    });
-  const openExisting = () =>
-    run(async () => {
-      const path = await folderPick(null);
-      return path ? libraryOpen(path) : null;
     });
 
   const usable = check !== null && check.error === null;
@@ -78,20 +81,11 @@ export function Start({ suggestedPath, onState }: { suggestedPath: string | null
       </section>
 
       <div className="row">
-        <button type="button" disabled={busy} onClick={openExisting}>
+        <button type="button" disabled={busy} onClick={() => run(() => pickAndOpenLibrary(null))}>
           Mở Thư viện có sẵn
         </button>
         <RestoreButton />
       </div>
     </div>
-  );
-}
-
-/** Khôi phục từ backup làm ở ticket 25. Tới lúc đó nút này tắt. */
-export function RestoreButton() {
-  return (
-    <button type="button" disabled title="Bản này chưa khôi phục được từ backup">
-      Khôi phục từ backup
-    </button>
   );
 }

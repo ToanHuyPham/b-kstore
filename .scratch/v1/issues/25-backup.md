@@ -14,3 +14,9 @@ Backup API của SQLite, manifest.json ghi sau cùng, giữ 7 bản, khôi phụ
 - Tự thử: backup Thư viện mẫu, khôi phục sang thư mục khác, mở lên đủ Sách.
 
 ## Comments
+
+**2026-12-25, từ ticket 08.**
+- Bật nút Khôi phục từ backup ở `src/ui/RestoreButton.tsx` (màn hình Bắt đầu và màn hình lỗi Thư viện).
+- Lời nhắc "Bạn chưa chọn thư mục backup." ở `src/ui/Home.tsx` đang luôn hiện. Đổi thành chỉ hiện khi `backup_folder` trống.
+- `library_check_path` chưa trả chỗ trống trên ổ, US-35 cần.
+- US-34 tính 7 ngày "từ lúc tạo Thư viện" nhưng spec chưa có chỗ ghi ngày tạo. Cần chốt.

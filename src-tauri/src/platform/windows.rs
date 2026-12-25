@@ -69,6 +69,7 @@ impl ConfigDir for AppData {
 /// Windows tự xóa file này lúc đóng, nên thư mục Thư viện không dư gì.
 struct ExclusiveFile;
 
+const LOCK_FILE: &str = "library.lock";
 const FILE_FLAG_DELETE_ON_CLOSE: u32 = 0x0400_0000;
 const ERROR_SHARING_VIOLATION: i32 = 32;
 
@@ -80,13 +81,21 @@ impl LibraryLock for ExclusiveFile {
             .truncate(false)
             .share_mode(0)
             .custom_flags(FILE_FLAG_DELETE_ON_CLOSE)
-            .open(library_dir.join("library.lock"));
+            .open(library_dir.join(LOCK_FILE));
         match opened {
-            Ok(file) => Ok(Some(LibraryLockGuard(file))),
-            Err(e) if e.raw_os_error() == Some(ERROR_SHARING_VIOLATION) => Ok(None),
+            Ok(file) => Ok(Some(Box::new(file))),
+            Err(e) if is_sharing_violation(&e) => Ok(None),
             Err(e) => Err(e),
         }
     }
+
+    fn is_locked(&self, library_dir: &Path) -> bool {
+        std::fs::File::open(library_dir.join(LOCK_FILE)).is_err_and(|e| is_sharing_violation(&e))
+    }
+}
+
+fn is_sharing_violation(e: &std::io::Error) -> bool {
+    e.raw_os_error() == Some(ERROR_SHARING_VIOLATION)
 }
 
 /// OneDrive báo thư mục của nó qua biến môi trường, và qua registry cho từng tài khoản (cá nhân, công ty).
@@ -119,8 +128,12 @@ mod tests {
     #[test]
     fn khoa_thu_vien_chi_mot_noi_giu_duoc_va_nha_ra_thi_khong_de_lai_file() {
         let dir = tempfile::tempdir().unwrap();
+        assert!(!ExclusiveFile.is_locked(dir.path()));
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0, "chỉ xem thì không tạo file");
+
         let first = ExclusiveFile.try_lock(dir.path()).unwrap();
         assert!(first.is_some());
+        assert!(ExclusiveFile.is_locked(dir.path()));
         assert!(ExclusiveFile.try_lock(dir.path()).unwrap().is_none(), "đang có nơi khác giữ");
 
         drop(first);

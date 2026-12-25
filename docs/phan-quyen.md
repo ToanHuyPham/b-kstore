@@ -13,6 +13,7 @@ App chỉ có một người dùng nên không có role và không có đăng nh
 | Tác vụ | Chủ thư viện | App tự làm | Nội dung file |
 | --- | :-: | :-: | :-: |
 | Tạo, mở Thư viện | ✓ | – | – |
+| Mở lại Thư viện đã dùng gần nhất lúc mở app, nâng cấp database của nó nếu cần | – | ✓ | – |
 | Tạo, sửa, xếp thứ tự Sách, Mục, Nhãn | ✓ | – | – |
 | Thêm file, Thay file | ✓ | – | – |
 | Viết mới; sửa Bài viết, .md, .txt | ✓ | – | – |

@@ -106,10 +106,12 @@ pub trait LibraryLock: Send + Sync {
     /// Giữ riêng thư mục Thư viện, để hai bản app không cùng mở. Bỏ giá trị trả về là nhả khóa.
     /// `None` là Thư viện đang được mở ở nơi khác, kể cả ở tài khoản khác trên cùng máy.
     fn try_lock(&self, library_dir: &Path) -> std::io::Result<Option<LibraryLockGuard>>;
+    /// Có ai đang giữ khóa không. Chỉ xem, không ghi gì vào thư mục.
+    fn is_locked(&self, library_dir: &Path) -> bool;
 }
 
 /// Đang giữ khóa Thư viện. App tắt, kể cả tắt đột ngột, thì hệ điều hành tự nhả.
-pub struct LibraryLockGuard(#[expect(dead_code, reason = "chỉ giữ cho file mở")] std::fs::File);
+pub type LibraryLockGuard = Box<dyn Send>;
 
 pub trait CloudFolders: Send + Sync {
     /// Các thư mục gốc mà OneDrive đang sync. SQLite nằm trong đó dễ hỏng.

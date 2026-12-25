@@ -41,7 +41,7 @@ Mọi loại file đều cuộn dọc: PDF và slide nối Trang theo chiều d�
 | Chữ phụ | `#6F675D` | `#A39889` |
 | Nhấn (nút chính, Tài liệu đang đọc) | `#9A3412` | `#F0A274` |
 | Chữ trên nền nhấn | `#FFFFFF` | `#1C1916` |
-| Nền cảnh báo (dải vàng: OneDrive, backup) | `#FAEDC6` | `#3B3015` |
+| Nền cảnh báo (dải vàng: OneDrive, backup) | `#FFF4D6` | `#3A3112` |
 
 Đường kẻ, nền khi rê chuột và nhãn loại file dùng màu chữ ở độ đục thấp, nên hợp với cả Mica lẫn nền đặc.
 

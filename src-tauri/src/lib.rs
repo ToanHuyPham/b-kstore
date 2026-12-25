@@ -46,8 +46,14 @@ pub fn run() {
             commands::folder_pick,
             commands::window_backdrop
         ])
-        .run(tauri::generate_context!())
-        .expect("không mở được app");
+        .build(tauri::generate_context!())
+        .expect("không mở được app")
+        .run(|app, event| {
+            // Tauri thoát thẳng, không drop state. Không đóng ở đây thì mỗi lần tắt để lại library.db-wal.
+            if let tauri::RunEvent::Exit = event {
+                app.state::<commands::AppContext>().close_library();
+            }
+        });
 }
 
 /// Đưa cửa sổ đang có lên trước, kể cả khi đang thu nhỏ (US-03).

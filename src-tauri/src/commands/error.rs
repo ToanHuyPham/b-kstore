@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -82,50 +84,38 @@ impl ApiError {
 
 impl From<services::Error> for ApiError {
     fn from(e: services::Error) -> Self {
+        use ErrorCode as C;
         use services::Error as E;
+        let about = |code, message: &str, path: PathBuf| ApiError {
+            code,
+            message: message.into(),
+            details: Some(json!({ "path": path })),
+        };
         match e {
-            E::LibraryNotFound(path) => ApiError {
-                code: ErrorCode::LibraryNotFound,
-                message: format!("Không tìm thấy Thư viện ở {}.", path.display()),
-                details: Some(json!({ "path": path })),
-            },
-            E::NotALibrary(path) => ApiError {
-                code: ErrorCode::NotALibrary,
-                message: "Thư mục này không có Thư viện BookStore.".into(),
-                details: Some(json!({ "path": path })),
-            },
-            E::LibraryDamaged(path) => ApiError {
-                code: ErrorCode::LibraryDamaged,
-                message: "Thư viện bị hỏng, không mở được. Hãy khôi phục từ backup.".into(),
-                details: Some(json!({ "path": path })),
-            },
-            E::LibraryNewer(path) => ApiError {
-                code: ErrorCode::LibraryNewer,
-                message: "Thư viện này cần bản BookStore mới hơn.".into(),
-                details: Some(json!({ "path": path })),
-            },
-            E::LibraryLocked(path) => ApiError {
-                code: ErrorCode::LibraryLocked,
-                message: "Thư viện đang được mở ở nơi khác. Hãy đóng ở đó trước.".into(),
-                details: Some(json!({ "path": path })),
-            },
+            E::LibraryNotFound(p) => {
+                about(C::LibraryNotFound, &format!("Không tìm thấy Thư viện ở {}.", p.display()), p)
+            }
+            E::NotALibrary(p) => about(C::NotALibrary, "Thư mục này không có Thư viện BookStore.", p),
+            E::LibraryDamaged(p) => {
+                about(C::LibraryDamaged, "Thư viện bị hỏng, không mở được. Hãy khôi phục từ backup.", p)
+            }
+            E::LibraryNewer(p) => about(C::LibraryNewer, "Thư viện này cần bản BookStore mới hơn.", p),
+            E::LibraryLocked(p) => {
+                about(C::LibraryLocked, "Thư viện đang được mở ở nơi khác. Hãy đóng ở đó trước.", p)
+            }
+            E::DirNotEmpty(p) => {
+                about(C::DirNotEmpty, "Thư mục này đang có file khác. Hãy chọn thư mục trống.", p)
+            }
+            E::DirNotWritable(p) => {
+                about(C::DirNotWritable, "Không ghi được vào thư mục này. Hãy chọn thư mục khác.", p)
+            }
             E::MigrationFailed { path, reason } => ApiError {
-                code: ErrorCode::MigrationFailed,
+                code: C::MigrationFailed,
                 message: "Không nâng cấp được Thư viện.".into(),
                 details: Some(json!({ "path": path, "reason": reason })),
             },
-            E::DirNotEmpty(path) => ApiError {
-                code: ErrorCode::DirNotEmpty,
-                message: "Thư mục này đang có file khác. Hãy chọn thư mục trống.".into(),
-                details: Some(json!({ "path": path })),
-            },
-            E::DirNotWritable(path) => ApiError {
-                code: ErrorCode::DirNotWritable,
-                message: "Không ghi được vào thư mục này. Hãy chọn thư mục khác.".into(),
-                details: Some(json!({ "path": path })),
-            },
             E::Io { path, reason } => ApiError {
-                code: ErrorCode::IoError,
+                code: C::IoError,
                 message: format!("Không đọc ghi được {}.", path.display()),
                 details: Some(json!({ "path": path, "reason": reason })),
             },
@@ -135,10 +125,6 @@ impl From<services::Error> for ApiError {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
-    use serde_json::json;
-
     use super::*;
 
     fn to_json(e: services::Error) -> Value {

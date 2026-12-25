@@ -9,7 +9,7 @@
   --muted: #6f675d;
   --accent: #9a3412;
   --on-accent: #ffffff;
-  --warning: #faedc6;
+  --warning: #fff4d6;
   --line: rgb(31 27 22 / 0.1);
   --hover: rgb(31 27 22 / 0.06);
   --font-ui: 'Be Vietnam Pro', system-ui, sans-serif;
@@ -25,7 +25,7 @@
     --muted: #a39889;
     --accent: #f0a274;
     --on-accent: #1c1916;
-    --warning: #3b3015;
+    --warning: #3a3112;
     --line: rgb(237 230 220 / 0.1);
     --hover: rgb(237 230 220 / 0.07);
   }

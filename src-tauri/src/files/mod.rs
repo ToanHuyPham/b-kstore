@@ -51,6 +51,10 @@ pub fn create_dir(path: &Path) -> Result<(), FileError> {
     std::fs::create_dir_all(path).map_err(|source| FileError::Io { path: path.to_owned(), source })
 }
 
+pub fn remove(path: &Path) -> Result<(), FileError> {
+    std::fs::remove_file(path).map_err(|source| FileError::Io { path: path.to_owned(), source })
+}
+
 pub fn is_dir(path: &Path) -> bool {
     path.is_dir()
 }

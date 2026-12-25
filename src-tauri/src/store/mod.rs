@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 use rusqlite::config::DbConfig;
 use rusqlite::{Connection, ErrorCode, OpenFlags, TransactionBehavior};
 
+use crate::files;
+
 /// File database nằm ngay trong thư mục Thư viện.
 const DB_FILE: &str = "library.db";
 
@@ -42,6 +44,19 @@ pub fn db_path(library_dir: &Path) -> PathBuf {
     library_dir.join(DB_FILE)
 }
 
+/// File `-wal` nằm cạnh database khi đang mở, hoặc sót lại sau lần tắt đột ngột.
+fn wal_path(library_dir: &Path) -> PathBuf {
+    library_dir.join(format!("{DB_FILE}-wal"))
+}
+
+/// Bỏ `library.db` của một lần tạo hỏng. Chỉ gọi khi biết chắc trong đó chưa có dữ liệu.
+pub fn remove(library_dir: &Path) {
+    for file in [db_path(library_dir), wal_path(library_dir), library_dir.join(format!("{DB_FILE}-shm"))] {
+        // Không xóa được thì lần tạo sau báo thư mục đang có file, người dùng chọn chỗ khác.
+        let _ = files::remove(&file);
+    }
+}
+
 /// Kết nối ghi duy nhất tới `library.db` của Thư viện đang mở.
 pub struct Db {
     #[cfg_attr(not(test), expect(dead_code, reason = "từ ticket 09 mới đọc ghi Sách"))]
@@ -49,31 +64,32 @@ pub struct Db {
 }
 
 impl Db {
-    /// Tạo `library.db` cho Thư viện mới. Mọi thứ nằm trong một giao dịch: có đủ hoặc không có gì.
+    /// Tạo `library.db` cho Thư viện mới. Mọi thứ nằm trong một giao dịch, nhưng lỗi thì có thể
+    /// còn lại một file trống: bên gọi dọn bằng `remove`.
     pub fn create(library_dir: &Path) -> Result<Db, StoreError> {
         let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE;
         let mut conn = connect(library_dir, flags)?;
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         tx.pragma_update(None, "application_id", APPLICATION_ID)?;
-        run_migrations(&tx, MIGRATIONS).map_err(StoreError::Migration)?;
+        migrate(&tx, 0, MIGRATIONS)?;
         let library_id = serde_json::Value::from(uuid::Uuid::new_v4().to_string());
         tx.execute("INSERT INTO settings (key, value) VALUES ('library_id', ?1)", [library_id.to_string()])?;
         tx.commit()?;
         Ok(Db { conn })
     }
 
-    /// Mở `library.db` đang có, nâng lên bản mới nhất nếu cần. Bên gọi phải đang giữ khóa Thư viện.
-    /// Database hỏng, mới hơn app hay của app khác thì trả lỗi và không ghi gì vào thư mục.
+    /// Mở `library.db` đang có, nâng lên bản mới nhất nếu cần.
+    /// Bên gọi phải `inspect` trước và đang giữ khóa Thư viện.
     pub fn open(library_dir: &Path) -> Result<Db, StoreError> {
         Self::open_with(library_dir, MIGRATIONS)
     }
 
     fn open_with(library_dir: &Path, migrations: &[&str]) -> Result<Db, StoreError> {
-        inspect(library_dir, migrations.len())?;
         let mut conn = connect(library_dir, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
-        if user_version(&conn)? < migrations.len() as i64 {
+        let version = supported_version(&conn, migrations)?;
+        if version < migrations.len() {
             let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-            run_migrations(&tx, migrations).map_err(StoreError::Migration)?;
+            migrate(&tx, version, migrations)?;
             tx.commit().map_err(StoreError::Migration)?;
         }
         Ok(Db { conn })
@@ -82,13 +98,14 @@ impl Db {
 
 /// Kiểm `library.db` mà không làm đổi byte nào trong thư mục Thư viện.
 /// Mở bình thường thì SQLite tự tạo `-wal`, `-shm` và gộp `-wal` vào database, kể cả khi database hỏng.
-fn inspect(library_dir: &Path, supported_version: usize) -> Result<(), StoreError> {
+/// Bên gọi phải biết chắc không ai đang mở Thư viện này.
+pub fn inspect(library_dir: &Path) -> Result<(), StoreError> {
     let path = db_path(library_dir);
-    if std::fs::metadata(&path).is_ok_and(|m| m.len() == 0) {
+    if files::len(&path).is_ok_and(|len| len == 0) {
         // SQLite coi file 0 byte là database mới, nhưng Thư viện thì không bao giờ như vậy.
         return Err(StoreError::Damaged("file trống".into()));
     }
-    let conn = if library_dir.join(format!("{DB_FILE}-wal")).exists() {
+    let conn = if files::is_file(&wal_path(library_dir)) {
         // Lần trước tắt đột ngột: dữ liệu mới nhất còn nằm trong -wal nên phải đọc cả nó.
         // Giữ riêng thì SQLite không tạo -shm; không gộp -wal lúc đóng.
         let conn = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
@@ -104,10 +121,7 @@ fn inspect(library_dir: &Path, supported_version: usize) -> Result<(), StoreErro
         return Err(StoreError::Foreign);
     }
     // Xem bản trước khi kiểm hỏng, vì bản mới hơn có thể dùng thứ app này chưa hiểu.
-    let version = user_version(&conn)?;
-    if version > supported_version as i64 {
-        return Err(StoreError::Newer(version));
-    }
+    supported_version(&conn, MIGRATIONS)?;
     let result: String = conn.query_row("PRAGMA quick_check(1)", [], |r| r.get(0))?;
     if result != "ok" {
         return Err(StoreError::Damaged(result));
@@ -130,17 +144,18 @@ fn connect(library_dir: &Path, flags: OpenFlags) -> rusqlite::Result<Connection>
     Ok(conn)
 }
 
-fn user_version(conn: &Connection) -> rusqlite::Result<i64> {
-    conn.pragma_query_value(None, "user_version", |r| r.get(0))
+/// Số migration database đã chạy. Nhiều hơn số app này biết là database do bản app mới hơn tạo.
+fn supported_version(conn: &Connection, migrations: &[&str]) -> Result<usize, StoreError> {
+    let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
+    usize::try_from(version).ok().filter(|v| *v <= migrations.len()).ok_or(StoreError::Newer(version))
 }
 
-/// Chạy các migration chưa chạy. Bên gọi giữ giao dịch, nên lỗi giữa chừng thì không đổi gì.
-fn run_migrations(tx: &Connection, migrations: &[&str]) -> rusqlite::Result<()> {
-    let done = user_version(tx)?;
-    for sql in migrations.iter().skip(done as usize) {
-        tx.execute_batch(sql)?;
+/// Đưa database từ bản `from` lên bản mới nhất. Bên gọi giữ giao dịch, nên lỗi giữa chừng thì không đổi gì.
+fn migrate(tx: &Connection, from: usize, migrations: &[&str]) -> Result<(), StoreError> {
+    for sql in &migrations[from..] {
+        tx.execute_batch(sql).map_err(StoreError::Migration)?;
     }
-    tx.pragma_update(None, "user_version", migrations.len() as u32)
+    tx.pragma_update(None, "user_version", migrations.len() as u32).map_err(StoreError::Migration)
 }
 
 #[cfg(test)]

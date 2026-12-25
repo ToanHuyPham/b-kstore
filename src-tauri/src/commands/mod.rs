@@ -36,6 +36,13 @@ impl AppContext {
         self.backdrop.apply(window);
     }
 
+    /// Đóng database và nhả khóa Thư viện lúc tắt app.
+    pub fn close_library(&self) {
+        if let Ok(mut session) = self.session() {
+            session.close();
+        }
+    }
+
     fn session(&self) -> Result<MutexGuard<'_, LibrarySession>, ApiError> {
         let session = self.session.as_ref().map_err(ApiError::config_dir_unavailable)?;
         // Một command panic giữa chừng không được làm mọi command sau hỏng theo.

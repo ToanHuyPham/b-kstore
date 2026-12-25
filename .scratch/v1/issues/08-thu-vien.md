@@ -34,3 +34,12 @@ Màn hình Bắt đầu, tạo và mở Thư viện, `config.json`, migration đ
 - Chép `library.db` trước khi nâng cấp: ticket 26. Hiện nâng cấp lỗi thì cả giao dịch bị bỏ, database còn nguyên bản cũ.
 - US-34 tính 7 ngày "từ lúc tạo Thư viện" nhưng spec chưa có chỗ ghi ngày tạo: cần chốt ở ticket 25.
 - **Cần người dùng chốt:** Thư viện mất hẳn mà không có backup thì màn hình lỗi không có đường tạo Thư viện mới, vì US-02 chỉ có ba nút. Đề xuất: thêm nút "Tạo Thư viện mới" đưa về Bắt đầu.
+
+**2026-12-25, sau code review.** Đã sửa:
+- Tắt app bình thường không đóng database, vì Tauri thoát thẳng, không drop state: mỗi lần tắt để lại `library.db-wal`. Giờ đóng Thư viện ở `RunEvent::Exit`, tắt xong chỉ còn `library.db`. Ticket 26 cần điều này khi chép `library.db`.
+- Tạo Thư viện lỗi giữa chừng thì dọn `library.db` vừa tạo, để bấm Tạo lại được.
+- Kiểm database xong mới khóa, vì khóa là tạo file: Thư viện hỏng hay mới hơn app thì không có gì được ghi vào thư mục, kể cả tạm thời.
+- `docs/phan-quyen.md` thêm dòng app tự mở lại Thư viện đã dùng gần nhất và nâng cấp database, theo US-02 và US-36.
+- Màu cảnh báo lấy đúng của bản nháp. Test của `services/` dùng khóa giả, theo ADR 0003.
+
+Để nguyên: `folder_pick` gọi thẳng `files`, vì chỉ là tìm thư mục để mở hộp thoại, không có quy tắc nào. Việc nhận ra OneDrive thật (biến môi trường, registry) không có test tự động, đã kiểm trên app thật với biến môi trường.

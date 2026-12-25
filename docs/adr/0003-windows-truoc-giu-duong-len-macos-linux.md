@@ -13,6 +13,7 @@ Tauri 2, React, SQLite, pdf.js, mammoth.js, calamine, comrak, ammonia và Tiptap
 | Khung web | WebView2 | macOS: WKWebView. Linux: WebKitGTK, cần GStreamer để phát MP4 |
 | Thư mục cấu hình | `%APPDATA%\BookStore` | Lấy qua API đường dẫn của Tauri, không viết cứng |
 | Khóa Thư viện, chỉ một cửa sổ | Khóa file của Windows, plugin single-instance | Cùng plugin, khóa file theo hệ điều hành |
+| Nhận ra thư mục OneDrive | Biến môi trường và registry của OneDrive | Tìm cách của hệ điều hành đó, chưa chọn |
 | Bộ cài | NSIS, cài cho riêng tài khoản | `.dmg`, AppImage hoặc `.deb`, cùng bộ đóng gói của Tauri |
 
 ## Quy tắc khi viết code

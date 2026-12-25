@@ -84,8 +84,15 @@ impl LibrarySession {
         check_new_library_dir(path)?;
         files::create_dir(path).map_err(|_| Error::DirNotWritable(path.to_owned()))?;
         let lock = self.lock(path)?;
-        let db = Db::create(path).map_err(|e| store_error(path, e))?;
-        self.enter(Library { path: path.to_owned(), _db: db, _lock: lock })
+        let created = Db::create(path)
+            .map_err(|e| store_error(path, e))
+            .and_then(|db| self.enter(Library { path: path.to_owned(), _db: db, _lock: lock }));
+        if created.is_err() {
+            // Thư mục trống và đã khóa được, nên library.db trong đó là của lần tạo hỏng này.
+            // Để lại thì bấm Tạo lần nữa sẽ bị báo thư mục đang có file khác.
+            store::remove(path);
+        }
+        created
     }
 
     /// Mở Thư viện có sẵn và nhớ cho lần sau. Không mở được thì vẫn nhớ Thư viện cũ.
@@ -93,6 +100,11 @@ impl LibrarySession {
         self.library = None;
         let library = self.open_library(path)?;
         self.enter(library)
+    }
+
+    /// Đóng Thư viện lúc tắt app.
+    pub fn close(&mut self) {
+        self.library = None;
     }
 
     fn enter(&mut self, library: Library) -> Result<AppState, Error> {
@@ -109,6 +121,11 @@ impl LibrarySession {
         if !files::is_file(&store::db_path(path)) {
             return Err(Error::NotALibrary(path.to_owned()));
         }
+        if self.around.lock.is_locked(path) {
+            return Err(Error::LibraryLocked(path.to_owned()));
+        }
+        // Kiểm xong mới khóa, vì khóa là tạo file: Thư viện hỏng hay mới hơn app thì không ghi gì vào đó.
+        store::inspect(path).map_err(|e| store_error(path, e))?;
         let lock = self.lock(path)?;
         let db = Db::open(path).map_err(|e| store_error(path, e))?;
         Ok(Library { path: path.to_owned(), _db: db, _lock: lock })
@@ -144,13 +161,10 @@ struct Config {
 }
 
 fn check_new_library_dir(path: &Path) -> Result<(), Error> {
-    if !path.is_absolute() || (path.exists() && !files::is_dir(path)) {
-        return Err(Error::DirNotWritable(path.to_owned()));
-    }
     if files::has_entries(path) {
         return Err(Error::DirNotEmpty(path.to_owned()));
     }
-    if !files::is_writable_dir(path) {
+    if !path.is_absolute() || !files::is_writable_dir(path) {
         return Err(Error::DirNotWritable(path.to_owned()));
     }
     Ok(())
@@ -168,6 +182,9 @@ fn store_error(library_dir: &Path, e: StoreError) -> Error {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+    use std::sync::{Arc, Mutex};
+
     use super::*;
     use tempfile::TempDir;
 
@@ -175,6 +192,39 @@ mod tests {
     /// thư mục người dùng và một thư mục giả làm OneDrive.
     struct Machine {
         root: TempDir,
+        lock: FakeLock,
+    }
+
+    /// Khóa nằm trong bộ nhớ, dùng chung cho mọi lần mở app trên "máy". Khóa thật test ở `platform/`.
+    #[derive(Clone, Default)]
+    struct FakeLock(Arc<Mutex<LockTable>>);
+
+    #[derive(Default)]
+    struct LockTable {
+        held: HashSet<PathBuf>,
+        times_taken: usize,
+    }
+
+    struct FakeLockGuard(FakeLock, PathBuf);
+    impl Drop for FakeLockGuard {
+        fn drop(&mut self) {
+            self.0.0.lock().unwrap().held.remove(&self.1);
+        }
+    }
+
+    impl LibraryLock for FakeLock {
+        fn try_lock(&self, dir: &Path) -> std::io::Result<Option<LibraryLockGuard>> {
+            let mut table = self.0.lock().unwrap();
+            if !table.held.insert(dir.to_owned()) {
+                return Ok(None);
+            }
+            table.times_taken += 1;
+            Ok(Some(Box::new(FakeLockGuard(self.clone(), dir.to_owned()))))
+        }
+
+        fn is_locked(&self, dir: &Path) -> bool {
+            self.0.lock().unwrap().held.contains(dir)
+        }
     }
 
     struct FakeOneDrive(PathBuf);
@@ -190,7 +240,7 @@ mod tests {
             for dir in ["home", "OneDrive"] {
                 std::fs::create_dir(root.path().join(dir)).unwrap();
             }
-            Machine { root }
+            Machine { root, lock: FakeLock::default() }
         }
 
         fn path(&self, p: &str) -> PathBuf {
@@ -202,7 +252,7 @@ mod tests {
             LibrarySession::new(Surroundings {
                 config_dir: self.path("config"),
                 home_dir: Some(self.path("home")),
-                lock: crate::platform::current().lock,
+                lock: Box::new(self.lock.clone()),
                 cloud: Box::new(FakeOneDrive(self.path("OneDrive"))),
             })
         }
@@ -313,6 +363,19 @@ mod tests {
     }
 
     #[test]
+    fn tao_loi_giua_chung_thi_don_sach_de_bam_tao_lai_duoc() {
+        let m = Machine::new();
+        // Chưa ghi được config.json: chỗ của thư mục cấu hình đang là một file.
+        std::fs::write(m.path("config"), b"").unwrap();
+        let path = m.path("home/BookStore");
+        let mut app = m.start_app();
+        assert!(matches!(app.create(&path), Err(Error::Io { .. })));
+
+        std::fs::remove_file(m.path("config")).unwrap();
+        assert_home(app.create(&path), &path);
+    }
+
+    #[test]
     fn trong_onedrive_thi_canh_bao_nhung_van_tao_duoc() {
         let m = Machine::new();
         let mut app = m.start_app();
@@ -328,6 +391,17 @@ mod tests {
     }
 
     // US-02: mở Thư viện có sẵn
+
+    #[test]
+    fn dong_app_thi_moi_du_lieu_nam_gon_trong_library_db() {
+        let m = Machine::new();
+        let path = m.path("home/BookStore");
+        let mut app = m.start_app();
+        app.create(&path).unwrap();
+        app.close();
+        let files: Vec<_> = contents(&path).into_iter().map(|(p, _)| p).collect();
+        assert_eq!(files, [path.join("library.db")]);
+    }
 
     #[test]
     fn chuyen_ca_thu_muc_sang_cho_khac_roi_chon_lai_thi_mo_duoc_va_nho_cho_moi() {
@@ -393,10 +467,12 @@ mod tests {
     /// Mở `path` phải báo hỏng, và mọi file trong đó còn nguyên từng byte.
     fn assert_damaged_and_untouched(m: &Machine, path: &Path) {
         let before = contents(path);
+        let locks_before = m.lock.0.lock().unwrap().times_taken;
         match m.start_app().open(path) {
             Err(Error::LibraryDamaged(p)) => assert_eq!(p, path),
             other => panic!("cần LibraryDamaged, nhận {other:?}"),
         }
+        assert_eq!(m.lock.0.lock().unwrap().times_taken, locks_before, "tạo file khóa cũng là ghi vào thư mục");
         assert_eq!(contents(path), before, "database hỏng thì không ghi gì thêm");
     }
 
