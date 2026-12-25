@@ -1,0 +1,46 @@
+use std::path::PathBuf;
+
+use tauri::window::{Effect, EffectsBuilder};
+
+use super::{Backdrop, ConfigDir, Platform, WindowBackdrop};
+
+pub fn platform() -> Platform {
+    Platform { backdrop: Box::new(Mica), config: Box::new(AppData) }
+}
+
+/// Mica của Windows 11. Khi Transparency effects tắt, Windows tự vẽ Mica thành nền đặc;
+/// `current` báo cho giao diện biết để dùng màu nền đặc.
+struct Mica;
+
+impl WindowBackdrop for Mica {
+    fn apply(&self, window: &tauri::WebviewWindow) {
+        let effects = EffectsBuilder::new().effect(Effect::Mica).build();
+        if let Err(e) = window.set_effects(effects) {
+            eprintln!("Không bật được Mica: {e}");
+        }
+    }
+
+    fn current(&self) -> Backdrop {
+        if transparency_enabled() { Backdrop::Mica } else { Backdrop::Solid }
+    }
+}
+
+/// Settings > Personalization > Colors > Transparency effects. Không đọc được thì coi như bật, mặc định của Windows.
+fn transparency_enabled() -> bool {
+    windows_registry::CURRENT_USER
+        .open(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
+        .and_then(|key| key.get_u32("EnableTransparency"))
+        .map(|v| v != 0)
+        .unwrap_or(true)
+}
+
+/// `%APPDATA%\BookStore`
+struct AppData;
+
+impl ConfigDir for AppData {
+    fn config_dir(&self) -> std::io::Result<PathBuf> {
+        let appdata = std::env::var_os("APPDATA")
+            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "không có biến APPDATA"))?;
+        Ok(PathBuf::from(appdata).join("BookStore"))
+    }
+}

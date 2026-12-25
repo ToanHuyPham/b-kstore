@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-window-backdrop"
+description = "Enables the window_backdrop command without any pre-configured scope."
+commands.allow = ["window_backdrop"]
+
+[[permission]]
+identifier = "deny-window-backdrop"
+description = "Denies the window_backdrop command without any pre-configured scope."
+commands.deny = ["window_backdrop"]

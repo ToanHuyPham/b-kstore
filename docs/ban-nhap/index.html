@@ -295,7 +295,7 @@ footer{padding:28px max(5vw,16px);color:var(--mu);font-size:14px}
  <div class="scroll"><table class="stack"><thead><tr><th>Nhóm</th><th>Khi nào</th><th>Mã</th></tr></thead><tbody id="errs"></tbody></table></div>
 </div></section>
 
-<footer>Bản v0.3, 25/12/2026, sửa cùng ngày: thêm lớp <code>platform/</code> để sau này chạy được macOS, Linux (<code>docs/adr/0003</code>), ghi rõ Tiptap 3 và công cụ kiểm thử. So với v0.2: giao diện ba cột; đọc bằng cách cuộn dọc thay cho lật ngang (US-14, US-15, US-16, US-17, US-43, US-44); nền cửa sổ dùng Mica. Bản v0.2 so với v0.1: viết và sửa ngay trong app (US-37 tới US-41); đọc thêm Excel, PowerPoint, .doc, EPUB, GIF, SVG, MP3, MP4 (US-42 tới US-46); đọc bằng cách lật ngang thay cho cuộn; thêm bảng edit_sessions, sơ đồ Sửa bằng Word và hai hành trình.</footer>
+<footer>Bản v0.3, 25/12/2026, sửa cùng ngày: thêm lớp <code>platform/</code> để sau này chạy được macOS, Linux (<code>docs/adr/0003</code>), ghi rõ Tiptap 3 và công cụ kiểm thử; lúc dựng khung app (ticket 02) thêm command <code>window_backdrop</code> và mã lỗi <code>INTERNAL_ERROR</code>. So với v0.2: giao diện ba cột; đọc bằng cách cuộn dọc thay cho lật ngang (US-14, US-15, US-16, US-17, US-43, US-44); nền cửa sổ dùng Mica. Bản v0.2 so với v0.1: viết và sửa ngay trong app (US-37 tới US-41); đọc thêm Excel, PowerPoint, .doc, EPUB, GIF, SVG, MP3, MP4 (US-42 tới US-46); đọc bằng cách lật ngang thay cho cuộn; thêm bảng edit_sessions, sơ đồ Sửa bằng Word và hai hành trình.</footer>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -1020,6 +1020,7 @@ $('sets').innerHTML=SE.map(s=>`<tr><td><code>${s[0]}</code></td><td>${s[1]}</td>
 const AP=[
 ['Thư viện',[
  ['command','app_state','Đang ở màn hình nào: Bắt đầu, lỗi Thư viện hay màn hình chính','US-01, US-02'],
+ ['command','window_backdrop','Nền cửa sổ: Mica, hay nền đặc khi Windows tắt Transparency effects. Giao diện hỏi lại mỗi lần cửa sổ được focus','docs/giao-dien.md'],
  ['command','library_check_path','Kiểm một thư mục: trống, ghi được, OneDrive, chỗ trống','US-01, US-33, US-35'],
  ['command','library_create','Tạo Thư viện mới','US-01'],
  ['command','library_open','Mở Thư viện có sẵn','US-02'],
@@ -1181,6 +1182,7 @@ const ER=[
 ['Thêm file','File trùng mà chưa chọn Vẫn thêm; Thay bằng file giống hệt; item_id lạ hoặc đã hủy','DUPLICATE_FILE, SAME_FILE, IMPORT_ITEM_INVALID'],
 ['Thêm file','Ảnh bìa sai loại hoặc quá lớn','COVER_INVALID'],
 ['Ổ đĩa','Không đủ chỗ trống; lỗi đọc ghi khác','DISK_LOW, IO_ERROR'],
+['Khác','Lỗi chưa lường trước: command không tồn tại, lỗi không đúng dạng. details.raw giữ câu lỗi gốc','INTERNAL_ERROR'],
 ['Đọc','Link không được phép mở; File gốc mất hoặc sai mã băm','LINK_BLOCKED, ORIGINAL_DAMAGED'],
 ['Backup','Chưa chọn thư mục, không thấy thư mục, nằm trong Thư viện','BACKUP_FOLDER_NOT_SET, BACKUP_FOLDER_MISSING, BACKUP_FOLDER_INVALID'],
 ['Backup','Đang có một lần backup chạy; thư mục không có bản nào','BACKUP_RUNNING, BACKUP_NOT_FOUND']];

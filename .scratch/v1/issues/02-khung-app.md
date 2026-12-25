@@ -27,3 +27,16 @@ Dựng bộ khung rỗng chạy được từ đầu tới cuối, để mọi t
 Repo nằm trong OneDrive. `target/` của Rust nặng vài GB và `node_modules/` có hàng chục nghìn file, OneDrive sẽ sync liên tục. Đề xuất: đặt `target-dir` ra ngoài OneDrive trong `.cargo/config.toml`. Với `node_modules/`, hỏi người dùng có muốn chuyển cả repo ra ngoài OneDrive không.
 
 ## Comments
+
+**2026-12-25, dựng khung.** Đã có:
+
+- `src-tauri/src/` chia `commands/`, `services/`, `store/`, `files/`, `platform/`; `src/` có `ui/`, `convert/`. Command mẫu `app_state` đi qua đủ các lớp: `platform` cho thư mục cấu hình, `files` đọc `config.json`, `store` cho tên `library.db`, `services` chọn màn hình, `commands` đổi lỗi ra `{code, message, details}`.
+- `app_state` mới làm phần khung: không có `config.json` thì ra Bắt đầu; thư mục mất thì `LIBRARY_NOT_FOUND`; thư mục không có `library.db` thì `NOT_A_LIBRARY`; `config.json` hỏng thì `IO_ERROR`. Ticket 08 làm tiếp: mở database, `LIBRARY_DAMAGED`, `LIBRARY_NEWER`, `LIBRARY_LOCKED`. **Cần người dùng chốt ở ticket 08:** `config.json` hỏng thì báo lỗi như hiện tại, hay coi như chưa có Thư viện và về màn hình Bắt đầu.
+- Thêm command `window_backdrop` (Rust đọc Transparency effects trong registry, giao diện hỏi lại mỗi lần cửa sổ được focus) và mã lỗi `INTERNAL_ERROR`; đã ghi vào spec.
+- CSP chặt, `default-src 'none'`, không có plugin, capability `main` chỉ cho hai command. Khung đọc `ReadingFrame` là iframe `sandbox=""`, chưa dùng trên màn hình nào.
+- Cột phải hiện luôn cho dễ thấy ba cột. Khi có màn hình Đọc (ticket 11) thì chỉ hiện ở Đọc và Viết, theo `docs/giao-dien.md`.
+- `target/` và `node_modules/` ở `%LOCALAPPDATA%\BookStore-dev\`. npm thay junction bằng thư mục thật khi chạy trong repo, nên cài gói qua `scripts/npm.ps1`.
+
+Đã kiểm: `npm test` 15 test, `cargo test` 8 test, `tsc`, `cargo clippy` sạch. `npm run tauri build` ra `BookStore_0.1.0_x64-setup.exe` (2,24 MB). Chạy `bookstore.exe` thấy ba cột, chữ Literata và Be Vietnam Pro, màn hình Bắt đầu, nền đặc tối (máy đang tắt Transparency effects).
+
+Còn người dùng kiểm tay: chạy bộ cài; bật Transparency effects rồi xem Mica.

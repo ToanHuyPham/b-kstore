@@ -1,0 +1,3 @@
+# Repo nằm trong OneDrive. target/ nặng vài GB nên đặt ra ngoài, để OneDrive không sync và không khóa file đang build.
+[build]
+target-dir = "C:/Users/toanh/AppData/Local/BookStore-dev/target"

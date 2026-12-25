@@ -28,3 +28,7 @@ __pycache__/
 Thumbs.db
 desktop.ini
 .claude/settings.local.json
+
+# Tauri: target/ đã đặt ra ngoài OneDrive qua .cargo/config.toml; schema do tauri-build sinh ra
+src-tauri/target/
+src-tauri/gen/

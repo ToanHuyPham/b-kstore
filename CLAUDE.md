@@ -31,7 +31,15 @@ Native app `.exe` bằng Tauri: Rust ở phía sau, HTML/CSS/TypeScript chạy t
 
 Bản đầu chỉ chạy Windows 11, sau này có thể thêm macOS, Linux. Chỗ chỉ Windows mới có nằm trong `src-tauri/src/platform/`, ngoài đó không gọi API của Windows. Xem `docs/adr/0003-windows-truoc-giu-duong-len-macos-linux.md`.
 
-Repo nằm trong OneDrive, OneDrive có thể khóa hoặc sync dở file đang ghi. Thư viện thật và thư viện dùng để test đều đặt ngoài OneDrive.
+Repo nằm trong OneDrive, OneDrive có thể khóa hoặc sync dở file đang ghi. Thư viện thật và thư viện dùng để test đều đặt ngoài OneDrive. Phần build cũng đặt ngoài, ở `%LOCALAPPDATA%\BookStore-dev\`:
+- `target/` của Rust: `target-dir` trong `.cargo/config.toml`.
+- `node_modules/` là junction. Cài hay gỡ gói thì chạy `.\scripts\npm.ps1 install ...`, **không** chạy `npm install` trong repo, vì npm sẽ thay junction bằng thư mục thật trong OneDrive.
+
+## Lệnh
+- `npm test`: Vitest. `cd src-tauri; cargo test`: test Rust.
+- `npm run typecheck`: TypeScript.
+- `npm run tauri dev`: chạy app. `npm run tauri build`: ra bộ cài NSIS trong `%LOCALAPPDATA%\BookStore-dev\target\release\bundle\nsis\`.
+- Thêm command: khai báo trong `src-tauri/build.rs`, cho phép trong `src-tauri/capabilities/main.json`, ghi vào bảng API của spec.
 
 ## Agent skills
 
