@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>BookStore: bản nháp giao diện</title>
 <!-- BẢN NHÁP, bỏ đi sau khi chọn. Câu hỏi: app nên trông thế nào?
-     Ba hướng, ba màn hình (màn hình chính, Sách, đọc), đổi bằng ?variant=A|B|C hoặc thanh đen dưới cùng. -->
+     D là hướng đã chọn, có thêm màn hình Viết. A, B, C giữ lại để so. Đổi bằng ?variant=A|B|C|D hoặc thanh đen dưới cùng. -->
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=Literata:opsz,wght@7..72,400;7..72,600;7..72,700&family=Phudu:wght@500;700;800&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box;min-width:0}
@@ -208,6 +208,102 @@ kbd{font:500 12px "Be Vietnam Pro";opacity:.75;white-space:nowrap}
 @media(max-width:1000px){.c-flow .doc{columns:1}.c-two .sheet:nth-child(2){display:none}.c-hero{gap:24px}.a-first{grid-template-columns:150px minmax(0,1fr);gap:22px}.a-also{display:none}}
 @media(max-width:760px){.c-hero{grid-template-columns:1fr}.c-peek{display:none}.a-spread{grid-template-columns:1fr}.a-spread>div+div{border-left:0;border-top:1px solid var(--line)}.a-find{width:44px}.a-find span,.a-find kbd{display:none}}
 
+/* ===== D. Đã chọn ===== dùng màu của A */
+.tb{display:flex;align-items:center;gap:7px;height:40px;padding:0 12px;border-radius:8px;font-weight:600;white-space:nowrap;flex:none}
+.tb:hover{background:color-mix(in srgb,currentColor 12%,transparent)}
+.sec-h{display:flex;align-items:baseline;gap:16px;margin:26px 0 6px}.sec-h:first-child{margin-top:0}
+.a-toc .sec-h h2{margin:0}
+.a-toc .sec-h span{margin-left:auto;display:flex;gap:4px}
+.a-toc .sec-h button{width:auto;min-height:36px;padding:0 10px;font-weight:600;font-size:14px;color:var(--mut);white-space:nowrap}
+.a-toc .sec-h button:hover{color:var(--acc);background:var(--code)}
+.d-read{display:grid;grid-template-rows:52px auto minmax(0,1fr)}
+.d-read>.bar,.d-write>.bar{padding:0 14px}
+.d-read select,.d-write select{height:36px;border:1px solid color-mix(in srgb,currentColor 40%,transparent);border-radius:8px;background:transparent;padding:0 8px;max-width:210px}
+.d-read option,.d-write option{background:var(--page);color:var(--pink)}
+[data-v=A] .d-read .pgc input{border-color:color-mix(in srgb,currentColor 40%,transparent)}
+.d-stage{display:flex;justify-content:center;padding:4px 0 22px}
+.d-fl{flex:1 1 52px;min-width:44px;display:flex;align-items:center;justify-content:flex-end;padding:0 10px;opacity:.75}
+.d-fl.r{justify-content:flex-start}.d-fl:hover{opacity:1;background:color-mix(in srgb,currentColor 7%,transparent)}
+.d-fl svg{width:30px;height:30px}
+.d-stage .edge{flex:none}
+.d-paper,.d-a4{position:relative;flex:0 1 1090px;background:var(--page);color:var(--pink);height:100%}
+.d-paper.two,.d-a4.two{padding:46px 58px 38px}
+.d-paper.two{background:linear-gradient(to right,transparent calc(50% - 46px),color-mix(in srgb,var(--line) 85%,transparent) 50%,transparent calc(50% + 46px)),var(--page)}
+.d-stage .c-flow .doc{column-gap:116px}
+.d-stage .c-flow .doc h1{font:700 1.9em/1.12 Literata,serif}
+.d-stage .rib{right:34px;width:22px;top:-6px}
+.d-a4{--pink:#111;--code:#f1f1ef;--line:#cfcfcf;background:#fff;color:#111;flex:0 0 auto;aspect-ratio:2/1.38;max-width:calc(100vw - 210px)}
+.d-a4.two{background:linear-gradient(to right,transparent calc(50% - 1px),#c9c2b8 50%,transparent calc(50% + 1px)),#fff;padding:7vh 7vh}
+.d-a4.two .doc{--fs:clamp(11px,1.85vh,17px);font-family:"Times New Roman",serif}
+.d-stage .d-a4.two .c-flow .doc{column-gap:14vh}
+.d-a4.one{aspect-ratio:1/1.38;padding:7vh 6vh;overflow:auto;font:clamp(10px,1.7vh,15px)/1.5 Calibri,"Segoe UI",sans-serif}
+.d-a4 table{border-collapse:collapse;width:100%}.d-a4.one th,.d-a4.one td{border:1px solid #999;padding:4px 7px;text-align:left}.d-a4 .n{text-align:right!important}
+.d-stage{--ph:min(100%,calc((100vw - 236px)/2*1.38))}
+.d-stage .c-two{gap:0;position:relative;height:var(--ph);align-self:center}.d-stage.pdf .edge{height:var(--ph);align-self:center}
+.d-stage .c-two .sheet+.sheet{border-left:1px solid #c9c2b8}
+.d-v{overflow:auto;padding:46px clamp(24px,8vw,130px)}
+.d-v .doc{font-family:Literata,Georgia,serif}
+.d-sl{display:grid;place-items:center;padding:3vh 34px}
+.slide{width:min(100%,calc((100vh - 200px)*16/9));aspect-ratio:16/9;background:#fff;color:#14324A;box-shadow:0 0 0 1px var(--line);border-left:18px solid #1F4E79;padding:5% 7%;display:flex;flex-direction:column;justify-content:center;font:clamp(14px,2.7vh,27px)/1.5 "Segoe UI",sans-serif;container-type:inline-size}
+.slide h1{font-size:2em;line-height:1.1;margin:0 0 .4em}.slide h2{font-size:1.5em;line-height:1.15;margin:0 0 .7em}.slide p{margin:0}.slide li{margin:0 0 .5em}
+.slide table{border-collapse:collapse;width:100%}.slide th,.slide td{border:1px solid #9FB4C4;padding:.6em .7em;text-align:left;vertical-align:top}
+.d-xl{display:grid;grid-template-rows:minmax(0,1fr) auto}
+.xl{overflow:auto}
+.xl table{border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums;min-width:100%}
+.xl th,.xl td{border:solid var(--line);border-width:0 1px 1px 0;height:36px;padding:0 14px;white-space:nowrap;text-align:left;background:var(--page)}
+.xl thead th{position:sticky;top:0;background:var(--code);color:var(--mut);font-weight:500;text-align:center;height:28px;z-index:2}
+.xl tbody th{position:sticky;left:0;background:var(--code);color:var(--mut);font-weight:500;text-align:center;width:46px;z-index:1}
+.xl thead th:first-child{left:0;z-index:3}
+.xl .h td,.xl .h th{position:sticky;top:28px;z-index:1;font-weight:600;border-bottom-color:var(--mut)}.xl .h th{z-index:2}
+.xl .n{text-align:right}.xl tr:last-child td{font-weight:600}
+.xt{display:flex;gap:2px;padding:0 10px;border-top:1px solid var(--line);background:var(--code)}
+.xt button{height:40px;padding:0 16px;color:var(--mut)}.xt [aria-selected=true]{background:var(--page);color:var(--pink);font-weight:600;box-shadow:inset 0 3px 0 var(--acc)}
+.d-pl{padding:34px 58px;display:flex;flex-direction:column;justify-content:center;gap:16px}
+.d-pl h1{font:700 32px/1.15 Literata,serif;margin:0}
+.d-pl .vid{flex:0 1 auto;min-height:0;aspect-ratio:16/9;align-self:center;max-width:100%;height:62%}.vid svg{width:100%;height:100%;display:block}
+.d-pl input[type=range]{width:100%;accent-color:var(--acc);height:28px;margin:0}
+.pl{display:grid;grid-template-columns:1fr auto auto auto 1fr;align-items:center;gap:10px;font-variant-numeric:tabular-nums}
+.pl label{justify-self:end}.pl select{border:1px solid var(--line)}
+.play{width:60px;height:60px;border-radius:50%;background:var(--pink);color:var(--page);display:grid;place-items:center}.play svg{fill:currentColor;width:24px;height:24px}
+.sw{display:flex;border:1px solid color-mix(in srgb,currentColor 40%,transparent);border-radius:8px;overflow:hidden;flex:none;margin-right:6px}
+.sw button{height:34px;padding:0 12px;font-weight:500}.sw [aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.d-ban{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;background:var(--page);color:var(--pink);margin:0 14px 10px;padding:6px 8px 6px 16px;border-radius:8px;border-left:6px solid var(--acc)}
+.d-ban .sp{margin-left:auto}.d-ban button{height:36px;padding:0 12px;font-weight:600;border-radius:6px}.d-ban button:hover{background:var(--code)}.d-ban .try{border:1.5px dashed var(--mut);font-weight:500}
+.d-write{display:grid;grid-template-rows:52px minmax(0,1fr)}
+#sv{white-space:nowrap;margin-right:6px}
+.big.sm{height:38px;margin:0 0 0 6px;padding:0 22px;flex:none}
+.w-scr{overflow:auto;padding:4px 16px 40px}
+.w-sheet{background:var(--page);color:var(--pink);max-width:860px;min-height:100%;margin:0 auto;border-radius:3px}
+.w-tools{position:sticky;top:-4px;z-index:2;background:var(--page);border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;gap:2px;padding:8px 14px;border-radius:3px 3px 0 0}
+.w-tools hr{height:22px;border:0;border-left:1px solid var(--line);margin:0 6px}
+.w-tools select{border:0;font-weight:500}.w-tools select:hover{background:var(--code)}
+.w-tools [aria-pressed=true]{background:var(--pink);color:var(--page)}
+.w-tools.plain{color:var(--mut);min-height:52px}
+.w-in{padding:44px clamp(22px,8vw,96px) 40vh;font-family:Literata,Georgia,serif}
+.w-in h1,.w-in #wb{outline:0}
+.w-in h1:empty::before,#wb.mt::before{content:attr(data-ph);color:var(--mut);opacity:.75}
+#wb{min-height:240px}#wb.mt::before{float:left;height:0;pointer-events:none}
+#wb.txt{white-space:pre-wrap;font:400 1em/1.7 "Be Vietnam Pro",sans-serif}
+.doc h3{font-size:1.08em;margin:1.3em 0 .4em}
+.doc img{max-width:100%;height:auto;display:block}
+.doc ul,.doc ol{margin:0 0 1em;padding-left:1.6em}.doc li{margin:0 0 .3em}
+.doc a{color:var(--acc)}
+.doc ul.chk{list-style:none;padding-left:1.9em}
+.doc .chk>li{position:relative}
+.doc .chk>li::before{content:"";position:absolute;left:-1.75em;top:.32em;width:1.05em;height:1.05em;border:2px solid var(--mut);border-radius:4px;cursor:pointer}
+.doc .chk>li.on{color:var(--mut);text-decoration:line-through}
+.doc .chk>li.on::before{background:var(--mut) linear-gradient(var(--page),var(--page)) center/60% 2px no-repeat;background:var(--mut)}
+.doc .chk>li.on::after{content:"";position:absolute;left:-1.4em;top:.47em;width:.3em;height:.58em;border:solid var(--page);border-width:0 2px 2px 0;transform:rotate(42deg);pointer-events:none}
+#wb table td,#wb table th{border:1px solid var(--line);padding:8px 10px;min-width:60px}
+#olds header{display:flex;align-items:center;padding:14px 12px 8px 22px}#olds header h2{font:700 21px/1.2 Literata,serif;margin:0 auto 0 0}
+#olds{overflow:auto;padding-bottom:14px}#olds>p{margin:0;padding:4px 22px 16px;color:var(--mut)}
+#olds summary{display:flex;align-items:center;gap:12px;padding:8px 14px 8px 22px;cursor:pointer}#olds summary:hover{background:var(--code)}#olds summary span{color:var(--mut)}
+#olds summary button{margin-left:auto;height:36px;padding:0 12px;border:1px solid var(--line);border-radius:8px;font-weight:600}#olds summary button:hover{border-color:var(--acc);color:var(--acc)}
+#olds .doc{--fs:14px;padding:14px 22px;border-top:1px solid var(--line);max-height:44vh;overflow:auto;font-family:Literata,serif}
+@media(max-width:1120px){.d-read .tb span{display:none}.d-read .tb{width:40px;padding:0;justify-content:center}}
+@media(max-width:1000px){.d-paper.two{background:var(--page);padding:32px 30px}.d-stage{--ph:min(100%,calc((100vw - 210px)*1.38))}.d-a4.two{aspect-ratio:1/1.38;background:#fff}.d-stage .edge button{width:5px}}
+@media(max-width:760px){.w-tools hr{display:none}.d-read>.bar .ttl{display:none}.d-stage .edge{display:none}.d-fl{flex:0 0 36px;min-width:36px;padding:0;justify-content:center}.d-stage{--ph:min(100%,calc((100vw - 76px)*1.38))}.d-a4{max-width:calc(100vw - 76px)}.d-paper.two{padding:26px 22px}.d-read>.bar{overflow-x:auto}.d-read>.bar .sp{margin-left:0}.d-write .ttl{display:none}.d-pl{padding:24px}.w-in{padding-top:28px}}
+
 /* tìm kiếm, câu báo, thanh bản nháp */
 dialog{border:0;padding:0;width:min(640px,92vw);margin:9vh auto auto;background:var(--page,var(--bg));color:var(--pink,var(--ink));border-radius:10px;max-height:74vh;overflow:hidden;box-shadow:0 20px 60px rgb(0 0 0/.35)}
 dialog::backdrop{background:rgb(0 0 0/.4)}
@@ -228,6 +324,7 @@ dialog input{width:100%;height:58px;border:0;border-bottom:1px solid var(--line)
 <div id="app"></div>
 <div id="proto" role="toolbar" aria-label="Đổi bản nháp"></div>
 <dialog id="dlg" aria-label="Tìm trong Thư viện"><input id="q" placeholder="Tìm tên hoặc nội dung, gõ không dấu cũng được" aria-label="Từ khóa"><div id="res"></div></dialog>
+<dialog id="olds" aria-label="Bản cũ"></dialog>
 <div id="toast" role="status"></div>
 <script src="data.js"></script>
 <script src="app.js"></script>
