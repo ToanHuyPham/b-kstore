@@ -14,3 +14,5 @@ Khung soạn Tiptap theo bản nháp màn hình Viết, bản nháp trong drafts
 - Mở rồi lưu một file .md không sửa gì thì không tạo bản mới.
 
 ## Comments
+
+- 25/12/2026: ticket 04 đã thử Markdown đi và về. Dùng ba phần giữ nguyên ở đó, đưa bộ 10 file mẫu vào test, và xác định "có sửa hay không" theo thao tác của người dùng, không so chữ.
