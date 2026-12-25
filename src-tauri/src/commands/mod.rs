@@ -1,5 +1,6 @@
 //! Nhận lời gọi từ giao diện, kiểm dạng dữ liệu, gọi services, đổi lỗi thành mã và câu báo.
 
+pub mod bookdoc;
 mod error;
 
 use std::path::PathBuf;

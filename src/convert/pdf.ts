@@ -1,0 +1,62 @@
+/**
+ * Mở PDF bằng pdf.js mà không nạp cả file: pdf.js xin từng đoạn, ta đọc đoạn đó qua `bookdoc://` bằng Range.
+ * Không để pdf.js tự gọi mạng, vì lần đầu nó xin cả file rồi mới hủy, và Rust sẽ phải đọc hết file.
+ */
+import {
+  GlobalWorkerOptions,
+  PDFDataRangeTransport,
+  getDocument,
+  type PDFDocumentLoadingTask,
+} from 'pdfjs-dist';
+import workerSrc from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import { fetchRange } from './rangeFetch';
+
+// Đọc PDF chạy trong Web Worker của pdf.js, không làm đứng giao diện.
+GlobalWorkerOptions.workerSrc = workerSrc;
+
+/**
+ * Cỡ mỗi đoạn pdf.js xin. Lúc mở file, pdf.js đọc mọi Page dict, mỗi cái kéo theo cả một đoạn:
+ * với PDF 386 Trang ở ticket 06, đoạn 64 KB đọc 25 MB, đoạn 256 KB đọc 97 MB.
+ */
+export const RANGE_CHUNK = 64 * 1024;
+
+export type OpenedPdf = {
+  task: PDFDocumentLoadingTask;
+  /** Tổng số byte đã đọc từ đĩa cho file này. */
+  bytesFetched: () => number;
+};
+
+/** Mở PDF ở `url` (một địa chỉ `bookdoc://original/...`). */
+export async function openPdf(url: string): Promise<OpenedPdf> {
+  const first = await fetchRange(url, 0, RANGE_CHUNK);
+  let fetched = first.bytes.length;
+  let task: PDFDocumentLoadingTask | undefined;
+
+  class BookdocRange extends PDFDataRangeTransport {
+    override requestDataRange(begin: number, end: number) {
+      fetchRange(url, begin, end).then(
+        ({ bytes }) => {
+          fetched += bytes.length;
+          this.onDataRange(begin, bytes);
+        },
+        (error: unknown) => {
+          // pdf.js không có cách nhận lỗi đọc đoạn, nên dừng hẳn việc mở file.
+          console.error('Đọc PDF lỗi', error);
+          void task?.destroy();
+        },
+      );
+    }
+  }
+
+  task = getDocument({
+    range: new BookdocRange(first.total, first.bytes),
+    rangeChunkSize: RANGE_CHUNK,
+    // Chỉ đọc phần cần cho Trang đang xem, không tự đọc dần cả file.
+    disableAutoFetch: true,
+    disableStream: true,
+    enableXfa: false,
+    // Vẽ ở luồng chính. Renderer worker của pdf.js 6 chưa thử được ở ticket 06 (lần thử vướng lỗi của trang đo).
+    disableWorkerRendering: true,
+  });
+  return { task, bytesFetched: () => fetched };
+}

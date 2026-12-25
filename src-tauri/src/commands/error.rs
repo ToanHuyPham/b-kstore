@@ -19,6 +19,9 @@ pub enum ErrorCode {
     LibraryNotFound,
     NotALibrary,
     IoError,
+    ValidationError,
+    NotFound,
+    OriginalDamaged,
 }
 
 impl ApiError {
@@ -28,6 +31,44 @@ impl ApiError {
             code: ErrorCode::IoError,
             message: "Không tìm thấy thư mục cấu hình của app.".into(),
             details: Some(json!({ "reason": e.to_string() })),
+        }
+    }
+}
+
+impl ApiError {
+    /// Header `Range` sai dạng, có nhiều đoạn, hoặc xin đoạn nằm ngoài file dài `total` byte.
+    pub fn range_invalid(range: &str, total: u64) -> Self {
+        ApiError {
+            code: ErrorCode::ValidationError,
+            message: "Đoạn file được xin không hợp lệ.".into(),
+            details: Some(json!({ "range": range, "length": total })),
+        }
+    }
+
+    /// Protocol `bookdoc://` chỉ nhận GET.
+    pub fn method_not_allowed(method: &str) -> Self {
+        ApiError {
+            code: ErrorCode::ValidationError,
+            message: "Địa chỉ này chỉ dùng để đọc file.".into(),
+            details: Some(json!({ "method": method })),
+        }
+    }
+
+    /// Địa chỉ `bookdoc://` không trỏ tới thứ gì đang có.
+    pub fn bookdoc_not_found(path: &str) -> Self {
+        ApiError {
+            code: ErrorCode::NotFound,
+            message: "Không tìm thấy file này trong Thư viện.".into(),
+            details: Some(json!({ "path": path })),
+        }
+    }
+
+    /// Có bản `revision_id` trong Thư viện nhưng File gốc của nó không còn trên đĩa.
+    pub fn original_missing(revision_id: i64) -> Self {
+        ApiError {
+            code: ErrorCode::OriginalDamaged,
+            message: "File gốc của Tài liệu này không còn trong thư mục Thư viện.".into(),
+            details: Some(json!({ "revision_id": revision_id })),
         }
     }
 }

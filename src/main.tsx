@@ -9,8 +9,14 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './ui/App';
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+const root = createRoot(document.getElementById('root')!);
+if (import.meta.env.VITE_THU_PDF) {
+  // Trang đo của ticket 06. Bản phát hành không có biến này nên không chứa trang đo.
+  void import('./ui/thu/ThuPdf').then(({ ThuPdf }) => root.render(<ThuPdf />));
+} else {
+  root.render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+}

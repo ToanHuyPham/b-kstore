@@ -9,6 +9,10 @@ publish = false
 name = "bookstore_lib"
 crate-type = ["rlib"]
 
+[features]
+# Chỉ để đo ticket 06 (PDF 300 MB). Không bật khi build bản phát hành.
+thu-pdf = []
+
 [build-dependencies]
 tauri-build = { version = "2.8.1", features = [] }
 

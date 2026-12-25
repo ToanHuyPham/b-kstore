@@ -263,7 +263,7 @@ footer{padding:28px max(5vw,16px);color:var(--mu);font-size:14px}
 
  <h3>Cần thử sớm, trước khi code nhiều</h3>
  <div class="cols">
-  <div class="card"><h4>PDF 300 MB</h4><p>pdf.js phải đọc từng đoạn qua protocol riêng của Tauri, không nạp cả file vào bộ nhớ. Chưa thử trên máy thật.</p></div>
+  <div class="card"><h4>PDF 300 MB</h4><p>pdf.js phải đọc từng đoạn qua protocol riêng của Tauri, không nạp cả file vào bộ nhớ. Đã thử ngày 25/12/2026 (ticket 06): Trang đầu hiện sau 0,3–0,5 giây. Bộ nhớ khi cuộn hết file vượt mức 300 MB, chờ chốt cách xử lý.</p></div>
   <div class="card"><h4>Word thật của bạn</h4><p>Lấy 5–10 file .docx bạn đang dùng, xem mammoth.js đổi ra có dễ đọc không.</p></div>
   <div class="card"><h4>Office chạy nền</h4><p>Gọi Word, Excel, PowerPoint từ Rust để tạo PDF, kể cả khi bạn đang mở sẵn file khác. Đọc được bản vừa lưu khi Office còn giữ file. Chưa thử.</p></div>
   <div class="card"><h4>Markdown đi và về</h4><p>Mở file .md thật bằng Tiptap, không sửa gì, lưu lại rồi so với bản đầu. Không được mất nội dung nào.</p></div>

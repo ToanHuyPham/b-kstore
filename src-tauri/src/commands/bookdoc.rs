@@ -1,0 +1,382 @@
+//! Protocol `bookdoc://`: giao diện nạp File gốc qua địa chỉ nội bộ, đọc từng đoạn theo Range.
+//! Trên Windows, WebView2 thấy địa chỉ này dưới dạng `http://bookdoc.localhost/original/{revision_id}`.
+
+use std::path::PathBuf;
+
+use tauri::http::{HeaderValue, Method, Request, Response, StatusCode, header};
+
+use super::ApiError;
+use crate::{files, services};
+
+/// File gốc của một bản, do `find` tìm ra từ `revision_id`.
+pub struct Original {
+    pub path: PathBuf,
+    pub mime: String,
+}
+
+/// File gốc của bản `revision_id`. Chưa có Thư viện nên chưa tìm được bản nào;
+/// ticket 08 và 10 thay bằng tra `revisions` trong `library.db`.
+#[cfg(not(feature = "thu-pdf"))]
+pub fn find_original(_revision_id: i64) -> Option<Original> {
+    None
+}
+
+/// Chỉ để đo ticket 06, không có trong bản phát hành: bản 1 là file PDF ở biến môi trường `BOOKSTORE_THU_PDF`.
+#[cfg(feature = "thu-pdf")]
+pub fn find_original(revision_id: i64) -> Option<Original> {
+    let path = std::env::var_os("BOOKSTORE_THU_PDF")?;
+    (revision_id == 1).then(|| Original { path: path.into(), mime: "application/pdf".into() })
+}
+
+/// Mỗi lần trả tối đa 8 MiB. Xin nhiều hơn thì nhận một phần, `Content-Range` cho biết phần nào.
+/// Nhờ vậy một request không bao giờ nạp cả file 300 MB vào bộ nhớ.
+pub const MAX_RANGE: u64 = 8 * 1024 * 1024;
+
+/// Trả lời một request tới `bookdoc://`.
+pub fn respond(
+    req: &Request<Vec<u8>>,
+    app_origin: &str,
+    find: impl Fn(i64) -> Option<Original>,
+) -> Response<Vec<u8>> {
+    let mut res = match *req.method() {
+        Method::GET => serve(req, &find).unwrap_or_else(Failure::into_response),
+        Method::OPTIONS => Response::builder()
+            .status(StatusCode::NO_CONTENT)
+            .header(header::ACCESS_CONTROL_ALLOW_METHODS, "GET")
+            .header(header::ACCESS_CONTROL_ALLOW_HEADERS, "Range")
+            .body(Vec::new())
+            .expect("header hợp lệ"),
+        _ => {
+            let mut res = Failure::new(StatusCode::METHOD_NOT_ALLOWED, ApiError::method_not_allowed(req.method().as_str()))
+                .into_response();
+            res.headers_mut().insert(header::ALLOW, HeaderValue::from_static("GET, OPTIONS"));
+            res
+        }
+    };
+    allow_app_origin(&mut res, req, app_origin);
+    res
+}
+
+/// Chỉ cửa sổ app (origin `app_origin`) đọc được nội dung và header `Content-Range`.
+/// Khung đọc là iframe sandbox, origin "null", nên không đọc được bằng `fetch`.
+fn allow_app_origin(res: &mut Response<Vec<u8>>, req: &Request<Vec<u8>>, app_origin: &str) {
+    let h = res.headers_mut();
+    h.insert(header::VARY, HeaderValue::from_static("Origin"));
+    let from_app = req.headers().get(header::ORIGIN).is_some_and(|o| o.as_bytes() == app_origin.as_bytes());
+    if let (true, Ok(origin)) = (from_app, HeaderValue::from_str(app_origin)) {
+        h.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin);
+        h.insert(header::ACCESS_CONTROL_EXPOSE_HEADERS, HeaderValue::from_static("Content-Range, Accept-Ranges"));
+    }
+}
+
+fn serve(req: &Request<Vec<u8>>, find: &impl Fn(i64) -> Option<Original>) -> Result<Response<Vec<u8>>, Failure> {
+    let not_found = || Failure::new(StatusCode::NOT_FOUND, ApiError::bookdoc_not_found(req.uri().path()));
+    let id = revision_id(req.uri().path()).ok_or_else(not_found)?;
+    let original = find(id).ok_or_else(not_found)?;
+    let read_failed = |e| Failure::read(id, e);
+    let total = files::len(&original.path).map_err(read_failed)?;
+    let ok = Response::builder()
+        .header(header::CONTENT_TYPE, &original.mime)
+        .header(header::ACCEPT_RANGES, "bytes");
+    let Some(range) = req.headers().get(header::RANGE) else {
+        let (body, _) = files::read_range(&original.path, 0, total).map_err(read_failed)?;
+        return Ok(ok.status(StatusCode::OK).header(header::CONTENT_LENGTH, body.len()).body(body).expect("header hợp lệ"));
+    };
+    let range = range.to_str().unwrap_or("");
+    let (start, end) = parse_range(range, total).ok_or_else(|| Failure {
+        status: StatusCode::RANGE_NOT_SATISFIABLE,
+        content_range: Some(format!("bytes */{total}")),
+        error: ApiError::range_invalid(range, total),
+    })?;
+    let (body, _) = files::read_range(&original.path, start, end - start + 1).map_err(read_failed)?;
+    Ok(ok
+        .status(StatusCode::PARTIAL_CONTENT)
+        .header(header::CONTENT_RANGE, format!("bytes {start}-{end}/{total}"))
+        .header(header::CONTENT_LENGTH, body.len())
+        .body(body)
+        .expect("header hợp lệ"))
+}
+
+/// `revision_id` trong đường dẫn `/original/{revision_id}`. Chỉ nhận chữ số.
+fn revision_id(path: &str) -> Option<i64> {
+    let id = path.strip_prefix("/original/")?;
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    id.parse().ok()
+}
+
+/// Request không trả được: mã HTTP, kèm lỗi dạng `{code, message, details}` làm nội dung.
+struct Failure {
+    status: StatusCode,
+    content_range: Option<String>,
+    error: ApiError,
+}
+
+impl Failure {
+    fn new(status: StatusCode, error: ApiError) -> Self {
+        Failure { status, content_range: None, error }
+    }
+
+    /// Lỗi khi đọc File gốc của bản `revision_id`: file mất là `ORIGINAL_DAMAGED`, lỗi khác là `IO_ERROR`.
+    fn read(revision_id: i64, e: files::FileError) -> Self {
+        if e.is_not_found() {
+            Failure::new(StatusCode::NOT_FOUND, ApiError::original_missing(revision_id))
+        } else {
+            Failure::new(StatusCode::INTERNAL_SERVER_ERROR, services::Error::from(e).into())
+        }
+    }
+
+    fn into_response(self) -> Response<Vec<u8>> {
+        let body = serde_json::to_vec(&self.error).expect("ApiError luôn đổi được ra JSON");
+        let mut res = Response::builder()
+            .status(self.status)
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::CONTENT_LENGTH, body.len());
+        if let Some(cr) = self.content_range {
+            res = res.header(header::CONTENT_RANGE, cr);
+        }
+        res.body(body).expect("header hợp lệ")
+    }
+}
+
+/// Đọc header `Range` dạng `bytes=a-b`, `bytes=a-` hoặc `bytes=-n` (n byte cuối) với file dài `total`.
+/// Trả về đoạn `[start, end]` tính cả hai đầu, đã cắt theo cuối file và theo `MAX_RANGE`.
+/// `None` khi sai dạng, có nhiều đoạn, hoặc đoạn nằm ngoài file.
+fn parse_range(value: &str, total: u64) -> Option<(u64, u64)> {
+    let (first, last) = value.trim().strip_prefix("bytes=")?.split_once('-')?;
+    let num = |s: &str| -> Option<u64> {
+        if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        s.parse().ok()
+    };
+    let (start, end) = match (first.is_empty(), last.is_empty()) {
+        (false, false) => (num(first)?, num(last)?),
+        (false, true) => (num(first)?, u64::MAX),
+        (true, false) => {
+            let n = num(last)?;
+            if n == 0 {
+                return None;
+            }
+            (total.saturating_sub(n), u64::MAX)
+        }
+        (true, true) => return None,
+    };
+    if start > end || start >= total {
+        return None;
+    }
+    let end = end.min(total - 1).min(start + MAX_RANGE - 1);
+    Some((start, end))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write;
+
+    use tauri::http::{Request, StatusCode, header};
+
+    use super::*;
+
+    const APP: &str = "http://tauri.localhost";
+
+    /// File mẫu `len` byte, byte thứ i có giá trị i % 251, nằm trong %TEMP%.
+    fn sample(len: usize) -> tempfile::NamedTempFile {
+        let mut f = tempfile::NamedTempFile::new().unwrap();
+        let bytes: Vec<u8> = (0..len).map(|i| (i % 251) as u8).collect();
+        f.write_all(&bytes).unwrap();
+        f
+    }
+
+    fn get(uri: &str, range: Option<&str>) -> Request<Vec<u8>> {
+        let mut b = Request::get(uri).header(header::ORIGIN, APP);
+        if let Some(r) = range {
+            b = b.header(header::RANGE, r);
+        }
+        b.body(Vec::new()).unwrap()
+    }
+
+    /// Chỉ có bản 7, là file `f`.
+    fn only_7(f: &tempfile::NamedTempFile) -> impl Fn(i64) -> Option<Original> + '_ {
+        move |id| (id == 7).then(|| Original { path: f.path().to_owned(), mime: "application/pdf".into() })
+    }
+
+    fn header_of(res: &Response<Vec<u8>>, name: header::HeaderName) -> &str {
+        res.headers().get(name).map(|v| v.to_str().unwrap()).unwrap_or("")
+    }
+
+    #[test]
+    fn range_tra_dung_doan_byte() {
+        let f = sample(1000);
+        let res = respond(&get("http://bookdoc.localhost/original/7", Some("bytes=100-109")), APP, only_7(&f));
+
+        assert_eq!(res.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(res.body(), &[100, 101, 102, 103, 104, 105, 106, 107, 108, 109]);
+        assert_eq!(header_of(&res, header::CONTENT_RANGE), "bytes 100-109/1000");
+        assert_eq!(header_of(&res, header::CONTENT_LENGTH), "10");
+        assert_eq!(header_of(&res, header::CONTENT_TYPE), "application/pdf");
+        assert_eq!(header_of(&res, header::ACCEPT_RANGES), "bytes");
+    }
+
+    #[test]
+    fn range_khong_co_cuoi_thi_doc_toi_het_file() {
+        let f = sample(1000);
+        let res = respond(&get("http://bookdoc.localhost/original/7", Some("bytes=990-")), APP, only_7(&f));
+
+        assert_eq!(res.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(res.body().len(), 10);
+        assert_eq!(header_of(&res, header::CONTENT_RANGE), "bytes 990-999/1000");
+    }
+
+    #[test]
+    fn moi_lan_tra_khong_qua_gioi_han_mot_doan() {
+        let f = sample(MAX_RANGE as usize + 5000);
+        let res = respond(&get("http://bookdoc.localhost/original/7", Some("bytes=1000-")), APP, only_7(&f));
+
+        assert_eq!(res.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(res.body().len() as u64, MAX_RANGE);
+        assert_eq!(res.body()[0], (1000 % 251) as u8);
+        let last = 1000 + MAX_RANGE - 1;
+        assert_eq!(header_of(&res, header::CONTENT_RANGE), format!("bytes 1000-{last}/{}", MAX_RANGE + 5000));
+    }
+
+    #[test]
+    fn range_n_byte_cuoi() {
+        let f = sample(1000);
+        let res = respond(&get("http://bookdoc.localhost/original/7", Some("bytes=-5")), APP, only_7(&f));
+
+        assert_eq!(res.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(header_of(&res, header::CONTENT_RANGE), "bytes 995-999/1000");
+        assert_eq!(res.body(), &[995 % 251, 996 % 251, 997 % 251, 998 % 251, 999 % 251].map(|b: i32| b as u8));
+    }
+
+    #[test]
+    fn range_vuot_cuoi_file_thi_cat_o_cuoi_file() {
+        let f = sample(1000);
+        let res = respond(&get("http://bookdoc.localhost/original/7", Some("bytes=900-5000")), APP, only_7(&f));
+
+        assert_eq!(header_of(&res, header::CONTENT_RANGE), "bytes 900-999/1000");
+        assert_eq!(res.body().len(), 100);
+    }
+
+    /// Lỗi trả về là JSON dạng `{code, message, details}` như mọi lỗi khác của app.
+    fn error_of(res: &Response<Vec<u8>>) -> serde_json::Value {
+        assert_eq!(header_of(res, header::CONTENT_TYPE), "application/json");
+        serde_json::from_slice(res.body()).unwrap()
+    }
+
+    #[test]
+    fn range_ngoai_file_hoac_sai_dang_thi_416() {
+        let f = sample(1000);
+        for bad in ["bytes=1000-", "bytes=500-100", "bytes=0-1,5-6", "items=0-5", "bytes=abc-", "bytes=-0", "bytes=-"] {
+            let res = respond(&get("http://bookdoc.localhost/original/7", Some(bad)), APP, only_7(&f));
+
+            assert_eq!(res.status(), StatusCode::RANGE_NOT_SATISFIABLE, "{bad}");
+            assert_eq!(header_of(&res, header::CONTENT_RANGE), "bytes */1000", "{bad}");
+            let e = error_of(&res);
+            assert_eq!(e["code"], "VALIDATION_ERROR", "{bad}");
+            assert_eq!(e["details"]["range"], bad, "{bad}");
+        }
+    }
+
+    #[test]
+    fn khong_co_range_thi_tra_ca_file() {
+        let f = sample(1000);
+        let res = respond(&get("http://bookdoc.localhost/original/7", None), APP, only_7(&f));
+
+        assert_eq!(res.status(), StatusCode::OK);
+        assert_eq!(res.body().len(), 1000);
+        assert_eq!(res.body()[999], (999 % 251) as u8);
+        assert_eq!(header_of(&res, header::ACCEPT_RANGES), "bytes");
+        assert_eq!(header_of(&res, header::CONTENT_RANGE), "");
+    }
+
+    #[test]
+    fn ban_khong_co_hoac_dia_chi_la_thi_404() {
+        let f = sample(10);
+        for uri in [
+            "http://bookdoc.localhost/original/8",
+            "http://bookdoc.localhost/original/abc",
+            "http://bookdoc.localhost/original/7/x",
+            "http://bookdoc.localhost/original/+7",
+            "http://bookdoc.localhost/original/",
+            "http://bookdoc.localhost/view/7",
+            "http://bookdoc.localhost/",
+        ] {
+            let res = respond(&get(uri, Some("bytes=0-1")), APP, only_7(&f));
+
+            assert_eq!(res.status(), StatusCode::NOT_FOUND, "{uri}");
+            assert_eq!(error_of(&res)["code"], "NOT_FOUND", "{uri}");
+        }
+    }
+
+    #[test]
+    fn file_goc_mat_tren_dia_thi_bao_original_damaged() {
+        let dir = tempfile::tempdir().unwrap();
+        let gone = dir.path().join("ab3f");
+        let find = |_| Some(Original { path: gone.clone(), mime: "application/pdf".into() });
+        let res = respond(&get("http://bookdoc.localhost/original/7", Some("bytes=0-1")), APP, find);
+
+        assert_eq!(res.status(), StatusCode::NOT_FOUND);
+        let e = error_of(&res);
+        assert_eq!(e["code"], "ORIGINAL_DAMAGED");
+        assert_eq!(e["details"]["revision_id"], 7);
+    }
+
+    fn request(method: &str, origin: &str) -> Request<Vec<u8>> {
+        Request::builder()
+            .method(method)
+            .uri("http://bookdoc.localhost/original/7")
+            .header(header::ORIGIN, origin)
+            .header(header::RANGE, "bytes=0-1")
+            .body(Vec::new())
+            .unwrap()
+    }
+
+    #[test]
+    fn cua_so_app_doc_duoc_header_cua_range() {
+        let f = sample(10);
+        for res in [
+            respond(&request("GET", APP), APP, only_7(&f)),
+            respond(&get("http://bookdoc.localhost/original/8", None), APP, only_7(&f)),
+        ] {
+            assert_eq!(header_of(&res, header::ACCESS_CONTROL_ALLOW_ORIGIN), APP);
+            assert_eq!(header_of(&res, header::ACCESS_CONTROL_EXPOSE_HEADERS), "Content-Range, Accept-Ranges");
+            assert_eq!(header_of(&res, header::VARY), "Origin");
+        }
+    }
+
+    #[test]
+    fn origin_khac_khong_duoc_mo_cors() {
+        let f = sample(10);
+        // Khung đọc là iframe sandbox nên origin của nó là "null".
+        for origin in ["null", "http://localhost:1420", "http://evil.localhost"] {
+            let res = respond(&request("GET", origin), APP, only_7(&f));
+            assert_eq!(header_of(&res, header::ACCESS_CONTROL_ALLOW_ORIGIN), "", "{origin}");
+        }
+    }
+
+    #[test]
+    fn preflight_cho_phep_gui_range() {
+        let f = sample(10);
+        let res = respond(&request("OPTIONS", APP), APP, only_7(&f));
+
+        assert_eq!(res.status(), StatusCode::NO_CONTENT);
+        assert!(res.body().is_empty());
+        assert_eq!(header_of(&res, header::ACCESS_CONTROL_ALLOW_ORIGIN), APP);
+        assert_eq!(header_of(&res, header::ACCESS_CONTROL_ALLOW_METHODS), "GET");
+        assert_eq!(header_of(&res, header::ACCESS_CONTROL_ALLOW_HEADERS), "Range");
+    }
+
+    #[test]
+    fn chi_nhan_get() {
+        let f = sample(10);
+        for method in ["POST", "PUT", "DELETE"] {
+            let res = respond(&request(method, APP), APP, only_7(&f));
+
+            assert_eq!(res.status(), StatusCode::METHOD_NOT_ALLOWED, "{method}");
+            assert_eq!(header_of(&res, header::ALLOW), "GET, OPTIONS", "{method}");
+            assert_eq!(error_of(&res)["code"], "VALIDATION_ERROR", "{method}");
+        }
+    }
+}
