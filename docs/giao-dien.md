@@ -42,8 +42,11 @@ Mọi loại file đều cuộn dọc: PDF và slide nối Trang theo chiều d�
 | Nhấn (nút chính, Tài liệu đang đọc) | `#9A3412` | `#F0A274` |
 | Chữ trên nền nhấn | `#FFFFFF` | `#1C1916` |
 | Nền cảnh báo (dải vàng: OneDrive, backup) | `#FFF4D6` | `#3A3112` |
+| Nút Xóa | `#C0392B` | `#EF6B5B` |
 
 Đường kẻ, nền khi rê chuột và nhãn loại file dùng màu chữ ở độ đục thấp, nên hợp với cả Mica lẫn nền đặc.
+
+Bìa tự vẽ là một màu kèm tên Sách, app chọn màu ít Sách dùng nhất trong 8 màu: `#1F4E79`, `#B5372E`, `#1F5C4A`, `#E79AA0`, `#F3F1EA`, `#1C1B1A`, `#8CC0D6`, `#22303C`. Chữ trên bìa sáng hay tối tùy độ sáng của màu. Màu giữ nguyên khi đổi tên Sách.
 
 ## Chữ
 

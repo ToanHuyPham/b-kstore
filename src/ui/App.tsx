@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Alert } from './Alert';
 import type { ApiError } from './api';
 import { appState, windowBackdrop, type AppState } from './commands';
-import { Home } from './Home';
+import { Library } from './Library';
 import { LibraryError } from './LibraryError';
 import { Start } from './Start';
 
@@ -21,6 +21,9 @@ export function App() {
   }, []);
 
   useBackdrop();
+
+  // Thư viện đang mở thì cột trái có danh sách Sách, nên Library tự dựng cả ba cột.
+  if (load.kind === 'ready' && load.state.screen === 'home') return <Library />;
 
   return (
     <div className="app">
@@ -47,7 +50,7 @@ function Screen({ load, onState }: ScreenProps) {
     case 'start':
       return <Start suggestedPath={state.suggested_path} onState={onState} />;
     case 'home':
-      return <Home />;
+      return null; // App đã dựng Library ở trên
     case 'library_error':
       return <LibraryError state={state} onState={onState} />;
   }

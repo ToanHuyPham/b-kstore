@@ -1,0 +1,29 @@
+/** Giới hạn của spec, giống phía Rust. Rust vẫn kiểm lại. */
+export const MAX_TITLE = 200;
+export const MAX_DESCRIPTION = 500;
+export const MAX_TAG_NAME = 30;
+export const MAX_TAGS_PER_BOOK = 10;
+
+/** Bỏ khoảng trắng hai đầu, gộp khoảng trắng liền nhau, như Rust làm trước khi lưu tên. */
+export function cleanName(s: string): string {
+  return s.normalize('NFC').trim().split(/\s+/).filter(Boolean).join(' ');
+}
+
+/** Số ký tự, không phải số đơn vị UTF-16: "Học" là 3. */
+export function charCount(s: string): number {
+  return Array.from(s.normalize('NFC')).length;
+}
+
+/** Hai tên coi như trùng: không phân biệt hoa thường, vẫn giữ dấu. */
+export function sameName(a: string, b: string): boolean {
+  return cleanName(a).toLocaleLowerCase('vi') === cleanName(b).toLocaleLowerCase('vi');
+}
+
+/** Bỏ dấu, đổi đ thành d, chữ thường: để gõ "hoc" vẫn gợi ý được "Học". */
+export function fold(s: string): string {
+  return s
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLocaleLowerCase('vi');
+}

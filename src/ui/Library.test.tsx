@@ -1,0 +1,661 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { invoke } from '@tauri-apps/api/core';
+import { App } from './App';
+import type { BookDetail, BookSummary, BooksSort, ContinueReading, ReadStatus } from './commands';
+
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: vi.fn(),
+  convertFileSrc: (_path: string, protocol: string) => `http://${protocol}.localhost/`,
+}));
+const invokeMock = vi.mocked(invoke);
+
+type FakeSection = { id: number; title: string; docs: { id: number; title: string; status: ReadStatus }[] };
+type FakeBook = {
+  id: number;
+  title: string;
+  description: string;
+  cover_hash: string | null;
+  cover_color: string;
+  tags: number[];
+  sections: FakeSection[];
+};
+type Args = Record<string, unknown>;
+
+/**
+ * Rust giả giữ Thư viện trong bộ nhớ, đủ để đi hết các luồng của màn hình chính, Sách và Sắp xếp Mục lục.
+ * Quy tắc thật (tên 1–200 ký tự, tối đa 10 Nhãn…) test ở phía Rust; ở đây chỉ kiểm giao diện gọi gì và hiện gì.
+ */
+function fakeRust() {
+  const st = {
+    books: [] as FakeBook[],
+    tags: [] as { id: number; name: string }[],
+    sort: 'recent' as BooksSort,
+    continueReading: null as ContinueReading | null,
+    coverPick: null as string | null,
+    /** Lỗi trả về cho một command, như Rust báo. */
+    fail: {} as Record<string, { code: string; message: string; details: null }>,
+    /** Command chờ tới khi gọi `release()`. */
+    hold: null as string | null,
+    release: () => {},
+    nextId: 1,
+  };
+  const id = () => st.nextId++;
+  const tagObjs = (ids: number[]) =>
+    ids
+      .map((t) => st.tags.find((x) => x.id === t)!)
+      .sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+  const summary = (b: FakeBook): BookSummary => {
+    const docs = b.sections.flatMap((s) => s.docs);
+    return {
+      id: b.id,
+      title: b.title,
+      description: b.description,
+      cover_hash: b.cover_hash,
+      cover_color: b.cover_color,
+      tags: tagObjs(b.tags),
+      document_count: docs.length,
+      done_count: docs.filter((d) => d.status === 'done').length,
+      created_at: '2026-12-25T00:00:00.000Z',
+      last_read_at: null,
+    };
+  };
+  const detail = (b: FakeBook): BookDetail => ({
+    ...summary(b),
+    sections: b.sections.map((s) => ({ id: s.id, title: s.title, documents: s.docs })),
+  });
+  const book = (bookId: unknown) => st.books.find((b) => b.id === bookId)!;
+  const resolveTags = (names: string[]) =>
+    names.map((n) => {
+      const found = st.tags.find((t) => t.name.toLocaleLowerCase('vi') === n.toLocaleLowerCase('vi'));
+      if (found) return found.id;
+      const t = { id: id(), name: n };
+      st.tags.push(t);
+      return t.id;
+    });
+  const sectionOf = (sectionId: unknown) =>
+    st.books.flatMap((b) => b.sections.map((s) => ({ b, s }))).find((x) => x.s.id === sectionId)!;
+  const created = new Map<unknown, number>();
+
+  const handlers: Record<string, (a: Args) => unknown> = {
+    app_state: () => ({ screen: 'home', library_path: 'C:\\Users\\u\\BookStore' }),
+    window_backdrop: () => 'mica',
+    home_get: () => ({ continue_reading: st.continueReading }),
+    settings_get: () => ({ books_sort: st.sort }),
+    settings_update: (a) => {
+      st.sort = (a.changes as { books_sort: BooksSort }).books_sort;
+      return { books_sort: st.sort };
+    },
+    books_list: (a) => {
+      const list = st.books.filter((b) => a.tag_id === null || b.tags.includes(a.tag_id as number)).map(summary);
+      return st.sort === 'title' ? list.sort((x, y) => x.title.localeCompare(y.title, 'vi')) : list.reverse();
+    },
+    book_get: (a) => detail(book(a.book_id)),
+    book_create: (a) => {
+      if (created.has(a.request_id)) return detail(book(created.get(a.request_id)));
+      const b: FakeBook = {
+        id: id(),
+        title: (a.title as string).trim(),
+        description: a.description as string,
+        cover_hash: null,
+        cover_color: '#B5372E',
+        tags: resolveTags(a.tags as string[]),
+        sections: [{ id: id(), title: 'Nội dung', docs: [] }],
+      };
+      st.books.push(b);
+      created.set(a.request_id, b.id);
+      return detail(b);
+    },
+    book_update: (a) => {
+      const b = book(a.book_id);
+      Object.assign(b, { title: a.title, description: a.description, tags: resolveTags(a.tags as string[]) });
+      return detail(b);
+    },
+    cover_pick: () => st.coverPick,
+    book_set_cover: (a) => {
+      const b = book(a.book_id);
+      b.cover_hash = a.path ? 'ab'.repeat(32) : null;
+      return detail(b);
+    },
+    tags_list: () =>
+      st.tags.map((t) => ({ ...t, book_count: st.books.filter((b) => b.tags.includes(t.id)).length })),
+    tag_rename: (a) => {
+      const t = st.tags.find((x) => x.id === a.tag_id)!;
+      t.name = a.name as string;
+      return t;
+    },
+    tag_delete: (a) => {
+      st.tags = st.tags.filter((t) => t.id !== a.tag_id);
+      st.books.forEach((b) => (b.tags = b.tags.filter((t) => t !== a.tag_id)));
+      return null;
+    },
+    section_create: (a) => {
+      const b = book(a.book_id);
+      b.sections.push({ id: id(), title: a.title as string, docs: [] });
+      return detail(b);
+    },
+    section_rename: (a) => {
+      const { b, s } = sectionOf(a.section_id);
+      s.title = a.title as string;
+      return detail(b);
+    },
+    sections_reorder: (a) => {
+      const b = book(a.book_id);
+      b.sections = (a.section_ids as number[]).map((sid) => b.sections.find((s) => s.id === sid)!);
+      return detail(b);
+    },
+    section_delete: (a) => {
+      const { b } = sectionOf(a.section_id);
+      b.sections = b.sections.filter((s) => s.id !== a.section_id);
+      return detail(b);
+    },
+  };
+
+  invokeMock.mockImplementation(async (cmd: string, args?: unknown) => {
+    if (st.fail[cmd]) throw st.fail[cmd];
+    if (st.hold === cmd) await new Promise<void>((r) => (st.release = r));
+    const handler = handlers[cmd];
+    if (!handler) throw { code: 'INTERNAL_ERROR', message: `fake: không có ${cmd}`, details: null };
+    return handler((args ?? {}) as Args);
+  });
+
+  /** Thêm sẵn một Sách, không qua giao diện. */
+  const addBook = (title: string, opts: { tags?: string[]; docs?: ReadStatus[]; sections?: string[]; cover?: string } = {}) => {
+    const b: FakeBook = {
+      id: id(),
+      title,
+      description: '',
+      cover_hash: opts.cover ?? null,
+      cover_color: '#1F4E79',
+      tags: resolveTags(opts.tags ?? []),
+      sections: (opts.sections ?? ['Nội dung']).map((t, i) => ({
+        id: id(),
+        title: t,
+        docs: i === 0 ? (opts.docs ?? []).map((status, k) => ({ id: id(), title: `Tài liệu ${k + 1}`, status })) : [],
+      })),
+    };
+    st.books.push(b);
+    return b;
+  };
+
+  return { st, addBook };
+}
+
+const calls = (cmd: string) => invokeMock.mock.calls.filter((c) => c[0] === cmd).map((c) => c[1] as Args);
+const button = (name: string | RegExp, root: HTMLElement = document.body) =>
+  within(root).findByRole<HTMLButtonElement>('button', { name });
+const click = async (name: string | RegExp, root?: HTMLElement) => fireEvent.click(await button(name, root));
+const dialog = () => screen.findByRole('dialog');
+const main = () => screen.getByRole('main');
+const grid = () => screen.findByRole('list', { name: 'Sách' });
+const cardTitles = async () =>
+  within(await grid())
+    .getAllByRole('listitem')
+    .map((li) => li.querySelector('strong')!.textContent);
+const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
+
+async function openBook(title: string) {
+  fireEvent.click(within(await grid()).getByRole('button', { name: new RegExp(title) }));
+  return screen.findByRole('heading', { level: 1, name: title });
+}
+
+describe('Thư viện đang mở', () => {
+  beforeEach(() => {
+    invokeMock.mockReset();
+  });
+  afterEach(() => cleanup());
+
+  describe('Xem danh sách Sách (US-04)', () => {
+    it('mỗi Sách hiện bìa, tên và số đã đọc', async () => {
+      const { addBook } = fakeRust();
+      addBook('Học Docker', { docs: ['done', 'done', 'done', 'done', 'done', 'reading', ...Array(6).fill('unread')] });
+      addBook('Giấy tờ nhà', { cover: 'cd'.repeat(32) });
+      render(<App />);
+
+      const docker = within(await grid()).getByRole('button', { name: /Học Docker/ });
+      expect(docker.textContent).toContain('5/12 đã đọc');
+      const drawn = docker.querySelector<HTMLElement>('.cover.drawn')!;
+      expect(drawn.textContent).toBe('Học Docker');
+      expect(drawn.style.background).toBeTruthy();
+
+      const house = within(await grid()).getByRole('button', { name: /Giấy tờ nhà/ });
+      expect(house.querySelector('img')!.getAttribute('src')).toMatch(/^http:\/\/bookdoc\.localhost\/cover\/\d+\?v=cdcd/);
+      expect(house.textContent).toContain('0/0 đã đọc');
+    });
+
+    it('xếp theo cách đã lưu, đổi cách xếp thì lưu lại và xếp lại', async () => {
+      const { st, addBook } = fakeRust();
+      st.sort = 'title';
+      addBook('An toàn');
+      addBook('Bếp');
+      render(<App />);
+      const select = await screen.findByRole<HTMLSelectElement>('combobox', { name: 'Xếp Sách' });
+      await vi.waitFor(async () => expect(await cardTitles()).toEqual(['An toàn', 'Bếp', 'Tạo Sách']));
+      expect(select.value).toBe('title');
+
+      fireEvent.change(select, { target: { value: 'recent' } });
+      // Rust giả xếp Mới đọc gần đây theo Sách thêm sau đứng trước.
+      await vi.waitFor(async () => expect(await cardTitles()).toEqual(['Bếp', 'An toàn', 'Tạo Sách']));
+      expect(calls('settings_update')).toEqual([{ changes: { books_sort: 'recent' } }]);
+      expect(select.value).toBe('recent');
+    });
+
+    it('chưa có Sách nào thì hiện câu báo và nút Tạo Sách', async () => {
+      fakeRust();
+      render(<App />);
+      expect(await screen.findByText('Chưa có Sách nào.')).toBeTruthy();
+      await click('Tạo Sách', main());
+      expect(within(await dialog()).getByRole('heading', { name: 'Tạo Sách' })).toBeTruthy();
+    });
+
+    it('có nút Đọc tiếp khi đã từng đọc, chưa đọc gì thì không có', async () => {
+      const { st, addBook } = fakeRust();
+      addBook('Học Docker', { docs: ['reading'] });
+      render(<App />);
+      await grid();
+      expect(screen.queryByRole('region', { name: 'Đọc tiếp' })).toBeNull();
+      cleanup();
+
+      st.continueReading = { document_id: 3, document_title: 'Docker Handbook', book_id: 1, book_title: 'Học Docker' };
+      render(<App />);
+      const card = await screen.findByRole('region', { name: 'Đọc tiếp' });
+      expect(card.textContent).toContain('Docker Handbook');
+      expect(card.textContent).toContain('Học Docker');
+      expect(within(card).getByRole('button', { name: /Đọc tiếp/ })).toBeTruthy();
+    });
+
+    it('cột trái có mọi Sách, bấm vào thì mở Sách và hiện các Mục bên dưới', async () => {
+      const { addBook } = fakeRust();
+      addBook('Học Docker', { sections: ['Cơ bản', 'Nâng cao'] });
+      render(<App />);
+      await grid();
+      const side = screen.getByRole('navigation', { name: 'Thư viện' });
+      fireEvent.click(await button('Học Docker', side));
+      expect(await screen.findByRole('heading', { level: 1, name: 'Học Docker' })).toBeTruthy();
+      await vi.waitFor(() => expect(side.textContent).toContain('Nâng cao'));
+      expect((await button('Học Docker', side)).getAttribute('aria-current')).toBe('page');
+    });
+  });
+
+  describe('Tạo Sách (US-05)', () => {
+    async function openCreate() {
+      render(<App />);
+      await screen.findByRole('heading', { name: 'Thư viện' });
+      await click('Tạo Sách', screen.getByRole('navigation', { name: 'Thư viện' }));
+      return dialog();
+    }
+
+    it('tên trống hoặc toàn dấu cách thì nút Tạo tắt; có bộ đếm tới 200 ký tự', async () => {
+      fakeRust();
+      const d = await openCreate();
+      const name = within(d).getByLabelText('Tên Sách');
+      const create = await button('Tạo', d);
+      expect(create.disabled).toBe(true);
+      type(name, '    ');
+      expect(create.disabled).toBe(true);
+      expect(d.textContent).toContain('0/200');
+      type(name, 'Học Docker');
+      expect(create.disabled).toBe(false);
+      expect(d.textContent).toContain('10/200');
+      type(name, 'ă'.repeat(201));
+      expect(create.disabled).toBe(true);
+      expect(d.textContent).toContain('201/200');
+    });
+
+    it('mô tả không bắt buộc, quá 500 ký tự thì không tạo được', async () => {
+      fakeRust();
+      const d = await openCreate();
+      type(within(d).getByLabelText('Tên Sách'), 'Học Docker');
+      const description = within(d).getByLabelText('Mô tả');
+      type(description, 'đ'.repeat(501));
+      expect((await button('Tạo', d)).disabled).toBe(true);
+      type(description, 'đ'.repeat(500));
+      expect((await button('Tạo', d)).disabled).toBe(false);
+    });
+
+    it('tên trùng Sách khác thì báo nhưng vẫn tạo được', async () => {
+      const { addBook } = fakeRust();
+      addBook('Học Docker');
+      const d = await openCreate();
+      type(within(d).getByLabelText('Tên Sách'), '  học docker ');
+      expect(d.textContent).toContain('Đã có Sách tên này.');
+      expect((await button('Tạo', d)).disabled).toBe(false);
+      type(within(d).getByLabelText('Tên Sách'), 'Học Kubernetes');
+      expect(d.textContent).not.toContain('Đã có Sách tên này.');
+    });
+
+    it('tạo xong thì mở Sách mới, có sẵn Mục Nội dung chưa có Tài liệu', async () => {
+      fakeRust();
+      const d = await openCreate();
+      type(within(d).getByLabelText('Tên Sách'), 'Học Docker');
+      type(within(d).getByLabelText('Mô tả'), 'Ghi chép');
+      await click('Tạo', d);
+
+      expect(await screen.findByRole('heading', { level: 1, name: 'Học Docker' })).toBeTruthy();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      const section = screen.getByRole('region', { name: 'Mục Nội dung' });
+      expect(section.textContent).toContain('Chưa có Tài liệu');
+      const [args] = calls('book_create');
+      expect(args).toMatchObject({ title: 'Học Docker', description: 'Ghi chép', tags: [] });
+      expect(typeof args.request_id).toBe('string');
+    });
+
+    it('bấm Tạo hai lần thì chỉ gửi một lần', async () => {
+      const { st } = fakeRust();
+      st.hold = 'book_create';
+      const d = await openCreate();
+      type(within(d).getByLabelText('Tên Sách'), 'Học Docker');
+      const create = await button('Tạo', d);
+      fireEvent.click(create);
+      fireEvent.click(create);
+      await act(async () => st.release());
+      await screen.findByRole('heading', { level: 1, name: 'Học Docker' });
+      expect(calls('book_create')).toHaveLength(1);
+      expect(st.books).toHaveLength(1);
+    });
+
+    it('Rust từ chối thì hiện câu báo trong hộp, không đóng hộp', async () => {
+      const { st } = fakeRust();
+      st.fail.book_create = { code: 'VALIDATION_ERROR', message: 'Tên phải có từ 1 đến 200 ký tự.', details: null };
+      const d = await openCreate();
+      type(within(d).getByLabelText('Tên Sách'), 'Học Docker');
+      await click('Tạo', d);
+      expect((await within(d).findByRole('alert')).textContent).toBe('Tên phải có từ 1 đến 200 ký tự.');
+      expect(screen.getByRole('dialog')).toBeTruthy();
+    });
+  });
+
+  describe('Sửa thông tin và bìa Sách (US-06)', () => {
+    async function openEdit(title: string) {
+      render(<App />);
+      await openBook(title);
+      await click('Thao tác với Sách');
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Sửa Sách' }));
+      return dialog();
+    }
+
+    it('sửa tên, mô tả theo quy tắc của Tạo Sách rồi Lưu', async () => {
+      const { addBook } = fakeRust();
+      addBook('Học Docker');
+      const d = await openEdit('Học Docker');
+      const name = within(d).getByLabelText<HTMLInputElement>('Tên Sách');
+      expect(name.value).toBe('Học Docker');
+      type(name, ' ');
+      expect((await button('Lưu', d)).disabled).toBe(true);
+      type(name, 'Docker nâng cao');
+      type(within(d).getByLabelText('Mô tả'), 'Phần 2');
+      await click('Lưu', d);
+
+      expect(await screen.findByRole('heading', { level: 1, name: 'Docker nâng cao' })).toBeTruthy();
+      expect(calls('book_update')[0]).toMatchObject({ title: 'Docker nâng cao', description: 'Phần 2' });
+      expect(main().textContent).toContain('Phần 2');
+    });
+
+    it('không có ảnh bìa thì bìa tự vẽ đúng màu của Sách', async () => {
+      const { addBook } = fakeRust();
+      addBook('Học Docker');
+      render(<App />);
+      await openBook('Học Docker');
+      const cover = main().querySelector<HTMLElement>('.book-head .cover.drawn')!;
+      expect(cover.dataset.color).toBe('#1F4E79');
+      expect(cover.textContent).toBe('Học Docker');
+    });
+
+    it('chọn ảnh bìa thì đổi ngay, Bỏ ảnh bìa thì về bìa tự vẽ', async () => {
+      const { st, addBook } = fakeRust();
+      const b = addBook('Học Docker');
+      st.coverPick = 'D:\\Anh\\bia.png';
+      const d = await openEdit('Học Docker');
+      await click('Chọn ảnh bìa', d);
+      await vi.waitFor(() => expect(d.querySelector('.cover img')).toBeTruthy());
+      expect(calls('book_set_cover')).toEqual([{ book_id: b.id, path: 'D:\\Anh\\bia.png' }]);
+
+      await click('Bỏ ảnh bìa', d);
+      await vi.waitFor(() => expect(d.querySelector('.cover.drawn')).toBeTruthy());
+      expect(calls('book_set_cover')[1]).toEqual({ book_id: b.id, path: null });
+      expect(within(d).queryByRole('button', { name: 'Bỏ ảnh bìa' })).toBeNull();
+    });
+
+    it('bấm Hủy ở hộp chọn ảnh thì không đổi gì', async () => {
+      const { addBook } = fakeRust();
+      addBook('Học Docker');
+      const d = await openEdit('Học Docker');
+      await click('Chọn ảnh bìa', d);
+      await act(async () => {});
+      expect(calls('book_set_cover')).toHaveLength(0);
+    });
+
+    it('ảnh sai loại hoặc quá lớn thì hiện câu báo của Rust', async () => {
+      const { st, addBook } = fakeRust();
+      addBook('Học Docker');
+      st.coverPick = 'D:\\Anh\\bia.gif';
+      const message = 'Ảnh bìa phải là PNG, JPG hoặc WEBP, tối đa 10 MB.';
+      st.fail.book_set_cover = { code: 'COVER_INVALID', message, details: null };
+      const d = await openEdit('Học Docker');
+      await click('Chọn ảnh bìa', d);
+      expect((await within(d).findByRole('alert')).textContent).toBe(message);
+    });
+  });
+
+  describe('Nhãn (US-07)', () => {
+    async function openCreateWithName(title: string) {
+      render(<App />);
+      await screen.findByRole('heading', { name: 'Thư viện' });
+      await click('Tạo Sách', screen.getByRole('navigation', { name: 'Thư viện' }));
+      const d = await dialog();
+      type(within(d).getByLabelText('Tên Sách'), title);
+      return d;
+    }
+    const chips = (d: HTMLElement) => [...d.querySelectorAll('.tag-chip')].map((c) => c.textContent);
+    const enter = (el: HTMLElement) => fireEvent.keyDown(el, { key: 'Enter' });
+
+    it('gõ thì gợi ý Nhãn đã có, kể cả khi gõ không dấu; bấm gợi ý để thêm', async () => {
+      const { addBook } = fakeRust();
+      addBook('IELTS', { tags: ['Học', 'Công việc'] });
+      const d = await openCreateWithName('Học Docker');
+      type(within(d).getByLabelText('Nhãn'), 'hoc');
+      const suggest = within(d).getByRole('group', { name: 'Nhãn đã có' });
+      expect(within(suggest).getAllByRole('button').map((b) => b.textContent)).toEqual(['Học1 Sách']);
+      fireEvent.click(within(suggest).getByRole('button'));
+      expect(chips(d)).toEqual(['Học']);
+    });
+
+    it('Enter thêm Nhãn mới; gõ khác hoa thường thì dùng lại Nhãn cũ', async () => {
+      const { addBook } = fakeRust();
+      addBook('IELTS', { tags: ['Học'] });
+      const d = await openCreateWithName('Học Docker');
+      const input = within(d).getByLabelText('Nhãn');
+      type(input, 'học');
+      enter(input);
+      type(input, 'Công việc');
+      enter(input);
+      type(input, 'HỌC');
+      enter(input);
+      expect(chips(d)).toEqual(['Học', 'Công việc']);
+      await click('Tạo', d);
+      await screen.findByRole('heading', { level: 1, name: 'Học Docker' });
+      expect(calls('book_create')[0].tags).toEqual(['Học', 'Công việc']);
+    });
+
+    it('Nhãn quá 30 ký tự thì báo, đủ 10 Nhãn thì ô nhập tắt', async () => {
+      fakeRust();
+      const d = await openCreateWithName('Học Docker');
+      const input = within(d).getByLabelText<HTMLInputElement>('Nhãn');
+      type(input, 'đ'.repeat(31));
+      enter(input);
+      expect(within(d).getByRole('alert').textContent).toBe('Nhãn phải có từ 1 đến 30 ký tự.');
+      expect(chips(d)).toEqual([]);
+      for (let i = 1; i <= 10; i++) {
+        type(input, `Nhãn ${i}`);
+        enter(input);
+      }
+      expect(chips(d)).toHaveLength(10);
+      expect(input.disabled).toBe(true);
+      fireEvent.click(within(d).getByRole('button', { name: 'Gỡ Nhãn Nhãn 3' }));
+      expect(input.disabled).toBe(false);
+    });
+
+    it('bấm một Nhãn thì chỉ hiện Sách có Nhãn đó, bấm lần nữa thì bỏ lọc', async () => {
+      const { st, addBook } = fakeRust();
+      addBook('Học Docker', { tags: ['Học'] });
+      addBook('Hợp đồng', { tags: ['Công việc'] });
+      render(<App />);
+      const filter = await screen.findByRole('navigation', { name: 'Lọc theo Nhãn' });
+      const hoc = await button('Học', filter);
+      fireEvent.click(hoc);
+      await vi.waitFor(async () => expect(await cardTitles()).toEqual(['Học Docker', 'Tạo Sách']));
+      expect(hoc.getAttribute('aria-pressed')).toBe('true');
+      expect(calls('books_list').at(-1)).toEqual({ tag_id: st.tags.find((t) => t.name === 'Học')!.id });
+
+      fireEvent.click(hoc);
+      await vi.waitFor(async () => expect(await cardTitles()).toHaveLength(3));
+      expect(hoc.getAttribute('aria-pressed')).toBe('false');
+    });
+
+    it('đổi tên Nhãn thì Sách đổi theo; đổi thành tên đã có thì báo', async () => {
+      const { st, addBook } = fakeRust();
+      addBook('Học Docker', { tags: ['Hoc', 'Công việc'] });
+      render(<App />);
+      await click('Sửa Nhãn');
+      const d = await dialog();
+      const field = await within(d).findByLabelText('Tên Nhãn Hoc');
+      type(field, 'Học');
+      fireEvent.blur(field);
+      await vi.waitFor(() => expect(calls('tag_rename')).toHaveLength(1));
+      expect(calls('tag_rename')[0]).toMatchObject({ name: 'Học' });
+      await vi.waitFor(async () => expect((await grid()).textContent).toContain('Học'));
+
+      const message = 'Đã có Nhãn này.';
+      st.fail.tag_rename = { code: 'TAG_EXISTS', message, details: null };
+      const again = await within(d).findByLabelText<HTMLInputElement>('Tên Nhãn Học');
+      type(again, 'công việc');
+      fireEvent.blur(again);
+      expect((await within(d).findByRole('alert')).textContent).toBe(message);
+      await vi.waitFor(() =>
+        expect(within(d).getByLabelText<HTMLInputElement>('Tên Nhãn Học').value).toBe('Học'),
+      );
+    });
+
+    it('xóa Nhãn hỏi lại, rồi chỉ gỡ Nhãn, Sách giữ nguyên', async () => {
+      const { addBook } = fakeRust();
+      addBook('Học Docker', { tags: ['Học'] });
+      render(<App />);
+      await screen.findByRole('navigation', { name: 'Lọc theo Nhãn' });
+      await click('Sửa Nhãn');
+      const d = await dialog();
+      await click('Xóa Nhãn Học', d);
+      expect(d.textContent).toContain('Sách giữ nguyên');
+      await click('Xóa', d);
+      await vi.waitFor(() => expect(calls('tag_delete')).toHaveLength(1));
+      expect(await within(d).findByText('Chưa có Nhãn nào.')).toBeTruthy();
+      await vi.waitFor(async () => expect(await cardTitles()).toEqual(['Học Docker', 'Tạo Sách']));
+    });
+  });
+
+  describe('Tạo, đổi tên và xếp thứ tự Mục (US-08)', () => {
+    async function openArrange(title: string) {
+      render(<App />);
+      await openBook(title);
+      await click('Thao tác với Sách');
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Sắp xếp Mục lục' }));
+      await screen.findByRole('heading', { level: 1, name: 'Sắp xếp Mục lục' });
+      return screen.getByRole('list', { name: 'Các Mục' });
+    }
+    const names = (list: HTMLElement) =>
+      within(list)
+        .getAllByRole('textbox')
+        .map((i) => (i as HTMLInputElement).value);
+
+    it('thêm Mục vào cuối; tên trống thì nút Thêm Mục tắt', async () => {
+      const { addBook } = fakeRust();
+      const b = addBook('Học Docker');
+      const list = await openArrange('Học Docker');
+      const add = await button('Thêm Mục');
+      expect(add.disabled).toBe(true);
+      type(screen.getByLabelText('Tên Mục mới'), '   ');
+      expect(add.disabled).toBe(true);
+      type(screen.getByLabelText('Tên Mục mới'), 'Nâng cao');
+      fireEvent.click(add);
+      await vi.waitFor(() => expect(names(list)).toEqual(['Nội dung', 'Nâng cao']));
+      expect(calls('section_create')).toEqual([{ book_id: b.id, title: 'Nâng cao' }]);
+      expect(screen.getByLabelText<HTMLInputElement>('Tên Mục mới').value).toBe('');
+    });
+
+    it('đổi tên Mục ngay tại chỗ', async () => {
+      const { addBook } = fakeRust();
+      const b = addBook('Học Docker');
+      const list = await openArrange('Học Docker');
+      const field = within(list).getByLabelText('Tên Mục 1');
+      type(field, 'Cơ bản');
+      fireEvent.keyDown(field, { key: 'Enter' });
+      fireEvent.blur(field);
+      await vi.waitFor(() => expect(names(list)).toEqual(['Cơ bản']));
+      expect(calls('section_rename')).toEqual([{ section_id: b.sections[0].id, title: 'Cơ bản' }]);
+    });
+
+    it('nút Lên, Xuống đổi thứ tự', async () => {
+      const { addBook } = fakeRust();
+      const b = addBook('Học Docker', { sections: ['Một', 'Hai', 'Ba'] });
+      const [one, two, three] = b.sections.map((s) => s.id);
+      const list = await openArrange('Học Docker');
+      expect((await button('Đưa Mục Một lên', list)).disabled).toBe(true);
+      expect((await button('Đưa Mục Ba xuống', list)).disabled).toBe(true);
+
+      await click('Đưa Mục Ba lên', list);
+      await vi.waitFor(() => expect(names(list)).toEqual(['Một', 'Ba', 'Hai']));
+      expect(calls('sections_reorder')[0]).toEqual({ book_id: b.id, section_ids: [one, three, two] });
+
+      await click('Đưa Mục Một xuống', list);
+      await vi.waitFor(() => expect(names(list)).toEqual(['Ba', 'Một', 'Hai']));
+    });
+
+    it('kéo thả để đổi thứ tự', async () => {
+      const { addBook } = fakeRust();
+      const b = addBook('Học Docker', { sections: ['Một', 'Hai', 'Ba'] });
+      const [one, two, three] = b.sections.map((s) => s.id);
+      const list = await openArrange('Học Docker');
+      const rows = within(list).getAllByRole('listitem');
+      fireEvent.dragStart(rows[0]);
+      fireEvent.dragOver(rows[2]);
+      fireEvent.drop(rows[2]);
+      await vi.waitFor(() => expect(names(list)).toEqual(['Hai', 'Ba', 'Một']));
+      expect(calls('sections_reorder')[0]).toEqual({ book_id: b.id, section_ids: [two, three, one] });
+    });
+
+    it('chỉ còn một Mục thì nút Xóa Mục tắt', async () => {
+      const { addBook } = fakeRust();
+      addBook('Học Docker');
+      const list = await openArrange('Học Docker');
+      expect((await button('Xóa Mục Nội dung', list)).disabled).toBe(true);
+    });
+
+    it('xóa Mục hỏi lại rồi đưa Mục vào Thùng rác', async () => {
+      const { addBook } = fakeRust();
+      const b = addBook('Học Docker', { sections: ['Cơ bản', 'Nâng cao'] });
+      const advanced = b.sections[1].id;
+      const list = await openArrange('Học Docker');
+      await click('Xóa Mục Nâng cao', list);
+      const d = await dialog();
+      expect(within(d).getByRole('heading').textContent).toBe('Xóa Mục Nâng cao?');
+      expect(d.textContent).toContain('Thùng rác');
+      await click('Xóa', d);
+      await vi.waitFor(() => expect(names(list)).toEqual(['Cơ bản']));
+      expect(calls('section_delete')).toEqual([{ section_id: advanced }]);
+      expect((await button('Xóa Mục Cơ bản', list)).disabled).toBe(true);
+    });
+
+    it('bấm Xong thì về Sách, Mục lục theo thứ tự mới; Mục trống ghi Chưa có Tài liệu', async () => {
+      const { addBook } = fakeRust();
+      addBook('Học Docker', { sections: ['Một', 'Hai'], docs: ['done', 'unread'] });
+      const list = await openArrange('Học Docker');
+      await click('Đưa Mục Hai lên', list);
+      await vi.waitFor(() => expect(names(list)).toEqual(['Hai', 'Một']));
+      await click('Xong');
+      await screen.findByRole('heading', { level: 1, name: 'Học Docker' });
+      const parts = screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'));
+      expect(parts).toEqual(['Mục Hai', 'Mục Một']);
+      expect(screen.getByRole('region', { name: 'Mục Hai' }).textContent).toContain('Chưa có Tài liệu');
+      expect(screen.getByRole('region', { name: 'Mục Một' }).textContent).toContain('1/2 đã đọc');
+    });
+  });
+});

@@ -26,3 +26,60 @@ export async function pickAndOpenLibrary(start: string | null): Promise<AppState
   const path = await folderPick(start);
   return path ? libraryOpen(path) : null;
 }
+
+// Sách, Mục, Nhãn (US-04 tới US-08)
+
+export type Tag = { id: number; name: string };
+export type TagSummary = Tag & { book_count: number };
+export type ReadStatus = 'unread' | 'reading' | 'done';
+
+/** Một Sách trong danh sách. Có `cover_hash` là có ảnh bìa; không có thì vẽ bìa màu `cover_color`. */
+export type BookSummary = {
+  id: number;
+  title: string;
+  description: string;
+  cover_hash: string | null;
+  cover_color: string;
+  tags: Tag[];
+  document_count: number;
+  done_count: number;
+  created_at: string;
+  last_read_at: string | null;
+};
+export type DocumentItem = { id: number; title: string; status: ReadStatus };
+export type Section = { id: number; title: string; documents: DocumentItem[] };
+/** Thông tin Sách và Mục lục. */
+export type BookDetail = BookSummary & { sections: Section[] };
+export type ContinueReading = { document_id: number; document_title: string; book_id: number; book_title: string };
+export type HomeInfo = { continue_reading: ContinueReading | null };
+export type BooksSort = 'recent' | 'title';
+export type Settings = { books_sort: BooksSort };
+/** Tên, mô tả, Nhãn như trong hộp Tạo Sách hay Sửa Sách. */
+export type BookInput = { title: string; description: string; tags: string[] };
+
+export const homeGet = () => call<HomeInfo>('home_get');
+export const booksList = (tagId: number | null) => call<BookSummary[]>('books_list', { tag_id: tagId });
+export const bookGet = (bookId: number) => call<BookDetail>('book_get', { book_id: bookId });
+/** Gửi lại cùng `requestId` thì nhận lại Sách vừa tạo, không tạo thêm. */
+export const bookCreate = (requestId: string, input: BookInput) =>
+  call<BookDetail>('book_create', { request_id: requestId, ...input });
+export const bookUpdate = (bookId: number, input: BookInput) =>
+  call<BookDetail>('book_update', { book_id: bookId, ...input });
+/** `path` là `null` thì bỏ ảnh bìa, về bìa tự vẽ. */
+export const bookSetCover = (bookId: number, path: string | null) =>
+  call<BookDetail>('book_set_cover', { book_id: bookId, path });
+/** Hộp thoại chọn ảnh bìa của Windows. Trả về `null` khi bấm Hủy. */
+export const coverPick = () => call<string | null>('cover_pick');
+export const tagsList = () => call<TagSummary[]>('tags_list');
+export const tagRename = (tagId: number, name: string) => call<Tag>('tag_rename', { tag_id: tagId, name });
+export const tagDelete = (tagId: number) => call<null>('tag_delete', { tag_id: tagId });
+export const sectionCreate = (bookId: number, title: string) =>
+  call<BookDetail>('section_create', { book_id: bookId, title });
+export const sectionRename = (sectionId: number, title: string) =>
+  call<BookDetail>('section_rename', { section_id: sectionId, title });
+export const sectionsReorder = (bookId: number, sectionIds: number[]) =>
+  call<BookDetail>('sections_reorder', { book_id: bookId, section_ids: sectionIds });
+/** Mục vào Thùng rác. Mục cuối cùng của Sách thì Rust báo `LAST_SECTION`. */
+export const sectionDelete = (sectionId: number) => call<BookDetail>('section_delete', { section_id: sectionId });
+export const settingsGet = () => call<Settings>('settings_get');
+export const settingsUpdate = (changes: Partial<Settings>) => call<Settings>('settings_update', { changes });

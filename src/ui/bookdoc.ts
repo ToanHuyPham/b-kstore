@@ -7,3 +7,8 @@ import { convertFileSrc } from '@tauri-apps/api/core';
 export function originalUrl(revisionId: number): string {
   return `${convertFileSrc('', 'bookdoc')}original/${revisionId}`;
 }
+
+/** Ảnh bìa của một Sách. `hash` đổi khi đổi ảnh, để WebView2 không dùng ảnh cũ đã nhớ. */
+export function coverUrl(bookId: number, hash: string): string {
+  return `${convertFileSrc('', 'bookdoc')}cover/${bookId}?v=${hash}`;
+}

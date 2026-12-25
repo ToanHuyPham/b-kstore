@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
 import { App } from './App';
 
@@ -19,10 +19,18 @@ const NOT_FOUND = {
 const button = (name: string) => screen.findByRole<HTMLButtonElement>('button', { name });
 const click = async (name: string) => fireEvent.click(await button(name));
 
+/** Thư viện trống: các command của màn hình chính. */
+const EMPTY_LIBRARY: Record<string, unknown> = {
+  home_get: { continue_reading: null },
+  books_list: [],
+  tags_list: [],
+  settings_get: { books_sort: 'recent' },
+};
+
 /** Giả lập Rust: mỗi command trả về một giá trị, hoặc reject nếu là `{ reject }`. */
 function rust(responses: Record<string, unknown>) {
   invokeMock.mockImplementation(async (cmd: string) => {
-    const r = responses[cmd] as { reject?: unknown } | undefined;
+    const r = (cmd in responses ? responses[cmd] : EMPTY_LIBRARY[cmd]) as { reject?: unknown } | undefined;
     if (r && typeof r === 'object' && 'reject' in r) throw r.reject;
     return r;
   });
@@ -46,7 +54,7 @@ describe('App', () => {
   it('có Thư viện thì mở màn hình chính', async () => {
     rust({ app_state: { screen: 'home', library_path: 'C:\\Users\\u\\BookStore' }, window_backdrop: 'mica' });
     render(<App />);
-    expect(await screen.findByRole('heading', { name: 'Tất cả Sách' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Thư viện' })).toBeTruthy();
   });
 
   describe('Bắt đầu (US-01)', () => {
@@ -70,10 +78,10 @@ describe('App', () => {
       await vi.waitFor(async () => expect((await button('Tạo')).disabled).toBe(false));
       await click('Tạo');
 
-      expect(await screen.findByRole('heading', { name: 'Tất cả Sách' })).toBeTruthy();
+      expect(await screen.findByRole('heading', { name: 'Thư viện' })).toBeTruthy();
       expect(invokeMock).toHaveBeenCalledWith('library_create', { path: SUGGESTED });
-      expect((await screen.findByRole('main')).textContent).toContain('Chưa có Sách nào.');
-      expect(await button('Tạo Sách')).toBeTruthy();
+      expect(await screen.findByText('Chưa có Sách nào.')).toBeTruthy();
+      expect(within(screen.getByRole('main')).getByRole('button', { name: 'Tạo Sách' })).toBeTruthy();
       expect(screen.getByRole('note').textContent).toContain('Bạn chưa chọn thư mục backup.');
     });
 
@@ -159,7 +167,7 @@ describe('App', () => {
 
       rust({ folder_pick: 'D:\\Sach', library_open: { screen: 'home', library_path: 'D:\\Sach' } });
       await click('Mở Thư viện có sẵn');
-      expect(await screen.findByRole('heading', { name: 'Tất cả Sách' })).toBeTruthy();
+      expect(await screen.findByRole('heading', { name: 'Thư viện' })).toBeTruthy();
       expect(invokeMock).toHaveBeenCalledWith('library_open', { path: 'D:\\Sach' });
     });
   });
@@ -190,7 +198,7 @@ describe('App', () => {
       await button('Thử lại');
       rust({ app_state: { screen: 'home', library_path: 'E:\\BookStore' } });
       await click('Thử lại');
-      expect(await screen.findByRole('heading', { name: 'Tất cả Sách' })).toBeTruthy();
+      expect(await screen.findByRole('heading', { name: 'Thư viện' })).toBeTruthy();
     });
 
     it('chọn thư mục khác mà không phải Thư viện thì hiện lý do mới, vẫn còn các nút', async () => {
@@ -216,7 +224,7 @@ describe('App', () => {
       });
       render(<App />);
       await click('Chọn thư mục khác');
-      expect(await screen.findByRole('heading', { name: 'Tất cả Sách' })).toBeTruthy();
+      expect(await screen.findByRole('heading', { name: 'Thư viện' })).toBeTruthy();
     });
   });
 
@@ -232,7 +240,7 @@ describe('App', () => {
   it('màn hình chính có cột trái và cột giữa; cột phải chỉ có ở Đọc và Viết', async () => {
     rust({ app_state: { screen: 'home', library_path: 'C:\\L' }, window_backdrop: 'mica' });
     render(<App />);
-    await screen.findByRole('heading', { name: 'Tất cả Sách' });
+    await screen.findByRole('heading', { name: 'Thư viện' });
     expect(screen.getByRole('navigation', { name: 'Thư viện' })).toBeTruthy();
     expect(screen.getByRole('main')).toBeTruthy();
     expect(screen.queryByRole('complementary')).toBeNull();

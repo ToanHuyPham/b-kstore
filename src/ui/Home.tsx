@@ -1,15 +1,172 @@
-/** Màn hình chính khi chưa có Sách. Lưới Sách và nút Tạo Sách làm ở ticket 09, chọn thư mục backup ở ticket 25. */
-export function Home() {
+import { useEffect, useState } from 'react';
+import { Alert } from './Alert';
+import type { ApiError } from './api';
+import {
+  booksList,
+  homeGet,
+  settingsGet,
+  settingsUpdate,
+  tagsList,
+  type BookSummary,
+  type BooksSort,
+  type HomeInfo,
+  type TagSummary,
+} from './commands';
+import { Cover } from './Cover';
+import { Icon } from './icons';
+
+type Props = {
+  /** Đổi mỗi khi Sách hay Nhãn vừa đổi, để đọc lại. */
+  version: number;
+  onOpenBook: (bookId: number) => void;
+  onCreateBook: () => void;
+  onManageTags: () => void;
+};
+
+/**
+ * Màn hình chính: Đọc tiếp, lưới Sách, lọc theo Nhãn, cách xếp (US-04, US-07).
+ * Lời nhắc chọn thư mục backup làm thật ở ticket 25.
+ */
+export function Home({ version, onOpenBook, onCreateBook, onManageTags }: Props) {
+  const [info, setInfo] = useState<HomeInfo | null>(null);
+  const [tags, setTags] = useState<TagSummary[]>([]);
+  const [sort, setSort] = useState<BooksSort | null>(null);
+  const [tagId, setTagId] = useState<number | null>(null);
+  const [books, setBooks] = useState<BookSummary[] | null>(null);
+  const [error, setError] = useState<ApiError | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    Promise.all([homeGet(), tagsList(), settingsGet()]).then(
+      ([h, t, s]) => {
+        if (!alive) return;
+        setInfo(h);
+        setTags(t);
+        setSort(s.books_sort);
+        // Nhãn đang lọc vừa bị xóa hoặc không còn Sách nào: bỏ lọc.
+        setTagId((id) => (t.some((x) => x.id === id && x.book_count > 0) ? id : null));
+      },
+      (e: ApiError) => alive && setError(e),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [version]);
+
+  useEffect(() => {
+    if (sort === null) return;
+    let alive = true;
+    booksList(tagId).then(
+      (list) => alive && setBooks(list),
+      (e: ApiError) => alive && setError(e),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [version, tagId, sort]);
+
+  async function changeSort(next: BooksSort) {
+    try {
+      setSort((await settingsUpdate({ books_sort: next })).books_sort);
+    } catch (e) {
+      setError(e as ApiError);
+    }
+  }
+
+  const shownTags = tags.filter((t) => t.book_count > 0);
+  const next = info?.continue_reading;
+
   return (
     <>
-      <h1>Tất cả Sách</h1>
+      <h1 className="page-title">Thư viện</h1>
       <p className="notice" role="note">
         Bạn chưa chọn thư mục backup. Nên chọn ổ khác hoặc USB, để hỏng máy vẫn còn Sách.
       </p>
-      <p className="muted">Chưa có Sách nào.</p>
-      <button type="button" className="primary" disabled title="Bản này chưa tạo được Sách">
-        Tạo Sách
-      </button>
+      {error && <Alert message={error.message} />}
+      {next && (
+        <section className="now" aria-label="Đọc tiếp">
+          <div>
+            <small>{next.book_title}</small>
+            <strong>{next.document_title}</strong>
+          </div>
+          <button type="button" className="primary" disabled title="Bản này chưa mở được Tài liệu">
+            Đọc tiếp
+            <Icon name="next" />
+          </button>
+        </section>
+      )}
+      {books?.length === 0 && tagId === null ? (
+        <div className="empty-hero">
+          <div className="empty-books" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+          </div>
+          <b>Chưa có Sách nào.</b>
+          <small>Một Sách gom nhiều file cùng chủ đề: PDF, Word, ghi chú, ảnh, ghi âm. Tạo một Sách rồi kéo file vào.</small>
+          <button type="button" className="primary" onClick={onCreateBook}>
+            <Icon name="plus" />
+            Tạo Sách
+          </button>
+        </div>
+      ) : (
+        books && (
+          <>
+            <div className="books-head">
+              <h2>Sách</h2>
+              <nav className="chips" aria-label="Lọc theo Nhãn">
+                <button type="button" aria-pressed={tagId === null} onClick={() => setTagId(null)}>
+                  Tất cả
+                </button>
+                {shownTags.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    aria-pressed={tagId === t.id}
+                    onClick={() => setTagId(tagId === t.id ? null : t.id)}
+                  >
+                    {t.name}
+                  </button>
+                ))}
+              </nav>
+              <button type="button" className="ib" aria-label="Sửa Nhãn" title="Sửa Nhãn" onClick={onManageTags}>
+                <Icon name="tag" />
+              </button>
+              <select
+                className="sort"
+                aria-label="Xếp Sách"
+                value={sort ?? 'recent'}
+                onChange={(e) => changeSort(e.target.value as BooksSort)}
+              >
+                <option value="recent">Mới đọc gần đây</option>
+                <option value="title">Tên A–Z</option>
+              </select>
+            </div>
+            <ul className="book-grid" aria-label="Sách">
+              {books.map((b) => (
+                <li key={b.id}>
+                  <button type="button" className="book-card" onClick={() => onOpenBook(b.id)}>
+                    <Cover book={b} />
+                    <strong>{b.title}</strong>
+                    <small>
+                      {b.done_count}/{b.document_count} đã đọc
+                    </small>
+                    {b.tags.length > 0 && <small className="card-tags">{b.tags.map((t) => t.name).join(', ')}</small>}
+                  </button>
+                </li>
+              ))}
+              <li>
+                <button type="button" className="book-card new" onClick={onCreateBook}>
+                  <span className="cover-ph" aria-hidden="true">
+                    <Icon name="plus" />
+                  </span>
+                  <strong>Tạo Sách</strong>
+                </button>
+              </li>
+            </ul>
+          </>
+        )
+      )}
     </>
   );
 }
