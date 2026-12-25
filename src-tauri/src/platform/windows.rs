@@ -1,27 +1,36 @@
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use tauri::window::{Effect, EffectsBuilder};
 
 use super::{Backdrop, ConfigDir, Platform, WindowBackdrop};
 
 pub fn platform() -> Platform {
-    Platform { backdrop: Box::new(Mica), config: Box::new(AppData) }
+    Platform { backdrop: Box::new(Mica { applied: AtomicBool::new(false) }), config: Box::new(AppData) }
 }
 
 /// Mica của Windows 11. Khi Transparency effects tắt, Windows tự vẽ Mica thành nền đặc;
 /// `current` báo cho giao diện biết để dùng màu nền đặc.
-struct Mica;
+struct Mica {
+    /// Bật Mica không được thì giao diện phải dùng nền đặc, kẻo cửa sổ trong suốt hẳn.
+    applied: AtomicBool,
+}
 
 impl WindowBackdrop for Mica {
     fn apply(&self, window: &tauri::WebviewWindow) {
         let effects = EffectsBuilder::new().effect(Effect::Mica).build();
-        if let Err(e) = window.set_effects(effects) {
-            eprintln!("Không bật được Mica: {e}");
+        match window.set_effects(effects) {
+            Ok(()) => self.applied.store(true, Ordering::Relaxed),
+            Err(e) => eprintln!("Không bật được Mica: {e}"),
         }
     }
 
     fn current(&self) -> Backdrop {
-        if transparency_enabled() { Backdrop::Mica } else { Backdrop::Solid }
+        if self.applied.load(Ordering::Relaxed) && transparency_enabled() {
+            Backdrop::Mica
+        } else {
+            Backdrop::Solid
+        }
     }
 }
 

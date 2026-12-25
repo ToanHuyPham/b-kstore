@@ -1,7 +1,4 @@
-import { call } from './api';
-
-/** Lỗi dạng {code, message, details} nằm trong một kết quả thành công, ví dụ lỗi Thư viện của app_state. */
-export type ErrorShape = { code: string; message: string; details: Record<string, unknown> | null };
+import { call, type ErrorShape } from './api';
 
 /** Màn hình mở ra lúc khởi động. */
 export type AppState =

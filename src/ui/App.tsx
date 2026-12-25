@@ -28,6 +28,7 @@ export function App() {
         </div>
       </nav>
       <main className="center">{load.kind !== 'loading' && <Screen load={load} />}</main>
+      {/* Tạm hiện luôn cho thấy đủ ba cột. Khi có màn hình Đọc (ticket 11) chỉ hiện ở Đọc và Viết, theo docs/giao-dien.md. */}
       <aside className="info" aria-label="Thông tin" />
     </div>
   );

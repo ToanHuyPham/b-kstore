@@ -40,11 +40,7 @@ impl From<services::AppState> for AppStateDto {
 /// Màn hình mở ra lúc khởi động: Bắt đầu, lỗi Thư viện hay màn hình chính.
 #[tauri::command]
 pub fn app_state(ctx: State<'_, AppContext>) -> Result<AppStateDto, ApiError> {
-    let config_dir = ctx
-        .platform
-        .config
-        .config_dir()
-        .map_err(|e| services::Error::Io { path: PathBuf::from("APPDATA"), reason: e.to_string() })?;
+    let config_dir = ctx.platform.config.config_dir().map_err(|e| ApiError::config_dir_unavailable(&e))?;
     Ok(services::app_state(&config_dir)?.into())
 }
 

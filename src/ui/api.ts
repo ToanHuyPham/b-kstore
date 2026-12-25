@@ -1,7 +1,10 @@
 import { invoke, type InvokeArgs } from '@tauri-apps/api/core';
 
+/** Dạng lỗi chung của spec: {code, message, details}. */
+export type ErrorShape = { code: string; message: string; details: Record<string, unknown> | null };
+
 /** Lỗi trả về từ Rust, dạng {code, message, details} của spec. `message` hiện thẳng cho người dùng. */
-export class ApiError extends Error {
+export class ApiError extends Error implements ErrorShape {
   readonly code: string;
   readonly details: Record<string, unknown> | null;
 
@@ -29,7 +32,7 @@ function toApiError(raw: unknown): ApiError {
   return new ApiError('INTERNAL_ERROR', 'App gặp lỗi chưa lường trước. Hãy thử lại.', { raw: String(raw) });
 }
 
-function isErrorShape(raw: unknown): raw is { code: string; message: string; details?: Record<string, unknown> | null } {
+function isErrorShape(raw: unknown): raw is Omit<ErrorShape, 'details'> & Partial<Pick<ErrorShape, 'details'>> {
   if (typeof raw !== 'object' || raw === null) return false;
   const r = raw as Record<string, unknown>;
   return typeof r.code === 'string' && typeof r.message === 'string';

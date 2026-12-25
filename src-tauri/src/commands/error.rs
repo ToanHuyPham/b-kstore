@@ -12,6 +12,17 @@ pub struct ApiError {
     pub details: Option<Value>,
 }
 
+impl ApiError {
+    /// Hệ điều hành không cho biết thư mục cấu hình (lỗi từ `platform`).
+    pub fn config_dir_unavailable(e: &std::io::Error) -> Self {
+        ApiError {
+            code: "IO_ERROR",
+            message: "Không tìm thấy thư mục cấu hình của app.".into(),
+            details: Some(json!({ "reason": e.to_string() })),
+        }
+    }
+}
+
 impl From<services::Error> for ApiError {
     fn from(e: services::Error) -> Self {
         use services::Error as E;
@@ -69,6 +80,19 @@ mod tests {
                 "code": "NOT_A_LIBRARY",
                 "message": "Thư mục này không có Thư viện BookStore.",
                 "details": { "path": r"D:\Tai" }
+            })
+        );
+    }
+
+    #[test]
+    fn khong_co_thu_muc_cau_hinh() {
+        let e = std::io::Error::new(std::io::ErrorKind::NotFound, "không có biến APPDATA");
+        assert_eq!(
+            serde_json::to_value(ApiError::config_dir_unavailable(&e)).unwrap(),
+            json!({
+                "code": "IO_ERROR",
+                "message": "Không tìm thấy thư mục cấu hình của app.",
+                "details": { "reason": "không có biến APPDATA" }
             })
         );
     }
