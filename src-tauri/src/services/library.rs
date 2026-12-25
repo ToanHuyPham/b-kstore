@@ -180,7 +180,7 @@ fn store_error(library_dir: &Path, e: StoreError) -> Error {
         StoreError::Damaged(_) => Error::LibraryDamaged(library_dir.to_owned()),
         StoreError::Foreign => Error::NotALibrary(library_dir.to_owned()),
         StoreError::Newer(_) => Error::LibraryNewer(library_dir.to_owned()),
-        StoreError::Migration(e) => Error::MigrationFailed { path: library_dir.to_owned(), reason: e.to_string() },
+        StoreError::Migration(reason) => Error::MigrationFailed { path: library_dir.to_owned(), reason },
         StoreError::Sqlite(e) => Error::Io { path: store::db_path(library_dir), reason: e.to_string() },
     }
 }
@@ -562,6 +562,61 @@ mod tests {
 
         assert!(matches!(m.start_app().open(&path), Err(Error::LibraryNewer(p)) if p == path));
         assert_eq!(contents(&path), before);
+    }
+
+    // US-36: nâng cấp database khi cập nhật app
+
+    /// Đưa `library.db` về bản 0 bằng `sql`, như thể nó do một bản app cũ hơn mọi migration tạo ra.
+    fn library_at_version_0(m: &Machine, sql: &str) -> PathBuf {
+        let path = closed_library(m);
+        let conn = rusqlite::Connection::open(path.join("library.db")).unwrap();
+        conn.execute_batch(sql).unwrap();
+        conn.pragma_update(None, "user_version", 0).unwrap();
+        path
+    }
+
+    fn user_version(db: &Path) -> i64 {
+        let conn = rusqlite::Connection::open(db).unwrap();
+        conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap()
+    }
+
+    #[test]
+    fn mo_thu_vien_cu_thi_chep_library_db_roi_moi_nang_cap() {
+        let m = Machine::new();
+        let path = library_at_version_0(&m, "DROP TABLE settings");
+
+        assert_home(m.start_app().state(), &path);
+        assert_eq!(user_version(&path.join("library.db")), 1);
+        assert_eq!(user_version(&store::copy_before_upgrade_path(&path)), 0, "bản chép là bản trước khi nâng");
+        let files: Vec<_> = contents(&path).into_iter().map(|(p, _)| p).collect();
+        assert_eq!(files, [store::copy_before_upgrade_path(&path), path.join("library.db")]);
+    }
+
+    #[test]
+    fn nang_cap_loi_thi_bao_khong_nang_cap_duoc_va_dung_lai_ban_cu() {
+        let m = Machine::new();
+        // Bảng settings vẫn còn, nên chạy lại migration 0001 sẽ lỗi.
+        let path = library_at_version_0(&m, "INSERT INTO settings (key, value) VALUES ('theme', '\"dark\"')");
+        let settings = |p: &Path| -> Vec<(String, String)> {
+            let conn = rusqlite::Connection::open(p.join("library.db")).unwrap();
+            let mut stmt = conn.prepare("SELECT key, value FROM settings ORDER BY key").unwrap();
+            stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(Result::unwrap).collect()
+        };
+        let before = settings(&path);
+
+        let mut app = m.start_app();
+        match app.state() {
+            Ok(AppState::LibraryError { error: Error::MigrationFailed { path: p, .. }, .. }) => assert_eq!(p, path),
+            other => panic!("cần MigrationFailed, nhận {other:?}"),
+        }
+        assert!(!m.lock.is_locked(&path), "không giữ khóa Thư viện không mở được");
+        drop(app);
+        assert_eq!(settings(&path), before);
+        assert_eq!(user_version(&path.join("library.db")), 0);
+        assert!(matches!(
+            m.start_app().state(),
+            Ok(AppState::LibraryError { error: Error::MigrationFailed { .. }, .. })
+        ), "lần sau vẫn nhớ Thư viện này để Thử lại");
     }
 
     // US-03: hai bản app không cùng mở một Thư viện

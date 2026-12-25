@@ -1,14 +1,20 @@
 //! Câu SQL và migration.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
+use rusqlite::backup::{Backup, Progress};
 use rusqlite::config::DbConfig;
-use rusqlite::{Connection, ErrorCode, OpenFlags, TransactionBehavior};
+use rusqlite::{Connection, ErrorCode, MAIN_DB, OpenFlags, TransactionBehavior};
 
 use crate::files;
 
 /// File database nằm ngay trong thư mục Thư viện.
 const DB_FILE: &str = "library.db";
+
+/// Bản chép `library.db` ngay trước lần nâng cấp database gần nhất, nằm cạnh nó (US-36).
+/// Lần nâng sau chép đè lên, nên chỉ có một bản.
+const COPY_BEFORE_UPGRADE: &str = "library-before-upgrade.db";
 
 /// Ghi vào header của `library.db` để nhận ra database của BookStore ("BKST").
 const APPLICATION_ID: i32 = 0x424B_5354;
@@ -26,7 +32,7 @@ pub enum StoreError {
     #[error("database ở bản {0}, mới hơn app")]
     Newer(i64),
     #[error("nâng cấp database lỗi: {0}")]
-    Migration(rusqlite::Error),
+    Migration(String),
     #[error(transparent)]
     Sqlite(rusqlite::Error),
 }
@@ -42,6 +48,10 @@ impl From<rusqlite::Error> for StoreError {
 
 pub fn db_path(library_dir: &Path) -> PathBuf {
     library_dir.join(DB_FILE)
+}
+
+pub fn copy_before_upgrade_path(library_dir: &Path) -> PathBuf {
+    library_dir.join(COPY_BEFORE_UPGRADE)
 }
 
 /// File `-wal` nằm cạnh database khi đang mở, hoặc sót lại sau lần tắt đột ngột.
@@ -78,7 +88,7 @@ impl Db {
         Ok(Db { conn })
     }
 
-    /// Mở `library.db` đang có, nâng lên bản mới nhất nếu cần.
+    /// Mở `library.db` đang có, nâng lên bản mới nhất nếu cần (US-36).
     /// Bên gọi phải `inspect` trước và đang giữ khóa Thư viện.
     pub fn open(library_dir: &Path) -> Result<Db, StoreError> {
         Self::open_with(library_dir, MIGRATIONS)
@@ -88,12 +98,55 @@ impl Db {
         let mut conn = connect(library_dir, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
         let version = supported_version(&conn, migrations)?;
         if version < migrations.len() {
-            let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-            migrate(&tx, version, migrations)?;
-            tx.commit().map_err(StoreError::Migration)?;
+            upgrade(&mut conn, library_dir, version, migrations)?;
         }
         Ok(Db { conn })
     }
+}
+
+/// Nâng database từ bản `from` lên bản mới nhất. Chép `library.db` trước; không chép được thì không nâng.
+/// Nâng lỗi thì đưa database về đúng bản vừa chép.
+fn upgrade(conn: &mut Connection, library_dir: &Path, from: usize, migrations: &[&str]) -> Result<(), StoreError> {
+    let copy = copy_before_upgrade_path(library_dir);
+    save_copy(conn, &copy)
+        .map_err(|e| StoreError::Migration(format!("không chép được library.db trước khi nâng cấp: {e}")))?;
+    let migrated = (|| {
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(migration_error)?;
+        migrate(&tx, from, migrations)?;
+        tx.commit().map_err(migration_error)
+    })();
+    if let Err(e) = migrated {
+        // Giao dịch bị bỏ nên database thường vẫn là bản cũ. Vẫn chép lại từ bản đã chép,
+        // vì một migration có thể lỡ ghi ra ngoài giao dịch.
+        if let Err(restore) = conn.restore(MAIN_DB, &copy, None::<fn(Progress)>) {
+            return Err(StoreError::Migration(format!("{e}; không đưa được về bản cũ: {restore}")));
+        }
+        return Err(e);
+    }
+    Ok(())
+}
+
+/// Chép database đang mở ra `copy` bằng Backup API của SQLite: có cả phần còn nằm trong `-wal`,
+/// và chép xong là đã nằm trên đĩa. Bản của lần nâng trước, hoặc bản chép dở lúc mất điện, bị bỏ đi.
+fn save_copy(conn: &Connection, copy: &Path) -> Result<(), String> {
+    for suffix in ["", "-journal", "-wal", "-shm"] {
+        let mut file = copy.as_os_str().to_owned();
+        file.push(suffix);
+        match files::remove(Path::new(&file)) {
+            Err(e) if !e.is_not_found() => return Err(e.to_string()),
+            _ => {}
+        }
+    }
+    let mut dst = Connection::open(copy).map_err(|e| e.to_string())?;
+    Backup::new(conn, &mut dst)
+        .and_then(|b| b.run_to_completion(1000, Duration::ZERO, None))
+        .map_err(|e| e.to_string())?;
+    // Bản chép là một file duy nhất, mở ra xem cũng không tạo -wal bên cạnh.
+    dst.pragma_update(None, "journal_mode", "DELETE").map_err(|e| e.to_string())
+}
+
+fn migration_error(e: rusqlite::Error) -> StoreError {
+    StoreError::Migration(e.to_string())
 }
 
 /// Kiểm `library.db` mà không làm đổi byte nào trong thư mục Thư viện.
@@ -153,9 +206,9 @@ fn supported_version(conn: &Connection, migrations: &[&str]) -> Result<usize, St
 /// Đưa database từ bản `from` lên bản mới nhất. Bên gọi giữ giao dịch, nên lỗi giữa chừng thì không đổi gì.
 fn migrate(tx: &Connection, from: usize, migrations: &[&str]) -> Result<(), StoreError> {
     for sql in &migrations[from..] {
-        tx.execute_batch(sql).map_err(StoreError::Migration)?;
+        tx.execute_batch(sql).map_err(migration_error)?;
     }
-    tx.pragma_update(None, "user_version", migrations.len() as u32).map_err(StoreError::Migration)
+    tx.pragma_update(None, "user_version", migrations.len() as u32).map_err(migration_error)
 }
 
 #[cfg(test)]
@@ -183,6 +236,126 @@ mod tests {
             assert_eq!(note, 7);
         }
         assert!(matches!(Db::open(dir.path()), Err(StoreError::Newer(_))), "app cũ không mở bản đã nâng");
+    }
+
+    fn user_version(conn: &Connection) -> i64 {
+        conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap()
+    }
+
+    fn has_table(conn: &Connection, name: &str) -> bool {
+        conn.query_row("SELECT count(*) FROM sqlite_schema WHERE name = ?1", [name], |r| r.get::<_, i64>(0)).unwrap() > 0
+    }
+
+    /// Mở bản chép trước lần nâng cấp, chỉ đọc.
+    fn open_copy(dir: &Path) -> Connection {
+        Connection::open_with_flags(copy_before_upgrade_path(dir), OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap()
+    }
+
+    // US-36: chép library.db trước khi nâng cấp
+
+    #[test]
+    fn nang_cap_thi_chep_library_db_truoc_khi_nang() {
+        let dir = tempfile::tempdir().unwrap();
+        let id = library_id(&Db::create(dir.path()).unwrap());
+        let newer_app = [MIGRATIONS, &[ADD_NOTES]].concat();
+
+        let db = Db::open_with(dir.path(), &newer_app).unwrap();
+        assert!(has_table(&db.conn, "notes"));
+        drop(db);
+
+        let copy = open_copy(dir.path());
+        assert_eq!(user_version(&copy), MIGRATIONS.len() as i64, "bản chép là bản trước khi nâng");
+        assert!(!has_table(&copy, "notes"));
+        let copy_id: String =
+            copy.query_row("SELECT value FROM settings WHERE key = 'library_id'", [], |r| r.get(0)).unwrap();
+        assert_eq!(copy_id, id);
+        let application_id: i32 = copy.pragma_query_value(None, "application_id", |r| r.get(0)).unwrap();
+        assert_eq!(application_id, APPLICATION_ID);
+    }
+
+    #[test]
+    fn khong_can_nang_cap_thi_khong_chep() {
+        let dir = tempfile::tempdir().unwrap();
+        drop(Db::create(dir.path()).unwrap());
+        drop(Db::open(dir.path()).unwrap());
+        assert!(!copy_before_upgrade_path(dir.path()).exists());
+    }
+
+    #[test]
+    fn lan_nang_cap_sau_chep_de_len_ban_cua_lan_truoc() {
+        let dir = tempfile::tempdir().unwrap();
+        drop(Db::create(dir.path()).unwrap());
+        let v2 = [MIGRATIONS, &[ADD_NOTES]].concat();
+        let v3 = [MIGRATIONS, &[ADD_NOTES, "CREATE TABLE tags (id INTEGER PRIMARY KEY);"]].concat();
+        drop(Db::open_with(dir.path(), &v2).unwrap());
+        drop(Db::open_with(dir.path(), &v3).unwrap());
+
+        let copy = open_copy(dir.path());
+        assert_eq!(user_version(&copy), v2.len() as i64);
+        assert!(has_table(&copy, "notes") && !has_table(&copy, "tags"));
+        drop(copy);
+        let others: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .filter(|n| n.starts_with("library-"))
+            .collect();
+        assert_eq!(others, [COPY_BEFORE_UPGRADE], "chỉ giữ một bản chép");
+    }
+
+    #[test]
+    fn ban_chep_co_ca_du_lieu_con_nam_trong_wal_sau_mat_dien() {
+        let open = tempfile::tempdir().unwrap();
+        let db = Db::create(open.path()).unwrap();
+        db.conn.execute("INSERT INTO settings (key, value) VALUES ('theme', '\"dark\"')", []).unwrap();
+        // Chép lúc database còn mở: dòng vừa ghi chỉ nằm trong -wal, giống hệt lúc vừa mất điện.
+        let dir = tempfile::tempdir().unwrap();
+        for f in ["library.db", "library.db-wal"] {
+            std::fs::copy(open.path().join(f), dir.path().join(f)).unwrap();
+        }
+
+        drop(Db::open_with(dir.path(), &[MIGRATIONS, &[ADD_NOTES]].concat()).unwrap());
+        let theme: String =
+            open_copy(dir.path()).query_row("SELECT value FROM settings WHERE key = 'theme'", [], |r| r.get(0)).unwrap();
+        assert_eq!(theme, "\"dark\"");
+    }
+
+    #[test]
+    fn khong_chep_duoc_thi_khong_nang_cap() {
+        let dir = tempfile::tempdir().unwrap();
+        drop(Db::create(dir.path()).unwrap());
+        // Chỗ của bản chép đang là một thư mục có file: không bỏ đi được, cũng không chép vào được.
+        std::fs::create_dir(copy_before_upgrade_path(dir.path())).unwrap();
+        std::fs::write(copy_before_upgrade_path(dir.path()).join("x"), b"").unwrap();
+
+        let newer_app = [MIGRATIONS, &[ADD_NOTES]].concat();
+        match Db::open_with(dir.path(), &newer_app) {
+            Err(StoreError::Migration(reason)) => assert!(reason.contains("không chép được"), "{reason}"),
+            other => panic!("cần Migration, nhận {:?}", other.map(|_| ())),
+        }
+        let db = Db::open(dir.path()).unwrap();
+        assert_eq!(user_version(&db.conn), MIGRATIONS.len() as i64);
+        assert!(!has_table(&db.conn, "notes"));
+    }
+
+    #[test]
+    fn migration_lo_ghi_ra_ngoai_giao_dich_roi_loi_thi_dung_lai_ban_da_chep() {
+        let dir = tempfile::tempdir().unwrap();
+        let id = library_id(&Db::create(dir.path()).unwrap());
+        // Tự COMMIT giữa chừng: bảng half đã nằm hẳn trong database trước khi lỗi.
+        let escaping = "COMMIT; CREATE TABLE half (id INTEGER PRIMARY KEY); BEGIN; INSERT INTO khong_co VALUES (1);";
+        let broken_app = [MIGRATIONS, &[ADD_NOTES, escaping]].concat();
+
+        assert!(matches!(Db::open_with(dir.path(), &broken_app), Err(StoreError::Migration(_))));
+
+        let db = Db::open(dir.path()).unwrap();
+        assert_eq!(library_id(&db), id);
+        assert_eq!(user_version(&db.conn), MIGRATIONS.len() as i64);
+        assert!(!has_table(&db.conn, "half") && !has_table(&db.conn, "notes"));
+        let mode: String = db.conn.pragma_query_value(None, "journal_mode", |r| r.get(0)).unwrap();
+        assert_eq!(mode, "wal");
+        let check: String = db.conn.query_row("PRAGMA integrity_check", [], |r| r.get(0)).unwrap();
+        assert_eq!(check, "ok");
+        assert!(copy_before_upgrade_path(dir.path()).is_file(), "vẫn giữ bản chép");
     }
 
     #[test]
