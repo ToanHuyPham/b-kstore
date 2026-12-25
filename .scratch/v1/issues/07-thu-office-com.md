@@ -26,9 +26,9 @@ Từ Rust, trong `platform/`, gọi Office qua COM để tạo PDF từ một b�
 | Hết giờ thì chỉ tắt tiến trình do app mở, file người dùng còn mở | đạt | đạt | đạt |
 | Đọc bản vừa lưu khi Office còn giữ file | đạt | đạt | đạt |
 | Macro không chạy | đạt | chưa thử bằng macro thật, chỉ đặt cùng chốt tắt macro | thử tay qua COM thì đạt, test chờ máy in |
-| Link ngoài không cập nhật | đạt | đạt, kể cả khi file nguồn đang mở | thử tay qua COM thì đạt |
+| Link ngoài không cập nhật | đạt | đạt, kể cả khi file nguồn đang mở | thử tay qua COM thì đạt, test chờ máy in |
 
-**Cần người dùng làm:** dịch vụ Print Spooler đang ở chế độ Disabled. Excel hỏi máy in để dàn trang, không có máy in nào thì báo "No printers are installed", kể cả `SaveAs` và xuất từng sheet. Bật lại rồi chạy `cargo test excel -- --ignored` trong `src-tauri`. Bốn test đang đỏ chỉ vì lý do này. Nếu muốn để tắt thì Excel không có chế độ Đúng bố cục trên máy này, như US-46 đã cho phép.
+**Cần người dùng làm:** dịch vụ Print Spooler đang ở chế độ Disabled. Excel hỏi máy in để dàn trang, không có máy in nào thì báo "No printers are installed", kể cả `SaveAs` và xuất từng sheet. Bật lại rồi chạy `cargo test excel -- --ignored` trong `src-tauri`. Năm test đang đỏ chỉ vì lý do này. Nếu muốn để tắt thì Excel không có chế độ Đúng bố cục trên máy này, như US-46 đã cho phép.
 
 **Đã có:** trait `OfficePdf` trong `src-tauri/src/platform/mod.rs`, bản cài cho Windows ở `platform/windows/office.rs`, `com.rs`, `process.rs`. Test với Office thật ở `platform/windows/office/tests.rs`, file mẫu ở `src-tauri/tests/mau-office/`. Chưa có chỗ nào trong app gọi tới, ticket 15 sẽ dùng.
 
@@ -36,8 +36,15 @@ Từ Rust, trong `platform/`, gọi Office qua COM để tạo PDF từ một b�
 - Mở qua COM thì Office mặc định cho macro chạy (`AutomationSecurity` = Low) và Word mặc định cập nhật link. Word lưu cài đặt link lúc thoát, nên phải trả về giá trị cũ trước khi thoát.
 - PowerPoint chỉ có một tiến trình, dùng chung với người dùng. Gọi `Quit` là đóng luôn file của họ, nên app không gọi; PowerPoint tự thoát khi không còn ai nối vào.
 - Người dùng bấm đúp file đúng lúc Word ẩn đang chạy thì Word mở file đó vào chính tiến trình của app. Lúc Word bận, cửa sổ của file đó đã có tên nhưng chưa hiện, nên phải xem cả tiêu đề cửa sổ ẩn trước khi tắt.
-- Hết giờ mà không được tắt Office thì luồng nền chờ Office rảnh, tối đa 10 phút, để đóng bản chép và trả lại cài đặt.
+- Hết giờ mà không được tắt Office thì luồng nền chờ Office rảnh để đóng bản chép và trả lại cài đặt. Quá 10 phút thì coi như Office đó treo hẳn, app bỏ qua nó để chuyển được file sau.
+- Word treo ngay lúc khởi động thì chưa trả lời lần nào. App chờ thêm 5 giây rồi tìm đúng tiến trình mới mở để tắt.
+- Windows ẩn đuôi file thì tiêu đề cửa sổ Office có thể không có đuôi, nên app nhận ra bản chép theo tên không đuôi. Máy này đang hiện đuôi file, nên phần này chỉ kiểm bằng tiêu đề giả.
 - Bản chép còn trên đĩa khi Word bị tắt ngang thì lần mở Word sau sẽ tự hiện bản chép đó ra. App xóa bản chép ngay sau khi tắt Word.
 - File có password làm Office treo ở hộp thoại ẩn. App đưa sẵn một password sai nên Office báo lỗi ngay.
 
-**Còn hở, chấp nhận được:** Word treo thật, và người dùng bấm đúp một file Word trong đúng lúc đó, thì Word ẩn không bị tắt để giữ file cho họ. Hai chương trình cùng gọi Word qua COM trong cùng một khoảnh khắc thì app không biết cái nào của mình, sẽ để sót tiến trình thay vì tắt nhầm.
+**Đã chốt 25/12/2026: chấp nhận cả bốn**, vì đều hiếm và không làm mất nội dung đã lưu. Người dùng giao Claude tự quyết.
+
+1. Người dùng bấm đúp file đúng lúc Word ẩn đang chạy, rồi hết giờ: app để Word đó chạy tiếp chứ không tắt, dù Word đang treo. Spec đã ghi cách này ở mục "Office bị giữ trong khuôn".
+2. Người dùng bấm đúp file Word đúng khoảnh khắc app cho Word ẩn thoát: cửa sổ vừa mở có thể đóng lại, phải bấm lần nữa. Chưa gặp khi thử.
+3. Hai chương trình cùng gọi Word qua COM trong cùng một khoảnh khắc: app không biết cái nào của mình, nên để sót tiến trình thay vì tắt nhầm.
+4. 60 giây là thời gian cho Office làm việc. Hết giờ thì app cần thêm tối đa khoảng 15 giây để dọn rồi mới báo lỗi.

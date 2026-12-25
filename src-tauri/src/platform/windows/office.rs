@@ -25,10 +25,23 @@ const CLOSE_TIME: Duration = Duration::from_secs(5);
 /// Office còn bận thì luồng gọi Office tiếp tục chờ ở nền để đóng bản chép, tối đa chừng này.
 const CLEAN_UP_TIME: Duration = Duration::from_secs(10 * 60);
 
-#[derive(Default)]
 pub struct ComOffice {
-    /// Mỗi lúc một file. Bên trong là những lần trước hết giờ mà Office còn bận nên chưa dọn xong.
-    turn: Mutex<HashMap<OfficeApp, Reports>>,
+    /// Những lần trước hết giờ mà Office còn bận nên chưa dọn xong. Khóa này được giữ suốt một lần
+    /// chuyển, nên mỗi lúc chỉ chuyển một file.
+    unfinished: Mutex<HashMap<OfficeApp, Unfinished>>,
+    clean_up_time: Duration,
+}
+
+impl Default for ComOffice {
+    fn default() -> Self {
+        ComOffice { unfinished: Mutex::default(), clean_up_time: CLEAN_UP_TIME }
+    }
+}
+
+/// Một lần chuyển đã trả lời hết giờ, nhưng luồng gọi Office còn đang dọn.
+struct Unfinished {
+    job: Arc<Job>,
+    reports: Reports,
 }
 
 impl OfficePdf for ComOffice {
@@ -40,17 +53,19 @@ impl OfficePdf for ComOffice {
         timeout: Duration,
     ) -> Result<(), OfficeError> {
         let app = format.app();
-        let mut unfinished = self.turn.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut unfinished = self.unfinished.lock().unwrap_or_else(PoisonError::into_inner);
         let deadline = Instant::now() + timeout;
-        // Lần trước dọn xong mới được làm tiếp: nó còn phải trả lại cài đặt macro cho app này.
+        // Lần trước dọn xong mới được làm tiếp: nó còn phải trả lại cài đặt macro cho app này. Quá giờ dọn
+        // thì Office đó đã treo hẳn, bỏ qua nó. Lần trước cũng không đụng vào Office nữa.
         if let Some(last) = unfinished.remove(&app)
-            && !closed_by(&last, deadline)
+            && !last.job.clean_up.reached()
+            && !closed_by(&last.reports, deadline)
         {
             unfinished.insert(app, last);
             return Err(OfficeError::TimedOut(app));
         }
 
-        let job = Arc::new(Job::new(format, pdf)?);
+        let job = Arc::new(Job::new(format, pdf, timeout, self.clean_up_time)?);
         copy_file(source, &job.copy)?;
         let (report, reports) = mpsc::channel();
         {
@@ -68,7 +83,7 @@ impl OfficePdf for ComOffice {
             }
         };
         if !closed_by(&reports, Instant::now() + CLOSE_TIME) {
-            unfinished.insert(app, reports);
+            unfinished.insert(app, Unfinished { job: job.clone(), reports });
         }
         outcome?;
         fs::rename(&job.made, pdf).map_err(|source| OfficeError::Io { path: pdf.to_owned(), source })
@@ -100,34 +115,39 @@ struct Job {
     copy: PathBuf,
     /// Chỗ Office ghi PDF. Xong hẳn mới chuyển ra ngoài, nên không ai thấy PDF dở dang.
     made: PathBuf,
+    /// Giới hạn cho phần mở và chuyển file.
     limit: Arc<Limit>,
-    /// Biết được sau khi app Office đã trả lời.
-    running: OnceLock<Running>,
+    /// Giới hạn cho phần dọn dẹp sau đó.
+    clean_up: Arc<Limit>,
+    /// Tiến trình của app Office này có từ trước khi ta gọi.
+    before: Vec<u32>,
+    caller: OnceLock<CallingThread>,
+    /// Tiến trình do app mở, biết được sau khi Office trả lời lần đầu. `None` là Office của người dùng,
+    /// hoặc không rõ của ai: không được tắt.
+    ours: OnceLock<Option<Process>>,
     _work: WorkDir,
 }
 
-/// App Office đang làm việc cho ta.
-struct Running {
-    caller: CallingThread,
-    /// Tiến trình do app mở. Không có thì đó là app người dùng đang mở, không được tắt.
-    ours: Option<Process>,
-}
-
 impl Job {
-    fn new(format: OfficeFormat, pdf: &Path) -> Result<Self, OfficeError> {
+    fn new(format: OfficeFormat, pdf: &Path, timeout: Duration, clean_up_time: Duration) -> Result<Self, OfficeError> {
+        let app = format.app();
         let work = WorkDir::beside(pdf)?;
         Ok(Job {
-            app: format.app(),
+            app,
             copy: work.0.join(work.unique_name()).with_extension(format.extension()),
             made: work.0.join("layout.pdf"),
             limit: Limit::until_stopped(),
-            running: OnceLock::new(),
+            clean_up: Limit::for_time(timeout + clean_up_time),
+            before: pids(app).map_err(|e| office_error(app, e))?,
+            caller: OnceLock::new(),
+            ours: OnceLock::new(),
             _work: work,
         })
     }
 
+    /// Tên bản chép, không có đuôi: Windows ẩn đuôi file thì Office cũng có thể bỏ đuôi.
     fn copy_name(&self) -> Cow<'_, str> {
-        self.copy.file_name().unwrap_or_default().to_string_lossy()
+        self.copy.file_stem().unwrap_or_default().to_string_lossy()
     }
 
     /// Người dùng có đang dùng nhờ tiến trình này không. Word và PowerPoint mở file người dùng bấm đúp
@@ -137,25 +157,46 @@ impl Job {
         windows_of_class(window_class(self.app))
             .iter()
             .filter(|w| w.pid == process.pid())
-            .any(|w| w.visible || (w.title.contains(" - ") && !w.title.contains(&*self.copy_name())))
+            .any(|w| w.visible || self.is_user_title(&w.title))
+    }
+
+    /// Tiêu đề của một cửa sổ đang mở file khác, không phải bản chép của ta.
+    fn is_user_title(&self, title: &str) -> bool {
+        title.contains(" - ") && !title.contains(&*self.copy_name())
     }
 
     /// Hết giờ: tắt tiến trình do app mở, hoặc thôi chờ nếu người dùng đang dùng tiến trình đó.
     fn stop(&self, reports: &Reports) {
         self.limit.stop();
-        // Chưa biết tiến trình nào thì Office còn đang khởi động: luồng kia sẽ tự đóng ngay khi mở xong.
-        let Some(running) = self.running.get() else { return };
-        if let Some(process) = running.ours.as_ref().filter(|p| !self.used_by_user(p)) {
+        // Office chưa trả lời lần nào thì thường là sắp mở xong, và luồng kia sẽ tự đóng. Tắt ngang lúc
+        // này thì lần sau người dùng mở Office có thể bị hỏi về Safe Mode, nên chỉ tắt khi chờ mà không được.
+        if self.ours.get().is_none() && closed_by(reports, Instant::now() + CLOSE_TIME) {
+            return;
+        }
+        let ours = self.ours.get_or_init(|| self.started_by_us().unwrap_or(None));
+        if let Some(process) = ours.as_ref().filter(|p| !self.used_by_user(p)) {
             let _ = process.kill();
             process.wait_exit(CLOSE_TIME);
             return;
         }
+        let Some(caller) = self.caller.get() else { return };
         let end = Instant::now() + CLOSE_TIME;
         while Instant::now() < end {
-            running.caller.cancel_call();
+            caller.cancel_call();
             if !matches!(reports.recv_timeout(Duration::from_millis(50)), Err(RecvTimeoutError::Timeout)) {
                 return;
             }
+        }
+    }
+
+    /// Tiến trình vừa được mở theo lệnh COM của ta: chưa có trong `before`, và không phải do người dùng bấm.
+    /// Thấy hai tiến trình như vậy thì không chắc cái nào, coi như không có: thà để sót còn hơn tắt nhầm.
+    fn started_by_us(&self) -> ComResult<Option<Process>> {
+        let all = process::list()?;
+        let mut new = all.iter().filter(|p| p.is(image(self.app)) && !self.before.contains(&p.pid) && by_com(p, &all));
+        match (new.next(), new.next()) {
+            (Some(p), None) => Process::open(p.pid).map(Some),
+            _ => Ok(None),
         }
     }
 }
@@ -163,15 +204,15 @@ impl Job {
 /// Phần chạy ở luồng riêng.
 fn work_with_office(job: &Job, report: mpsc::Sender<ComResult<()>>) {
     let opened = Apartment::enter().and_then(|com| {
-        let before = pids(job.app)?;
-        Ok((Obj::create(prog_id(job.app), &job.limit)?, before, com))
+        let _ = job.caller.set(CallingThread::current());
+        Ok((Obj::create(prog_id(job.app), &job.limit)?, com))
     });
-    let (root, before, _com) = match opened {
+    let (root, _com) = match opened {
         Ok(o) => o,
         Err(e) => return report.send(Err(e)).unwrap_or(()),
     };
     let mut session = Session { job, root, changed: Vec::new() };
-    let _ = report.send(session.export(&before));
+    let _ = report.send(session.export());
     session.finish();
 }
 
@@ -184,9 +225,8 @@ struct Session<'a> {
 }
 
 impl Session<'_> {
-    fn export(&mut self, before: &[u32]) -> ComResult<()> {
-        let ours = started_by_us(self.job.app, before)?;
-        let _ = self.job.running.set(Running { caller: CallingThread::current(), ours });
+    fn export(&mut self) -> ComResult<()> {
+        let _ = self.job.ours.set(self.job.started_by_us()?);
         self.make_safe()?;
         let doc = open(self.job.app, &self.root, &self.job.copy.to_string_lossy())?;
         save_pdf(self.job.app, &doc, &self.job.made.to_string_lossy())
@@ -208,23 +248,22 @@ impl Session<'_> {
     }
 
     fn change(&mut self, on: &Obj, property: &'static str, value: impl Into<VARIANT>) -> ComResult<()> {
-        let old = on.get(property)?;
-        on.set(property, value)?;
-        self.changed.push((on.clone(), property, old));
-        Ok(())
+        // Ghi lại trước khi đổi: lời gọi bị hủy vì hết giờ thì Office vẫn có thể đã đổi.
+        self.changed.push((on.clone(), property, on.get(property)?));
+        on.set(property, value)
     }
 
     /// Đóng bản chép, trả lại cài đặt, rồi thoát app nếu do app mở và người dùng không dùng nhờ.
     /// Lỗi ở đây được bỏ qua: tiến trình có thể đã bị tắt vì hết giờ.
     fn finish(self) {
         let app = self.job.app;
-        let limit = Limit::for_time(CLEAN_UP_TIME);
-        let root = self.root.with_limit(&limit);
+        let limit = &self.job.clean_up;
+        let root = self.root.with_limit(limit);
         let left = close_copy(app, &root, &self.job.copy_name());
         for (on, property, old) in self.changed.iter().rev() {
-            let _ = on.with_limit(&limit).set(property, old.clone());
+            let _ = on.with_limit(limit).set(property, old.clone());
         }
-        let ours = self.job.running.get().and_then(|r| r.ours.as_ref());
+        let ours = self.job.ours.get().and_then(Option::as_ref);
         if left.is_ok_and(|n| n == 0) && ours.is_some_and(|p| !self.job.used_by_user(p)) {
             let _ = quit(app, &root);
         }
@@ -236,24 +275,16 @@ fn close_copy(app: OfficeApp, root: &Obj, name: &str) -> ComResult<i32> {
     let files = root.get_obj(collection(app))?;
     for n in (1..=files.get_i32("Count")?).rev() {
         let file = files.call_obj("Item", &[("Index", n.into())])?;
-        if file.get_string("Name")? == name {
+        if Path::new(&file.get_string("Name")?).file_stem().is_some_and(|stem| stem == name) {
             close(app, &file)?;
         }
     }
     files.get_i32("Count")
 }
 
-/// Tiến trình vừa được mở theo lệnh COM của ta: chưa có trong `before`, và cha là svchost, tức là
-/// không phải do người dùng bấm. Thấy hai tiến trình như vậy thì không chắc cái nào, coi như không có:
-/// thà để sót còn hơn tắt nhầm.
-fn started_by_us(app: OfficeApp, before: &[u32]) -> ComResult<Option<Process>> {
-    let all = process::list()?;
-    let by_com = |p: &Entry| all.iter().any(|parent| parent.pid == p.parent && parent.is("svchost.exe"));
-    let mut new = all.iter().filter(|p| p.is(image(app)) && !before.contains(&p.pid) && by_com(p));
-    match (new.next(), new.next()) {
-        (Some(p), None) => Process::open(p.pid).map(Some),
-        _ => Ok(None),
-    }
+/// Tiến trình `p` được mở theo lệnh COM: cha nó là svchost, không phải Explorer.
+fn by_com(p: &Entry, all: &[Entry]) -> bool {
+    all.iter().any(|parent| parent.pid == p.parent && parent.is("svchost.exe"))
 }
 
 fn pids(app: OfficeApp) -> ComResult<Vec<u32>> {
@@ -405,7 +436,8 @@ fn copy_file(from: &Path, to: &Path) -> Result<(), OfficeError> {
     Ok(())
 }
 
-/// Thư mục tạm cho một lần chuyển, xóa khi hủy. Không xóa được thì để lại, `tmp/` được dọn lúc mở app.
+/// Thư mục tạm cho một lần chuyển, đặt cạnh PDF và xóa khi hủy. App bị tắt ngang thì thư mục này còn lại,
+/// nên nơi gọi đặt PDF trong `tmp/`, chỗ được dọn lúc mở app.
 struct WorkDir(PathBuf);
 
 impl WorkDir {

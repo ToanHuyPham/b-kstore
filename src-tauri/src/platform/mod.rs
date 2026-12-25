@@ -90,8 +90,12 @@ pub trait OfficePdf: Send + Sync {
     ///
     /// Office chỉ thấy một bản chép tạm, đặt cạnh `pdf` và xóa khi xong, nên `source` là File gốc
     /// (không có đuôi, chỉ đọc) hay file đang mở trong Office đều được. Macro không chạy, link ngoài
-    /// không cập nhật. Hàm chặn luồng gọi, tối đa `timeout` cộng khoảng 10 giây dọn dẹp.
-    /// Có lỗi thì không để lại `pdf` dở dang. `pdf` phải là đường dẫn tuyệt đối.
+    /// không cập nhật.
+    ///
+    /// Hàm chặn luồng gọi: chờ những file xếp hàng trước, rồi tối đa `timeout` cộng khoảng 15 giây dọn dẹp.
+    ///
+    /// `pdf` phải là đường dẫn tuyệt đối, nằm trong `tmp/` của thư viện; xong thì nơi gọi chuyển nó về chỗ
+    /// chính thức. Có lỗi thì không để lại `pdf` dở dang, nhưng app bị tắt ngang thì bản chép tạm còn lại cạnh `pdf`.
     #[cfg_attr(not(test), expect(dead_code, reason = "ticket 15 dùng khi thêm file Office"))]
     fn export_pdf(
         &self,

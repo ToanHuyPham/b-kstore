@@ -15,7 +15,7 @@ Hàng đợi chuyển file ở nền, mỗi lúc một file. Dùng trait trong `
 
 ## Comments
 
-**2026-12-25, từ ticket 07.** Dùng `Platform.office.export_pdf(source, format, pdf, timeout)`. Hàm này tự chép bản tạm cạnh `pdf`, tự xếp hàng mỗi lúc một file và chặn luồng gọi, nên gọi trong `spawn_blocking`.
+**2026-12-25, từ ticket 07.** Dùng `Platform.office.export_pdf(source, format, pdf, timeout)`. Hàm này tự chép bản tạm cạnh `pdf`, tự xếp hàng mỗi lúc một file và chặn luồng gọi, nên gọi trong `spawn_blocking`. Đặt `pdf` trong `tmp/` rồi mới chuyển vào `views/{revision_id}/`: app tắt ngang thì bản chép tạm còn nằm cạnh `pdf`, và chỉ `tmp/` được dọn lúc mở app.
 
 - Đổi lỗi: `NotInstalled` thành `OFFICE_REQUIRED`; `TimedOut` và `Failed` thành `OFFICE_FAILED`.
 - File có password trả `Failed` ngay, không treo. Câu báo của US-10 vẫn phải tự nhận ra password trước khi gọi Office.

@@ -79,6 +79,20 @@ impl Process {
     }
 }
 
+/// Làm tiến trình đứng hẳn, như khi app bị treo.
+#[cfg(test)]
+pub fn suspend(pid: u32) {
+    use windows::Win32::System::Threading::PROCESS_SUSPEND_RESUME;
+    #[link(name = "ntdll", kind = "raw-dylib")]
+    unsafe extern "system" {
+        fn NtSuspendProcess(process: HANDLE) -> i32;
+    }
+    unsafe {
+        let process = OwnedHandle::from_raw_handle(OpenProcess(PROCESS_SUSPEND_RESUME, false, pid).unwrap().0);
+        assert_eq!(NtSuspendProcess(HANDLE(process.as_raw_handle())), 0);
+    }
+}
+
 /// Cửa sổ ngoài cùng, kể cả đang ẩn.
 #[derive(Debug, Clone)]
 pub struct Window {

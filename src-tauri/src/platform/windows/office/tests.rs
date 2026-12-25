@@ -13,9 +13,9 @@ use std::time::{Duration, Instant};
 
 use tempfile::TempDir;
 
-use super::{ComOffice, close, collection, copy_file, image, prog_id, quit, window_class};
+use super::{ComOffice, Job, by_com, close, collection, copy_file, image, prog_id, quit, window_class};
 use crate::platform::windows::com::{Apartment, Limit, Obj};
-use crate::platform::windows::process;
+use crate::platform::windows::process::{self, Process};
 use crate::platform::{OfficeApp, OfficeError, OfficeFormat, OfficePdf};
 
 const ENOUGH: Duration = Duration::from_secs(60);
@@ -56,16 +56,15 @@ fn wait_for(seconds: u64, what: &str, mut check: impl FnMut() -> bool) {
     }
 }
 
-/// Tiến trình của `app` được mở qua COM (cha là svchost), không tính Office do người dùng mở.
-fn pids(app: OfficeApp) -> Vec<u32> {
+/// Tiến trình của `app` được mở qua COM, không tính Office do người dùng mở.
+fn com_pids(app: OfficeApp) -> Vec<u32> {
     let all = process::list().unwrap();
-    let by_com = |p: &process::Entry| all.iter().any(|parent| parent.pid == p.parent && parent.is("svchost.exe"));
-    all.iter().filter(|p| p.is(image(app)) && by_com(p)).map(|p| p.pid).collect()
+    all.iter().filter(|p| p.is(image(app)) && by_com(p, &all)).map(|p| p.pid).collect()
 }
 
 /// Tiến trình cũ hơn được phép mất đi: Word cần vài giây mới thoát hẳn sau lần chạy trước.
 fn no_new_process(app: OfficeApp, before: &[u32]) -> bool {
-    pids(app).iter().all(|pid| before.contains(pid))
+    com_pids(app).iter().all(|pid| before.contains(pid))
 }
 
 /// Người dùng mở một file mẫu bằng chính app Office, như khi bấm đúp trong Explorer.
@@ -149,6 +148,8 @@ fn visible_windows(app: OfficeApp) -> Vec<process::Window> {
 
 const PACKAGE: &str = "http://schemas.openxmlformats.org/package/2006";
 const RELS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+const MAIN: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
 /// Cửa sổ của bản chép do lần chạy test này tạo ra, kể cả đang ẩn.
 fn copy_windows(app: OfficeApp) -> Vec<process::Window> {
@@ -266,6 +267,44 @@ fn word_khong_cap_nhat_link_ngoai() {
     assert_eq!(converted_file(&file, OfficeFormat::Docx), "Noidungcu");
 }
 
+/// Ô A1 lấy giá trị từ `excel.xlsx`, giá trị lưu sẵn trong file là "GIATRICU".
+/// Đã đối chứng: mở qua COM với `UpdateLinks` = 3 thì ô này đổi thành chữ trong `excel.xlsx`.
+#[test]
+#[ignore = "cần Excel và một máy in, kể cả Microsoft Print to PDF"]
+fn excel_khong_cap_nhat_link_ngoai() {
+    let _turn = alone(OfficeApp::Excel);
+    let dir = TempDir::new().unwrap();
+    let file = dir.path().join("co-link.xlsx");
+    let source = sample("excel.xlsx").to_string_lossy().replace('\\', "/");
+    let workbook = format!(
+        r#"<workbook xmlns="{MAIN}" xmlns:r="{RELS}"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets><externalReferences><externalReference r:id="rId2"/></externalReferences></workbook>"#
+    );
+    let sheet = format!(
+        r#"<worksheet xmlns="{MAIN}"><sheetData><row r="1"><c r="A1" t="str"><f>[1]Sheet1!$A$1</f><v>GIATRICU</v></c></row></sheetData></worksheet>"#
+    );
+    let link = format!(
+        r#"<externalLink xmlns="{MAIN}"><externalBook xmlns:r="{RELS}" r:id="rId1"><sheetNames><sheetName val="Sheet1"/></sheetNames><sheetDataSet><sheetData sheetId="0"><row r="1"><cell r="A1" t="str"><v>GIATRICU</v></cell></row></sheetData></sheetDataSet></externalBook></externalLink>"#
+    );
+    let mut workbook_rels = relationships("xl/_rels/workbook.xml.rels", "worksheet", "worksheets/sheet1.xml");
+    let second = format!(
+        r#"<Relationship Id="rId2" Type="{RELS}/externalLink" Target="externalLinks/externalLink1.xml"/></Relationships>"#
+    );
+    replace(&mut workbook_rels.1, "</Relationships>", &second);
+    let mut link_rels =
+        relationships("xl/externalLinks/_rels/externalLink1.xml.rels", "externalLinkPath", &format!("file:///{source}"));
+    replace(&mut link_rels.1, "/></Relationships>", r#" TargetMode="External"/></Relationships>"#);
+    write_package(
+        &file,
+        &[
+            ("xl/workbook.xml", "spreadsheetml.sheet.main", workbook),
+            ("xl/worksheets/sheet1.xml", "spreadsheetml.worksheet", sheet),
+            ("xl/externalLinks/externalLink1.xml", "spreadsheetml.externalLink", link),
+        ],
+        &[workbook_rels, link_rels],
+    );
+    assert_eq!(converted_file(&file, OfficeFormat::Xlsx), "GIATRICU");
+}
+
 /// File có password phải báo lỗi ngay, không treo ở hộp thoại hỏi password cho tới khi hết giờ.
 fn password_is_refused(name: &str, format: OfficeFormat) {
     let dir = TempDir::new().unwrap();
@@ -310,7 +349,7 @@ fn long_docx(dir: &TempDir, paragraphs: usize) -> PathBuf {
 
 fn works_beside_user_file(name: &str, format: OfficeFormat, text: &str) {
     let user = UserFile::open(name, format);
-    let before = pids(format.app());
+    let before = com_pids(format.app());
     let title = user.windows()[0].title.clone();
     assert_eq!(converted(name, format), text);
     assert!(user.is_showing(), "file người dùng đang mở bị đóng");
@@ -359,7 +398,7 @@ fn powerpoint_vua_xong_viec_thi_file_nguoi_dung_mo_ra_van_con() {
 fn word_het_gio_thi_chi_tat_tien_trinh_do_app_mo() {
     let _turn = alone(OfficeApp::Word);
     let user = UserFile::open("word.docx", OfficeFormat::Docx);
-    let before = pids(OfficeApp::Word);
+    let before = com_pids(OfficeApp::Word);
     let dir = TempDir::new().unwrap();
     let file = long_docx(&dir, 30_000);
     let pdf = dir.path().join("layout.pdf");
@@ -376,12 +415,12 @@ fn word_het_gio_thi_chi_tat_tien_trinh_do_app_mo() {
     assert_eq!(left, ["dai.docx"], "còn file tạm hoặc PDF dở dang");
 }
 
-/// Hết giờ khi Word chưa trả lời lần nào: chưa biết tiến trình nào nên không tắt, Word tự thoát khi mở xong.
+/// Hết giờ khi Word còn đang khởi động bình thường: không tắt ngang, Word tự thoát khi mở xong.
 #[test]
 #[ignore = "cần Word"]
 fn word_het_gio_luc_dang_khoi_dong_thi_van_thoat() {
     let _turn = alone(OfficeApp::Word);
-    let before = pids(OfficeApp::Word);
+    let before = com_pids(OfficeApp::Word);
     let dir = TempDir::new().unwrap();
     let pdf = dir.path().join("layout.pdf");
     let result =
@@ -389,6 +428,100 @@ fn word_het_gio_luc_dang_khoi_dong_thi_van_thoat() {
     assert!(matches!(result, Err(OfficeError::TimedOut(OfficeApp::Word))), "{result:?}");
     wait_for(30, "Word do app mở đã thoát", || no_new_process(OfficeApp::Word, &before));
     assert!(!pdf.exists());
+}
+
+/// Chờ Word do app mở hiện ra trong danh sách tiến trình.
+fn hidden_word(before: &[u32]) -> u32 {
+    let end = Instant::now() + Duration::from_secs(10);
+    loop {
+        if let Some(pid) = com_pids(OfficeApp::Word).into_iter().find(|pid| !before.contains(pid)) {
+            return pid;
+        }
+        assert!(Instant::now() < end, "Word ẩn không chạy");
+        sleep(Duration::from_millis(5));
+    }
+}
+
+/// Word treo ngay lúc khởi động, chưa trả lời lần nào: hết giờ thì vẫn phải tắt nó, lần sau vẫn chạy được.
+#[test]
+#[ignore = "cần Word"]
+fn word_treo_luc_khoi_dong_thi_bi_tat() {
+    let _turn = alone(OfficeApp::Word);
+    wait_for(30, "Word của test trước đã thoát", || com_pids(OfficeApp::Word).is_empty());
+    let dir = TempDir::new().unwrap();
+    let pdf = dir.path().join("layout.pdf");
+    let office = ComOffice::default();
+    let export = |timeout| office.export_pdf(&sample("word.docx"), OfficeFormat::Docx, &pdf, timeout);
+
+    let start = Instant::now();
+    let (result, hung) = std::thread::scope(|s| {
+        let first = s.spawn(|| export(Duration::from_secs(3)));
+        let pid = hidden_word(&[]);
+        process::suspend(pid);
+        (first.join().unwrap(), pid)
+    });
+    let took = start.elapsed();
+    let killed = !com_pids(OfficeApp::Word).contains(&hung);
+    if !killed {
+        Process::open(hung).unwrap().kill().unwrap();
+    }
+
+    assert!(matches!(result, Err(OfficeError::TimedOut(OfficeApp::Word))), "{result:?}");
+    assert!(killed, "còn Word bị treo do app mở");
+    assert!(took < Duration::from_secs(18), "mất {took:?}");
+    export(ENOUGH).unwrap();
+    assert_eq!(text_of(&pdf), "QuyểnsáchmẫuWord");
+}
+
+/// Word treo hẳn trong lúc giữ file của người dùng: app không được tắt nó, nhưng hết giờ dọn dẹp thì
+/// phải bỏ qua nó để chuyển được file sau.
+#[test]
+#[ignore = "cần Word"]
+fn word_treo_han_khi_giu_file_nguoi_dung_thi_lan_sau_van_chay() {
+    let _turn = alone(OfficeApp::Word);
+    wait_for(30, "Word của test trước đã thoát", || com_pids(OfficeApp::Word).is_empty());
+    let dir = TempDir::new().unwrap();
+    let file = long_docx(&dir, 30_000);
+    let pdf = dir.path().join("layout.pdf");
+    let office = ComOffice { clean_up_time: Duration::from_secs(2), ..Default::default() };
+
+    let (first, hung, user) = std::thread::scope(|s| {
+        let first = s.spawn(|| office.export_pdf(&file, OfficeFormat::Docx, &pdf, Duration::from_secs(10)));
+        let pid = hidden_word(&[]);
+        // Bấm đúp lúc Word ẩn vừa chạy, như `user_joins_hidden_word`. Đợi tới khi Word đã bận với bản chép
+        // thì file người dùng không vào được Word này nữa, mà mở trong một Word mới sau khi app tắt Word ẩn.
+        sleep(Duration::from_millis(200));
+        let user = UserFile::start_opening("word.docx", OfficeFormat::Docx);
+        let name = user.path.file_stem().unwrap().to_str().unwrap().to_owned();
+        wait_for(20, "file người dùng vào Word ẩn", || {
+            process::windows_of_class(window_class(OfficeApp::Word)).iter().any(|w| w.pid == pid && w.title.contains(&name))
+        });
+        process::suspend(pid);
+        (first.join().unwrap(), pid, user)
+    });
+    let kept = com_pids(OfficeApp::Word).contains(&hung);
+    let second = office.export_pdf(&sample("word.docx"), OfficeFormat::Docx, &pdf, Duration::from_secs(20));
+    let _ = Process::open(hung).and_then(|p| p.kill());
+    drop(user);
+
+    assert!(matches!(first, Err(OfficeError::TimedOut(OfficeApp::Word))), "{first:?}");
+    assert!(kept, "Word đang giữ file người dùng bị tắt");
+    second.unwrap();
+    assert_eq!(text_of(&pdf), "QuyểnsáchmẫuWord");
+}
+
+/// Windows ẩn đuôi file (mặc định của Windows) thì tiêu đề cửa sổ có thể không có đuôi.
+#[test]
+fn nhan_ra_cua_so_cua_ban_chep_du_co_duoi_file_hay_khong() {
+    let dir = TempDir::new().unwrap();
+    let job = Job::new(OfficeFormat::Docx, &dir.path().join("layout.pdf"), ENOUGH, ENOUGH).unwrap();
+    let copy = job.copy.file_name().unwrap().to_str().unwrap();
+    let stem = job.copy.file_stem().unwrap().to_str().unwrap();
+    for own in [format!("{copy} - Word"), format!("{stem} - Word"), format!("{stem}  -  Read-Only - Word"), "Word".into()] {
+        assert!(!job.is_user_title(&own), "{own}");
+    }
+    assert!(job.is_user_title("Luan van.docx - Word"));
+    assert!(job.is_user_title("Luan van - Word"));
 }
 
 /// Bị tắt ngang thì lần sau Word tự mở lại file đang dở. Bản chép tạm của app không được hiện ra như vậy.
@@ -532,7 +665,7 @@ fn user_joins_hidden_word(paragraphs: usize, timeout: Duration) -> Result<(), Of
     let dir = TempDir::new().unwrap();
     let file = long_docx(&dir, paragraphs);
     let pdf = dir.path().join("layout.pdf");
-    let before = pids(OfficeApp::Word);
+    let before = com_pids(OfficeApp::Word);
     let (result, user) = std::thread::scope(|s| {
         let export = s.spawn(|| ComOffice::default().export_pdf(&file, OfficeFormat::Docx, &pdf, timeout));
         wait_for(10, "Word ẩn đã chạy", || !no_new_process(OfficeApp::Word, &before));
@@ -552,7 +685,9 @@ fn user_joins_hidden_word(paragraphs: usize, timeout: Duration) -> Result<(), Of
     user.windows().iter().for_each(process::Window::close);
     sleep(Duration::from_secs(2));
     assert!(user.is_showing(), "Word đóng file chưa lưu mà không hỏi");
-    process::windows_of_class("NUIDialog").iter().filter(|w| w.visible).for_each(process::Window::close);
+    let word = user.windows()[0].pid;
+    let dialogs = process::windows_of_class("NUIDialog");
+    dialogs.iter().filter(|w| w.visible && w.pid == word).for_each(process::Window::close);
     user.with_word_window(|doc| doc.set("Saved", true));
     result
 }
@@ -574,7 +709,6 @@ fn word_het_gio_thi_khong_dong_file_nguoi_dung_vua_mo() {
 fn long_xlsx(dir: &TempDir, rows: usize) -> PathBuf {
     let file = dir.path().join("dai.xlsx");
     let row = format!("<row>{}</row>", r#"<c t="inlineStr"><is><t>Mot o chu trong bang tinh</t></is></c>"#.repeat(10));
-    const MAIN: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     let sheet = format!(r#"<worksheet xmlns="{MAIN}"><sheetData>{}</sheetData></worksheet>"#, row.repeat(rows));
     let workbook = format!(
         r#"<workbook xmlns="{MAIN}" xmlns:r="{RELS}"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>"#
@@ -595,7 +729,7 @@ fn long_xlsx(dir: &TempDir, rows: usize) -> PathBuf {
 fn excel_het_gio_thi_chi_tat_tien_trinh_do_app_mo() {
     let _turn = alone(OfficeApp::Excel);
     let user = UserFile::open("excel.xlsx", OfficeFormat::Xlsx);
-    let before = pids(OfficeApp::Excel);
+    let before = com_pids(OfficeApp::Excel);
     let dir = TempDir::new().unwrap();
     let file = long_xlsx(&dir, 300_000);
 
@@ -611,23 +745,23 @@ fn excel_het_gio_thi_chi_tat_tien_trinh_do_app_mo() {
 #[ignore = "cần PowerPoint"]
 fn powerpoint_het_gio_thi_tat_tien_trinh_do_app_mo() {
     let _turn = alone(OfficeApp::PowerPoint);
-    wait_for(30, "PowerPoint của test trước đã thoát", || pids(OfficeApp::PowerPoint).is_empty());
+    wait_for(30, "PowerPoint của test trước đã thoát", || com_pids(OfficeApp::PowerPoint).is_empty());
     let dir = TempDir::new().unwrap();
     let file = long_pptx(&dir, 2_000);
     let pdf = dir.path().join("layout.pdf");
     let result = ComOffice::default().export_pdf(&file, OfficeFormat::Pptx, &pdf, Duration::from_millis(2500));
     assert!(matches!(result, Err(OfficeError::TimedOut(OfficeApp::PowerPoint))), "{result:?}");
-    assert!(pids(OfficeApp::PowerPoint).is_empty(), "còn tiến trình PowerPoint do app mở");
+    assert!(com_pids(OfficeApp::PowerPoint).is_empty(), "còn tiến trình PowerPoint do app mở");
 }
 
 /// Đang chạy một mình thì xong việc là Office thoát, dù chuyển được hay không.
 fn leaves_nothing_running(name: &str, format: OfficeFormat) {
     let app = format.app();
     let _turn = alone(app);
-    wait_for(30, "Office của test trước đã thoát", || pids(app).is_empty());
+    wait_for(30, "Office của test trước đã thoát", || com_pids(app).is_empty());
     let dir = TempDir::new().unwrap();
     let _ = ComOffice::default().export_pdf(&sample(name), format, &dir.path().join("layout.pdf"), ENOUGH);
-    wait_for(30, "Office do app mở đã thoát", || pids(app).is_empty());
+    wait_for(30, "Office do app mở đã thoát", || com_pids(app).is_empty());
 }
 
 #[test]
@@ -661,12 +795,12 @@ fn word_giu_nguyen_cai_dat_cap_nhat_link_cua_nguoi_dung() {
         on
     };
     let before = updates_links();
-    let own = pids(OfficeApp::Word);
+    let own = com_pids(OfficeApp::Word);
     let dir = TempDir::new().unwrap();
     ComOffice::default()
         .export_pdf(&sample("word.docx"), OfficeFormat::Docx, &dir.path().join("layout.pdf"), ENOUGH)
         .unwrap();
-    wait_for(30, "Word đã thoát và lưu cài đặt", || no_new_process(OfficeApp::Word, &own) || pids(OfficeApp::Word).is_empty());
+    wait_for(30, "Word đã thoát và lưu cài đặt", || no_new_process(OfficeApp::Word, &own) || com_pids(OfficeApp::Word).is_empty());
     assert_eq!(updates_links(), before);
 }
 
