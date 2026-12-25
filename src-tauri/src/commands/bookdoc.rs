@@ -29,8 +29,11 @@ pub fn find_original(revision_id: i64) -> Option<Original> {
 }
 
 /// Mỗi lần trả tối đa 8 MiB. Xin nhiều hơn thì nhận một phần, `Content-Range` cho biết phần nào.
-/// Nhờ vậy một request không bao giờ nạp cả file 300 MB vào bộ nhớ.
 pub const MAX_RANGE: u64 = 8 * 1024 * 1024;
+
+/// Request không có Range (ví dụ `<img>`) chỉ được trả cả file khi file không quá 32 MiB.
+/// File lớn hơn phải đọc từng đoạn. Nhờ vậy không request nào nạp cả file 300 MB vào bộ nhớ.
+pub const MAX_WHOLE: u64 = 32 * 1024 * 1024;
 
 /// Trả lời một request tới `bookdoc://`.
 pub fn respond(
@@ -53,12 +56,18 @@ pub fn respond(
             res
         }
     };
+    let h = res.headers_mut();
+    // File gốc là nội dung lạ: không cho trình duyệt đoán lại loại file, và nếu bị mở thẳng
+    // (ví dụ SVG) thì chạy trong sandbox, không có script.
+    h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("sandbox"));
     allow_app_origin(&mut res, req, app_origin);
     res
 }
 
-/// Chỉ cửa sổ app (origin `app_origin`) đọc được nội dung và header `Content-Range`.
-/// Khung đọc là iframe sandbox, origin "null", nên không đọc được bằng `fetch`.
+/// Chỉ cửa sổ app (origin `app_origin`) đọc được nội dung và header `Content-Range` bằng `fetch`.
+/// Khung đọc là iframe sandbox, origin "null", nên không đọc được bằng `fetch`. Nó vẫn tải được qua
+/// `<img>` hay `<video>`; chặn việc đó là CSP của Bản đọc (ticket 13).
 fn allow_app_origin(res: &mut Response<Vec<u8>>, req: &Request<Vec<u8>>, app_origin: &str) {
     let h = res.headers_mut();
     h.insert(header::VARY, HeaderValue::from_static("Origin"));
@@ -73,23 +82,26 @@ fn serve(req: &Request<Vec<u8>>, find: &impl Fn(i64) -> Option<Original>) -> Res
     let not_found = || Failure::new(StatusCode::NOT_FOUND, ApiError::bookdoc_not_found(req.uri().path()));
     let id = revision_id(req.uri().path()).ok_or_else(not_found)?;
     let original = find(id).ok_or_else(not_found)?;
-    let read_failed = |e| Failure::read(id, e);
+    let read_failed = |e| Failure::from_read_error(id, e);
     let total = files::len(&original.path).map_err(read_failed)?;
-    let ok = Response::builder()
+    let headers = Response::builder()
         .header(header::CONTENT_TYPE, &original.mime)
         .header(header::ACCEPT_RANGES, "bytes");
-    let Some(range) = req.headers().get(header::RANGE) else {
-        let (body, _) = files::read_range(&original.path, 0, total).map_err(read_failed)?;
-        return Ok(ok.status(StatusCode::OK).header(header::CONTENT_LENGTH, body.len()).body(body).expect("header hợp lệ"));
+    let range = match req.headers().get(header::RANGE) {
+        Some(value) => value.to_str().unwrap_or(""),
+        None if total <= MAX_WHOLE => {
+            let body = files::read_range(&original.path, 0, total).map_err(read_failed)?;
+            return Ok(headers
+                .status(StatusCode::OK)
+                .header(header::CONTENT_LENGTH, body.len())
+                .body(body)
+                .expect("header hợp lệ"));
+        }
+        None => return Err(Failure::range_invalid("", total)),
     };
-    let range = range.to_str().unwrap_or("");
-    let (start, end) = parse_range(range, total).ok_or_else(|| Failure {
-        status: StatusCode::RANGE_NOT_SATISFIABLE,
-        content_range: Some(format!("bytes */{total}")),
-        error: ApiError::range_invalid(range, total),
-    })?;
-    let (body, _) = files::read_range(&original.path, start, end - start + 1).map_err(read_failed)?;
-    Ok(ok
+    let (start, end) = parse_range(range, total).ok_or_else(|| Failure::range_invalid(range, total))?;
+    let body = files::read_range(&original.path, start, end - start + 1).map_err(read_failed)?;
+    Ok(headers
         .status(StatusCode::PARTIAL_CONTENT)
         .header(header::CONTENT_RANGE, format!("bytes {start}-{end}/{total}"))
         .header(header::CONTENT_LENGTH, body.len())
@@ -97,13 +109,18 @@ fn serve(req: &Request<Vec<u8>>, find: &impl Fn(i64) -> Option<Original>) -> Res
         .expect("header hợp lệ"))
 }
 
-/// `revision_id` trong đường dẫn `/original/{revision_id}`. Chỉ nhận chữ số.
+/// `revision_id` trong đường dẫn `/original/{revision_id}`.
 fn revision_id(path: &str) -> Option<i64> {
-    let id = path.strip_prefix("/original/")?;
-    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) {
+    let id = digits(path.strip_prefix("/original/")?)?;
+    i64::try_from(id).ok()
+}
+
+/// Số viết bằng chữ số thập phân, không dấu, không khoảng trắng.
+fn digits(s: &str) -> Option<u64> {
+    if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
-    id.parse().ok()
+    s.parse().ok()
 }
 
 /// Request không trả được: mã HTTP, kèm lỗi dạng `{code, message, details}` làm nội dung.
@@ -119,11 +136,21 @@ impl Failure {
     }
 
     /// Lỗi khi đọc File gốc của bản `revision_id`: file mất là `ORIGINAL_DAMAGED`, lỗi khác là `IO_ERROR`.
-    fn read(revision_id: i64, e: files::FileError) -> Self {
+    fn from_read_error(revision_id: i64, e: files::FileError) -> Self {
         if e.is_not_found() {
             Failure::new(StatusCode::NOT_FOUND, ApiError::original_missing(revision_id))
         } else {
             Failure::new(StatusCode::INTERNAL_SERVER_ERROR, services::Error::from(e).into())
+        }
+    }
+
+    /// 416 kèm độ dài file, để bên gọi biết xin lại đoạn nào. `range` rỗng là request không có Range
+    /// mà file quá `MAX_WHOLE`.
+    fn range_invalid(range: &str, total: u64) -> Self {
+        Failure {
+            status: StatusCode::RANGE_NOT_SATISFIABLE,
+            content_range: Some(format!("bytes */{total}")),
+            error: ApiError::range_invalid(range, total),
         }
     }
 
@@ -142,20 +169,15 @@ impl Failure {
 
 /// Đọc header `Range` dạng `bytes=a-b`, `bytes=a-` hoặc `bytes=-n` (n byte cuối) với file dài `total`.
 /// Trả về đoạn `[start, end]` tính cả hai đầu, đã cắt theo cuối file và theo `MAX_RANGE`.
-/// `None` khi sai dạng, có nhiều đoạn, hoặc đoạn nằm ngoài file.
+/// `None` khi sai dạng, có nhiều đoạn, hoặc đoạn nằm ngoài file. RFC 9110 cho phép bỏ qua Range sai dạng
+/// rồi trả cả file; ở đây báo 416 thay vào, để không bao giờ phải nạp cả file lớn.
 fn parse_range(value: &str, total: u64) -> Option<(u64, u64)> {
     let (first, last) = value.trim().strip_prefix("bytes=")?.split_once('-')?;
-    let num = |s: &str| -> Option<u64> {
-        if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
-            return None;
-        }
-        s.parse().ok()
-    };
     let (start, end) = match (first.is_empty(), last.is_empty()) {
-        (false, false) => (num(first)?, num(last)?),
-        (false, true) => (num(first)?, u64::MAX),
+        (false, false) => (digits(first)?, digits(last)?),
+        (false, true) => (digits(first)?, u64::MAX),
         (true, false) => {
-            let n = num(last)?;
+            let n = digits(last)?;
             if n == 0 {
                 return None;
             }
@@ -280,7 +302,7 @@ mod tests {
     }
 
     #[test]
-    fn khong_co_range_thi_tra_ca_file() {
+    fn khong_co_range_thi_tra_ca_file_neu_file_nho() {
         let f = sample(1000);
         let res = respond(&get("http://bookdoc.localhost/original/7", None), APP, only_7(&f));
 
@@ -289,6 +311,29 @@ mod tests {
         assert_eq!(res.body()[999], (999 % 251) as u8);
         assert_eq!(header_of(&res, header::ACCEPT_RANGES), "bytes");
         assert_eq!(header_of(&res, header::CONTENT_RANGE), "");
+    }
+
+    #[test]
+    fn khong_co_range_ma_file_lon_thi_khong_nap_ca_file() {
+        let f = sample(MAX_WHOLE as usize + 1);
+        let res = respond(&get("http://bookdoc.localhost/original/7", None), APP, only_7(&f));
+
+        assert_eq!(res.status(), StatusCode::RANGE_NOT_SATISFIABLE);
+        assert_eq!(header_of(&res, header::CONTENT_RANGE), format!("bytes */{}", MAX_WHOLE + 1));
+        assert_eq!(error_of(&res)["code"], "VALIDATION_ERROR");
+    }
+
+    #[test]
+    fn noi_dung_khong_chay_duoc_script_khi_mo_thang() {
+        let f = sample(10);
+        for res in [
+            respond(&get("http://bookdoc.localhost/original/7", Some("bytes=0-1")), APP, only_7(&f)),
+            respond(&get("http://bookdoc.localhost/original/7", None), APP, only_7(&f)),
+            respond(&get("http://bookdoc.localhost/original/8", None), APP, only_7(&f)),
+        ] {
+            assert_eq!(header_of(&res, header::X_CONTENT_TYPE_OPTIONS), "nosniff");
+            assert_eq!(header_of(&res, header::CONTENT_SECURITY_POLICY), "sandbox");
+        }
     }
 
     #[test]

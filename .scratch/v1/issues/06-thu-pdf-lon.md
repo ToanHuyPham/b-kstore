@@ -59,4 +59,21 @@ Start-Process "$env:LOCALAPPDATA\BookStore-dev\target\release\bookstore.exe"
 .\scripts\do-pdf-thu.ps1 -Giay 45
 ```
 
-Thời gian Trang đầu và số MB đã đọc hiện ở đầu cửa sổ. Build lại bình thường (`npm run tauri build`) trước khi cài bản thật, để bỏ feature `thu-pdf`.
+Thời gian Trang đầu và số MB đã đọc hiện ở đầu cửa sổ. Xong thì gỡ biến rồi mới build bản thật, nếu không trang đo sẽ thay cả app trong bộ cài:
+
+```powershell
+Remove-Item Env:VITE_THU_PDF, Env:VITE_THU_PDF_RECYCLE_MB, Env:BOOKSTORE_THU_PDF, Env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS -ErrorAction SilentlyContinue
+npm run tauri build
+```
+
+**2026-12-25, sau code review.** Đã sửa:
+- Request không có Range chỉ được trả cả file khi file không quá 32 MiB (`MAX_WHOLE`). File lớn hơn thì trả 416 kèm độ dài, phải đọc từng đoạn. Trước đó request không có Range nạp cả file 300 MB.
+- Mọi response có `X-Content-Type-Options: nosniff` và `Content-Security-Policy: sandbox`, để File gốc mở thẳng (ví dụ SVG) không chạy được script.
+- Trang đo chỉ bật khi `VITE_THU_PDF` đúng bằng `1`; cách đo có thêm bước gỡ biến.
+- Câu báo lỗi dùng "Tài liệu" thay "file"; gộp hàm đọc chữ số; `read_range` chỉ trả nội dung.
+
+Để lại, kèm lý do:
+- Khung đọc vẫn tải được File gốc qua `<img>` hay `<video>`, vì request kiểu này không có header Origin và đến từ cùng WebView với cửa sổ chính, Rust không phân biệt được. Lớp chặn là sandbox và CSP của Bản đọc (ticket 13). Ticket 11 và 13 cần nhớ việc này.
+- Protocol gọi thẳng `files::` và tự đổi lỗi đọc file ra `ORIGINAL_DAMAGED`. Khi có `library.db` (ticket 08, 10), phần tra `revisions` và kiểm File gốc chuyển xuống `services/`.
+- pdf.js 6 không còn option `isEvalSupported`, và không có `eval` hay `new Function` trong bản build; CSP cũng không có `unsafe-eval`.
+- Ảnh lớn hơn 32 MiB mà hiện bằng `<img>` (ticket 11) phải đọc từng đoạn rồi tạo blob, hoặc nâng `MAX_WHOLE`.

@@ -37,6 +37,7 @@ impl ApiError {
 
 impl ApiError {
     /// Header `Range` sai dạng, có nhiều đoạn, hoặc xin đoạn nằm ngoài file dài `total` byte.
+    /// `range` rỗng là request không có Range tới một file quá lớn để trả một lần.
     pub fn range_invalid(range: &str, total: u64) -> Self {
         ApiError {
             code: ErrorCode::ValidationError,
@@ -58,7 +59,7 @@ impl ApiError {
     pub fn bookdoc_not_found(path: &str) -> Self {
         ApiError {
             code: ErrorCode::NotFound,
-            message: "Không tìm thấy file này trong Thư viện.".into(),
+            message: "Không tìm thấy Tài liệu này trong Thư viện.".into(),
             details: Some(json!({ "path": path })),
         }
     }

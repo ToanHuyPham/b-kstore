@@ -47,15 +47,13 @@ pub fn len(path: &Path) -> Result<u64, FileError> {
         .map_err(|source| FileError::Io { path: path.to_owned(), source })
 }
 
-/// Một đoạn của file: `len` byte từ vị trí `start`, cùng độ dài cả file.
-/// Đọc thiếu nếu file ngắn hơn `start + len`.
-pub fn read_range(path: &Path, start: u64, len: u64) -> Result<(Vec<u8>, u64), FileError> {
+/// Một đoạn của file: `len` byte từ vị trí `start`. Đọc thiếu nếu file ngắn hơn `start + len`.
+pub fn read_range(path: &Path, start: u64, len: u64) -> Result<Vec<u8>, FileError> {
     use std::io::{Read, Seek, SeekFrom};
     let io = |source| FileError::Io { path: path.to_owned(), source };
     let mut file = std::fs::File::open(path).map_err(io)?;
-    let total = file.metadata().map_err(io)?.len();
     file.seek(SeekFrom::Start(start)).map_err(io)?;
-    let mut buf = Vec::with_capacity(len.min(total.saturating_sub(start)) as usize);
+    let mut buf = Vec::with_capacity(usize::try_from(len).unwrap_or(0));
     file.take(len).read_to_end(&mut buf).map_err(io)?;
-    Ok((buf, total))
+    Ok(buf)
 }
