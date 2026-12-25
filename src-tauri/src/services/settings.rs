@@ -34,6 +34,12 @@ pub struct SettingsChange {
 pub(super) const TRASH_DAYS: (&str, u32) = ("trash_days", 30);
 /// Ảnh bìa tối đa bao nhiêu MB.
 pub(super) const MAX_COVER_MB: (&str, u64) = ("max_cover_mb", 10);
+/// Mỗi lần Thêm file tối đa bao nhiêu file (US-09).
+pub(super) const MAX_FILES_PER_IMPORT: (&str, usize) = ("max_files_per_import", 100);
+/// File thêm vào tối đa bao nhiêu MB, trừ âm thanh và video (US-10).
+pub(super) const MAX_FILE_MB: (&str, u64) = ("max_file_mb", 300);
+/// Thêm file xong phải còn ít nhất bấy nhiêu GB trống (US-13).
+pub(super) const MIN_FREE_GB: (&str, u64) = ("min_free_gb", 2);
 const BOOKS_SORT: &str = "books_sort";
 
 /// Giá trị của `key`, hoặc `default` khi chưa lưu. Giá trị lưu sai dạng cũng coi như chưa lưu.

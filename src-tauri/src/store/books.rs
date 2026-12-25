@@ -56,6 +56,9 @@ pub struct DocumentRow {
     pub id: i64,
     pub section_id: i64,
     pub title: String,
+    /// Loại file của bản đang dùng. `None` khi Tài liệu chưa có bản nào.
+    pub kind: Option<String>,
+    pub page_count: Option<i64>,
     pub last_read_at: Option<String>,
     pub finished_at: Option<String>,
 }
@@ -275,8 +278,9 @@ pub fn set_section_positions(c: &Connection, ids: &[i64]) -> rusqlite::Result<()
 /// Tài liệu đang dùng của một Sách, theo thứ tự Mục rồi thứ tự trong Mục.
 pub fn documents(c: &Connection, book_id: i64) -> rusqlite::Result<Vec<DocumentRow>> {
     let mut stmt = c.prepare(
-        "SELECT d.id, d.section_id, d.title, r.last_read_at, r.finished_at
+        "SELECT d.id, d.section_id, d.title, v.kind, v.page_count, r.last_read_at, r.finished_at
          FROM documents d JOIN sections s ON s.id = d.section_id
+         LEFT JOIN revisions v ON v.document_id = d.id AND v.trash_id IS NULL
          LEFT JOIN reading_states r ON r.document_id = d.id
          WHERE s.book_id = ?1 AND s.trash_id IS NULL AND d.trash_id IS NULL
          ORDER BY s.position, s.id, d.position, d.id",
@@ -286,8 +290,10 @@ pub fn documents(c: &Connection, book_id: i64) -> rusqlite::Result<Vec<DocumentR
             id: r.get(0)?,
             section_id: r.get(1)?,
             title: r.get(2)?,
-            last_read_at: r.get(3)?,
-            finished_at: r.get(4)?,
+            kind: r.get(3)?,
+            page_count: r.get(4)?,
+            last_read_at: r.get(5)?,
+            finished_at: r.get(6)?,
         })
     })?
     .collect()
@@ -347,11 +353,15 @@ pub fn insert_blob(c: &Connection, hash: &str, size_bytes: u64) -> rusqlite::Res
     Ok(())
 }
 
-/// Xóa dòng `blobs` nếu không còn gì trỏ tới, kể cả Sách trong Thùng rác.
+/// Xóa dòng `blobs` nếu không còn Sách hay bản file nào trỏ tới, kể cả thứ nằm trong Thùng rác.
 /// Trả về `true` khi đã xóa, lúc đó bên gọi xóa file sau khi COMMIT.
-// Ticket 10 thêm điều kiện: không còn dòng `revisions` nào trỏ tới.
 pub fn delete_blob_if_unused(c: &Connection, hash: &str) -> rusqlite::Result<bool> {
-    let n = c.execute("DELETE FROM blobs WHERE hash = ?1 AND NOT EXISTS (SELECT 1 FROM books WHERE cover_hash = ?1)", [hash])?;
+    let n = c.execute(
+        "DELETE FROM blobs WHERE hash = ?1
+           AND NOT EXISTS (SELECT 1 FROM books WHERE cover_hash = ?1)
+           AND NOT EXISTS (SELECT 1 FROM revisions WHERE blob_hash = ?1)",
+        [hash],
+    )?;
     Ok(n > 0)
 }
 

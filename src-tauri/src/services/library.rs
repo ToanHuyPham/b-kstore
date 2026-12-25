@@ -1,11 +1,13 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
 use super::Error;
+use super::import::Imports;
 use crate::files::{self, FileError};
-use crate::platform::{CloudFolders, LibraryLock, LibraryLockGuard};
+use crate::platform::{CloudFolders, DiskSpace, LibraryLock, LibraryLockGuard};
 use crate::store::{self, Db, StoreError};
 
 /// Màn hình app mở ra lúc khởi động, hoặc sau khi tạo, mở Thư viện.
@@ -35,6 +37,7 @@ pub struct Surroundings {
     pub home_dir: Option<PathBuf>,
     pub lock: Box<dyn LibraryLock>,
     pub cloud: Box<dyn CloudFolders>,
+    pub disk: Arc<dyn DiskSpace>,
 }
 
 /// Một lần chạy app: mỗi lúc chỉ có tối đa một Thư viện đang mở.
@@ -50,24 +53,59 @@ pub struct Library {
     pub(super) db: Db,
     /// `request_id` của các lần Tạo Sách đã xong, để bấm Tạo hai lần vẫn chỉ có một Sách.
     pub(super) created_books: HashMap<String, i64>,
+    /// File đang thêm dở.
+    pub(super) imports: Imports,
+    pub(super) disk: Arc<dyn DiskSpace>,
     _lock: LibraryLockGuard,
 }
 
 impl Library {
-    fn new(path: &Path, db: Db, lock: LibraryLockGuard) -> Self {
-        Library { path: path.to_owned(), db, created_books: HashMap::new(), _lock: lock }
+    /// Mở xong thì dọn phần dở của lần tắt app giữa chừng (US-13).
+    fn new(path: &Path, db: Db, lock: LibraryLockGuard, disk: Arc<dyn DiskSpace>) -> Self {
+        let library =
+            Library { path: path.to_owned(), db, created_books: HashMap::new(), imports: Imports::default(), disk, _lock: lock };
+        library.clean_leftovers();
+        library
     }
 
-    /// Thư viện mới tạo trong `path`, không khóa. Chỉ cho test của `services/`.
+    /// Thư viện mới tạo trong `path`, không khóa, ổ đĩa còn nhiều chỗ. Chỉ cho test của `services/`.
     #[cfg(test)]
     pub(super) fn create_for_test(path: &Path) -> Self {
-        Library::new(path, Db::create(path).unwrap(), Box::new(()))
+        Library::new(path, Db::create(path).unwrap(), Box::new(()), Arc::new(test_disk::Plenty))
     }
 
     /// Mở lại Thư viện ở `path`, như lần mở app sau. Chỉ cho test của `services/`.
     #[cfg(test)]
     pub(super) fn reopen_for_test(path: &Path) -> Self {
-        Library::new(path, Db::open(path).unwrap(), Box::new(()))
+        Library::new(path, Db::open(path).unwrap(), Box::new(()), Arc::new(test_disk::Plenty))
+    }
+
+    /// Như `reopen_for_test`, với ổ đĩa giả `disk`.
+    #[cfg(test)]
+    pub(super) fn reopen_with_disk_for_test(path: &Path, disk: Arc<dyn DiskSpace>) -> Self {
+        Library::new(path, Db::open(path).unwrap(), Box::new(()), disk)
+    }
+}
+
+/// Ổ đĩa giả cho test.
+#[cfg(test)]
+pub(super) mod test_disk {
+    use std::path::Path;
+
+    /// Còn rất nhiều chỗ.
+    pub struct Plenty;
+    impl crate::platform::DiskSpace for Plenty {
+        fn free_bytes(&self, _: &Path) -> std::io::Result<u64> {
+            Ok(u64::MAX / 2)
+        }
+    }
+
+    /// Còn đúng `0` byte.
+    pub struct Free(pub u64);
+    impl crate::platform::DiskSpace for Free {
+        fn free_bytes(&self, _: &Path) -> std::io::Result<u64> {
+            Ok(self.0)
+        }
     }
 }
 
@@ -111,9 +149,10 @@ impl LibrarySession {
         check_new_library_dir(path)?;
         files::create_dir(path).map_err(|_| Error::DirNotWritable(path.to_owned()))?;
         let lock = self.lock(path)?;
+        let disk = Arc::clone(&self.around.disk);
         let created = Db::create(path)
             .map_err(|e| store_error(path, e))
-            .and_then(|db| self.enter(Library::new(path, db, lock)));
+            .and_then(|db| self.enter(Library::new(path, db, lock, disk)));
         if created.is_err() {
             // Thư mục trống và đã khóa được, nên library.db trong đó là của lần tạo hỏng này.
             // Để lại thì bấm Tạo lần nữa sẽ bị báo thư mục đang có file khác.
@@ -160,7 +199,7 @@ impl LibrarySession {
         store::inspect(path).map_err(|e| store_error(path, e))?;
         let lock = self.lock(path)?;
         let db = Db::open(path).map_err(|e| store_error(path, e))?;
-        Ok(Library::new(path, db, lock))
+        Ok(Library::new(path, db, lock, Arc::clone(&self.around.disk)))
     }
 
     fn lock(&self, path: &Path) -> Result<LibraryLockGuard, Error> {
@@ -286,6 +325,7 @@ mod tests {
                 home_dir: Some(self.path("home")),
                 lock: Box::new(self.lock.clone()),
                 cloud: Box::new(FakeOneDrive(self.path("OneDrive"))),
+                disk: Arc::new(test_disk::Plenty),
             })
         }
 
@@ -602,6 +642,17 @@ mod tests {
         path
     }
 
+    /// Câu SQL xóa mọi bảng của một Thư viện mới tạo, bảng tạo sau xóa trước.
+    fn drop_all_tables(m: &Machine) -> String {
+        let dir = m.path("mau");
+        std::fs::create_dir_all(&dir).unwrap();
+        drop(store::Db::create(&dir).unwrap());
+        let conn = rusqlite::Connection::open(dir.join("library.db")).unwrap();
+        let mut stmt = conn.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY rowid DESC").unwrap();
+        let names: Vec<String> = stmt.query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect();
+        names.iter().map(|n| format!("DROP TABLE {n};")).collect()
+    }
+
     fn user_version(db: &Path) -> i64 {
         let conn = rusqlite::Connection::open(db).unwrap();
         conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap()
@@ -610,12 +661,8 @@ mod tests {
     #[test]
     fn mo_thu_vien_cu_thi_chep_library_db_roi_moi_nang_cap() {
         let m = Machine::new();
-        // Bản 0 chưa có bảng nào. Xóa theo thứ tự khóa ngoại.
-        let path = library_at_version_0(
-            &m,
-            "DROP TABLE reading_states; DROP TABLE documents; DROP TABLE sections; DROP TABLE book_tags;
-             DROP TABLE tags; DROP TABLE books; DROP TABLE trash_items; DROP TABLE blobs; DROP TABLE settings;",
-        );
+        // Bản 0 chưa có bảng nào. Xóa mọi bảng mà các migration đã tạo, kể cả của migration thêm sau này.
+        let path = library_at_version_0(&m, &drop_all_tables(&m));
         let fresh = m.path("moi");
         std::fs::create_dir_all(&fresh).unwrap();
         drop(store::Db::create(&fresh).unwrap());

@@ -151,6 +151,111 @@ fn io(path: &Path) -> impl FnOnce(std::io::Error) -> FileError + '_ {
     move |source| FileError::Io { path: path.to_owned(), source }
 }
 
+/// Thư mục file đang thêm dở, dọn mỗi lần mở Thư viện.
+pub fn tmp_dir(library_dir: &Path) -> PathBuf {
+    library_dir.join("tmp")
+}
+
+/// Lỗi khi chép một file của người dùng vào `tmp/`.
+#[derive(Debug, thiserror::Error)]
+pub enum CopyError {
+    /// Không đọc được file nguồn: đang bị app khác khóa, chưa tải về từ OneDrive, ổ bị rút ra.
+    #[error("không đọc được {path}: {source}")]
+    Read { path: PathBuf, source: std::io::Error },
+    /// Không ghi được vào `tmp/` của Thư viện.
+    #[error(transparent)]
+    Write(FileError),
+}
+
+/// File đã chép vào `tmp/`, đã đẩy xuống đĩa.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Copied {
+    pub path: PathBuf,
+    pub sha256: String,
+    pub len: u64,
+}
+
+/// Chép `src` vào một file mới trong `dir`, vừa chép vừa tính SHA-256, rồi đẩy xuống đĩa.
+/// `src` chỉ được đọc. Lỗi giữa chừng thì không để lại file dở.
+pub fn copy_hashing(src: &Path, dir: &Path) -> Result<Copied, CopyError> {
+    use std::io::Read;
+    let read = |source| CopyError::Read { path: src.to_owned(), source };
+    let mut input = std::fs::File::open(src).map_err(read)?;
+    create_dir(dir).map_err(CopyError::Write)?;
+    let mut out = tempfile::Builder::new().prefix("import-").tempfile_in(dir).map_err(|e| CopyError::Write(io(dir)(e)))?;
+    let mut hasher = Sha256::new();
+    let mut buf = vec![0u8; 1 << 20];
+    let mut len = 0u64;
+    loop {
+        let n = match input.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+            Err(e) => return Err(read(e)),
+        };
+        hasher.update(&buf[..n]);
+        out.write_all(&buf[..n]).map_err(|e| CopyError::Write(io(out.path())(e)))?;
+        len += n as u64;
+    }
+    out.as_file().sync_all().map_err(|e| CopyError::Write(io(out.path())(e)))?;
+    let (_, path) = out.keep().map_err(|e| CopyError::Write(io(dir)(e.error)))?;
+    let sha256 = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    Ok(Copied { path, sha256, len })
+}
+
+/// Đưa file đã chép vào `tmp/` thành File gốc `hash`: chuyển sang `originals/` rồi đặt chỉ đọc.
+/// Đã có File gốc này thì chỉ bỏ file trong `tmp/`. Trả về `true` khi vừa tạo File gốc mới.
+pub fn promote_to_original(library_dir: &Path, tmp: &Path, hash: &str) -> Result<bool, FileError> {
+    let target = original_path(library_dir, hash);
+    if target.is_file() {
+        remove(tmp)?;
+        return Ok(false);
+    }
+    create_dir(target.parent().expect("File gốc luôn nằm trong originals/"))?;
+    std::fs::rename(tmp, &target).map_err(io(&target))?;
+    let mut perms = std::fs::metadata(&target).map_err(io(&target))?.permissions();
+    perms.set_readonly(true);
+    std::fs::set_permissions(&target, perms).map_err(io(&target))?;
+    Ok(true)
+}
+
+/// Xóa mọi thứ bên trong `dir`, giữ lại chính `dir`. Không có `dir` thì thôi.
+/// Thứ không xóa được thì bỏ qua và báo lại.
+pub fn clear_dir(dir: &Path) -> Vec<FileError> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut errors = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let removed = if path.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
+        if let Err(source) = removed {
+            errors.push(FileError::Io { path, source });
+        }
+    }
+    errors
+}
+
+/// Mã băm của mọi File gốc đang nằm trong `originals/`. File có tên lạ thì bỏ qua.
+pub fn original_hashes(library_dir: &Path) -> Vec<String> {
+    let root = library_dir.join("originals");
+    let Ok(dirs) = std::fs::read_dir(&root) else {
+        return Vec::new();
+    };
+    let mut hashes = Vec::new();
+    for dir in dirs.flatten() {
+        let Ok(entries) = std::fs::read_dir(dir.path()) else { continue };
+        for entry in entries.flatten() {
+            let Ok(name) = entry.file_name().into_string() else { continue };
+            let is_hash = name.len() == 64 && name.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+            if is_hash && dir.file_name() == name[..2] {
+                hashes.push(name);
+            }
+        }
+    }
+    hashes
+}
+
 /// Xóa một File gốc, kể cả khi đang đặt chỉ đọc. Không có thì thôi.
 pub fn remove_original(library_dir: &Path, hash: &str) -> Result<(), FileError> {
     let path = original_path(library_dir, hash);

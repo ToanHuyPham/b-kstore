@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
-  "description": "Cửa sổ chính gọi được command của app. Không có quyền mạng. Plugin chỉ dùng từ Rust, giao diện không gọi được plugin nào. Khung đọc là iframe sandbox, không gọi được command.",
+  "description": "Cửa sổ chính gọi được command của app. Không có quyền mạng. Plugin chỉ dùng từ Rust, giao diện không gọi được plugin nào. Của Tauri, giao diện chỉ được nghe event (kéo file từ File Explorer vào, bấm đóng cửa sổ) và đóng cửa sổ sau khi hỏi lại lúc đang thêm file. Khung đọc là iframe sandbox, không gọi được command.",
   "windows": ["main"],
   "permissions": [
     "allow-app-state",
@@ -24,7 +24,14 @@
     "allow-section-rename",
     "allow-sections-reorder",
     "allow-section-delete",
+    "allow-import-begin",
+    "allow-import-commit",
+    "allow-import-cancel",
+    "allow-import-pick",
     "allow-settings-get",
-    "allow-settings-update"
+    "allow-settings-update",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-destroy"
   ]
 }

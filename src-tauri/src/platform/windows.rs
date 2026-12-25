@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use tauri::window::{Effect, EffectsBuilder};
 
-use super::{Backdrop, CloudFolders, ConfigDir, LibraryLock, LibraryLockGuard, Platform, WindowBackdrop};
+use super::{Backdrop, CloudFolders, ConfigDir, DiskSpace, LibraryLock, LibraryLockGuard, Platform, WindowBackdrop};
 
 pub fn platform() -> Platform {
     Platform {
@@ -17,6 +17,26 @@ pub fn platform() -> Platform {
         office: Box::new(office::ComOffice::default()),
         lock: Box::new(ExclusiveFile),
         cloud: Box::new(OneDrive),
+        disk: std::sync::Arc::new(Volume),
+    }
+}
+
+/// Chỗ trống trên ổ đĩa, tính theo hạn mức của tài khoản Windows đang dùng.
+struct Volume;
+
+impl DiskSpace for Volume {
+    fn free_bytes(&self, path: &Path) -> std::io::Result<u64> {
+        use std::os::windows::ffi::OsStrExt;
+        use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+        use windows::core::PCWSTR;
+        // Thư mục chưa có thì hỏi thư mục cha gần nhất đang có.
+        let dir = crate::files::nearest_existing(path).unwrap_or(path);
+        let wide: Vec<u16> = dir.as_os_str().encode_wide().chain(Some(0)).collect();
+        let mut free = 0u64;
+        // SAFETY: `wide` kết thúc bằng 0 và sống tới hết lời gọi; con trỏ ra trỏ vào biến cục bộ.
+        unsafe { GetDiskFreeSpaceExW(PCWSTR(wide.as_ptr()), Some(&mut free), None, None) }
+            .map_err(|e| std::io::Error::from_raw_os_error(e.code().0 & 0xFFFF))?;
+        Ok(free)
     }
 }
 
@@ -124,6 +144,16 @@ fn onedrive_accounts() -> windows_registry::Result<Vec<PathBuf>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cho_trong_tren_o_dia_doc_duoc_ca_khi_thu_muc_chua_co() {
+        let dir = tempfile::tempdir().unwrap();
+        let free = Volume.free_bytes(dir.path()).unwrap();
+        assert!(free > 0);
+        let later = Volume.free_bytes(&dir.path().join("chua-co/BookStore")).unwrap();
+        // Hai lần đọc cách nhau rất ngắn, chỗ trống chỉ lệch chút ít.
+        assert!(later.abs_diff(free) < 1 << 30);
+    }
 
     #[test]
     fn khoa_thu_vien_chi_mot_noi_giu_duoc_va_nha_ra_thi_khong_de_lai_file() {

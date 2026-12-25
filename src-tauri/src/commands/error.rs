@@ -34,6 +34,18 @@ pub enum ErrorCode {
     TooManyTags,
     LastSection,
     CoverInvalid,
+    ItemInTrash,
+    TooManyFiles,
+    FileTypeUnsupported,
+    FileTypeMismatch,
+    FileTooLarge,
+    FileEmpty,
+    FilePassword,
+    FileCorrupt,
+    FileUnreadable,
+    DiskLow,
+    DuplicateFile,
+    ImportItemInvalid,
 }
 
 impl ApiError {
@@ -89,6 +101,16 @@ impl ApiError {
 /// Lỗi dạng dữ liệu của một ô: `details` cho biết ô nào và giới hạn bao nhiêu.
 fn field(code: ErrorCode, message: String, name: &str, max: usize) -> ApiError {
     ApiError { code, message, details: Some(json!({ "field": name, "max": max })) }
+}
+
+fn plain(code: ErrorCode, message: &str) -> ApiError {
+    ApiError { code, message: message.into(), details: None }
+}
+
+/// Số GB (1 GB = 1024³ byte, như File Explorer) có một chữ số lẻ, dấu phẩy kiểu Việt: "1,4".
+fn gigabytes(bytes: u64) -> String {
+    let tenths = (bytes as f64 / (1u64 << 30) as f64 * 10.0).floor() as u64;
+    format!("{},{}", tenths / 10, tenths % 10)
 }
 
 fn not_found(message: &str, key: &str, id: i64) -> ApiError {
@@ -182,6 +204,58 @@ impl From<services::Error> for ApiError {
                 message: "Danh sách Mục không khớp với Sách. Hãy mở lại Sách rồi thử lại.".into(),
                 details: None,
             },
+            E::ItemInTrash => plain(C::ItemInTrash, "Mục này đang ở trong Thùng rác."),
+            E::TooManyFiles { max, count } => ApiError {
+                code: C::TooManyFiles,
+                message: format!("Mỗi lần thêm tối đa {max} file. Bạn đang chọn {count} file."),
+                details: Some(json!({ "max": max, "count": count })),
+            },
+            E::FileTypeUnsupported { ext } => ApiError {
+                code: C::FileTypeUnsupported,
+                message: if ext.is_empty() {
+                    "BookStore chưa đọc được loại file này.".into()
+                } else {
+                    format!("BookStore chưa đọc được loại file .{ext}.")
+                },
+                details: Some(json!({ "ext": ext })),
+            },
+            E::FolderNotAccepted => {
+                plain(C::FileTypeUnsupported, "Không thêm được thư mục. Hãy chọn các file bên trong.")
+            }
+            E::TextNotUtf8 => plain(
+                C::FileTypeUnsupported,
+                "BookStore chưa đọc được file chữ không dùng mã UTF-8. Hãy lưu lại bằng UTF-8 rồi thêm lại.",
+            ),
+            E::FileTypeMismatch { expected } => plain(C::FileTypeMismatch, &format!("File này không phải {expected}.")),
+            E::FileTooLarge { size_mb, max_mb } => ApiError {
+                code: C::FileTooLarge,
+                message: format!("File nặng {size_mb} MB, tối đa {max_mb} MB."),
+                details: Some(json!({ "size_mb": size_mb, "max_mb": max_mb })),
+            },
+            E::FileEmpty => plain(C::FileEmpty, "File không có nội dung."),
+            E::FilePassword => plain(C::FilePassword, "File này có password. Hãy bỏ password rồi thêm lại."),
+            E::FileCorrupt => plain(C::FileCorrupt, "Không mở được file, có thể file đã hỏng."),
+            E::FileUnreadable { reason } => ApiError {
+                code: C::FileUnreadable,
+                message: "Không đọc được file. Hãy đóng app đang mở file này rồi thử lại.".into(),
+                details: Some(json!({ "reason": reason })),
+            },
+            E::DiskLow { free_bytes, min_gb } => ApiError {
+                code: C::DiskLow,
+                message: format!("Ổ đĩa sắp đầy, còn {} GB. Cần chừa lại ít nhất {min_gb} GB.", gigabytes(free_bytes)),
+                details: Some(json!({ "free_bytes": free_bytes, "min_gb": min_gb })),
+            },
+            E::DuplicateFile => plain(C::DuplicateFile, "File này đã có trong Thư viện. Hãy chọn Bỏ qua hoặc Vẫn thêm."),
+            E::ImportItemInvalid(item_id) => ApiError {
+                code: C::ImportItemInvalid,
+                message: "File này không còn trong danh sách đang thêm. Hãy thêm lại.".into(),
+                details: Some(json!({ "item_id": item_id })),
+            },
+            E::ConvertedInvalid(reason) => ApiError {
+                code: C::ValidationError,
+                message: "Không đọc được nội dung file. Hãy thử lại.".into(),
+                details: Some(json!({ "reason": reason })),
+            },
         }
     }
 }
@@ -264,6 +338,44 @@ mod tests {
         }
         assert_eq!(to_json(E::TitleInvalid { max: 200 })["details"], json!({ "field": "title", "max": 200 }));
         assert_eq!(to_json(E::SectionNotFound(7))["details"], json!({ "section_id": 7 }));
+    }
+
+    /// Câu báo chép nguyên văn từ US-09, US-10, US-11, US-13 và ví dụ API của spec.
+    #[test]
+    fn cau_bao_khi_them_file() {
+        use services::Error as E;
+        for (error, code, message) in [
+            (
+                E::TooManyFiles { max: 100, count: 140 },
+                "TOO_MANY_FILES",
+                "Mỗi lần thêm tối đa 100 file. Bạn đang chọn 140 file.",
+            ),
+            (E::FileTypeMismatch { expected: "PDF" }, "FILE_TYPE_MISMATCH", "File này không phải PDF."),
+            (E::FileTypeUnsupported { ext: "exe".into() }, "FILE_TYPE_UNSUPPORTED", "BookStore chưa đọc được loại file .exe."),
+            (E::FileTypeUnsupported { ext: String::new() }, "FILE_TYPE_UNSUPPORTED", "BookStore chưa đọc được loại file này."),
+            (E::FileTooLarge { size_mb: 312, max_mb: 300 }, "FILE_TOO_LARGE", "File nặng 312 MB, tối đa 300 MB."),
+            (E::FileEmpty, "FILE_EMPTY", "File không có nội dung."),
+            (E::FilePassword, "FILE_PASSWORD", "File này có password. Hãy bỏ password rồi thêm lại."),
+            (E::FileCorrupt, "FILE_CORRUPT", "Không mở được file, có thể file đã hỏng."),
+            (
+                E::FileUnreadable { reason: "sharing violation".into() },
+                "FILE_UNREADABLE",
+                "Không đọc được file. Hãy đóng app đang mở file này rồi thử lại.",
+            ),
+            (
+                E::DiskLow { free_bytes: 1_520_000_000, min_gb: 2 },
+                "DISK_LOW",
+                "Ổ đĩa sắp đầy, còn 1,4 GB. Cần chừa lại ít nhất 2 GB.",
+            ),
+            (E::ItemInTrash, "ITEM_IN_TRASH", "Mục này đang ở trong Thùng rác."),
+            (E::DuplicateFile, "DUPLICATE_FILE", "File này đã có trong Thư viện. Hãy chọn Bỏ qua hoặc Vẫn thêm."),
+            (E::ImportItemInvalid("x".into()), "IMPORT_ITEM_INVALID", "File này không còn trong danh sách đang thêm. Hãy thêm lại."),
+        ] {
+            let json = to_json(error);
+            assert_eq!(json["code"], code);
+            assert_eq!(json["message"], message);
+        }
+        assert_eq!(to_json(E::TooManyFiles { max: 100, count: 140 })["details"], json!({ "max": 100, "count": 140 }));
     }
 
     #[test]

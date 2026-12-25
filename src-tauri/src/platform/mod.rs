@@ -122,6 +122,11 @@ pub trait CloudFolders: Send + Sync {
     fn onedrive_roots(&self) -> Vec<PathBuf>;
 }
 
+pub trait DiskSpace: Send + Sync {
+    /// Số byte còn trống mà tài khoản này dùng được trên ổ đĩa chứa `path`.
+    fn free_bytes(&self, path: &Path) -> std::io::Result<u64>;
+}
+
 pub struct Platform {
     pub backdrop: Box<dyn WindowBackdrop>,
     pub config: Box<dyn ConfigDir>,
@@ -129,6 +134,7 @@ pub struct Platform {
     pub office: Box<dyn OfficePdf>,
     pub lock: Box<dyn LibraryLock>,
     pub cloud: Box<dyn CloudFolders>,
+    pub disk: std::sync::Arc<dyn DiskSpace>,
 }
 
 #[cfg(windows)]

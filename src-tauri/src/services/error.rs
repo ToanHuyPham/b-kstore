@@ -50,6 +50,46 @@ pub enum Error {
     /// Danh sách Mục gửi lên không đúng là các Mục đang có của Sách.
     #[error("danh sách Mục không khớp với Sách")]
     SectionsMismatch,
+    /// Mục, hoặc Sách chứa nó, đang ở trong Thùng rác.
+    #[error("Mục đang ở trong Thùng rác")]
+    ItemInTrash,
+    // Thêm file (US-09 tới US-13).
+    #[error("mỗi lần thêm tối đa {max} file, đang chọn {count}")]
+    TooManyFiles { max: usize, count: usize },
+    /// Đuôi file không nằm trong các loại đọc được. `ext` không có dấu chấm, rỗng khi file không có đuôi.
+    #[error("chưa đọc được loại file .{ext}")]
+    FileTypeUnsupported { ext: String },
+    #[error("không thêm được thư mục")]
+    FolderNotAccepted,
+    /// File chữ không dùng mã UTF-8.
+    #[error("file chữ không dùng mã UTF-8")]
+    TextNotUtf8,
+    /// Nội dung không khớp đuôi. `expected` là tên loại theo đuôi, ví dụ "PDF".
+    #[error("file này không phải {expected}")]
+    FileTypeMismatch { expected: &'static str },
+    #[error("file nặng {size_mb} MB, tối đa {max_mb} MB")]
+    FileTooLarge { size_mb: u64, max_mb: u64 },
+    #[error("file không có nội dung")]
+    FileEmpty,
+    #[error("file có password")]
+    FilePassword,
+    #[error("file hỏng")]
+    FileCorrupt,
+    /// Không đọc được file của người dùng: đang bị khóa, chưa tải về từ OneDrive...
+    #[error("không đọc được file: {reason}")]
+    FileUnreadable { reason: String },
+    /// Thêm file này xong thì ổ đĩa còn dưới `min_gb` GB. `free_bytes` là chỗ trống lúc kiểm.
+    #[error("ổ đĩa sắp đầy, còn {free_bytes} byte")]
+    DiskLow { free_bytes: u64, min_gb: u64 },
+    /// File trùng mà chưa chọn Vẫn thêm.
+    #[error("file đã có trong Thư viện")]
+    DuplicateFile,
+    /// `item_id` lạ, đã hủy, hoặc của lần mở app trước.
+    #[error("không có file đang thêm {0}")]
+    ImportItemInvalid(String),
+    /// Kết quả đổi sang Bản đọc gửi lên không hợp lệ, ví dụ PDF không có số Trang.
+    #[error("kết quả đọc file không hợp lệ: {0}")]
+    ConvertedInvalid(&'static str),
 }
 
 impl From<crate::store::SqlError> for Error {

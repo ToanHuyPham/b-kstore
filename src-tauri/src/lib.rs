@@ -60,6 +60,10 @@ pub fn run() {
             commands::section_rename,
             commands::sections_reorder,
             commands::section_delete,
+            commands::import_begin,
+            commands::import_commit,
+            commands::import_cancel,
+            commands::import_pick,
             commands::settings_get,
             commands::settings_update
         ])

@@ -2,6 +2,7 @@
 
 mod books;
 mod error;
+pub mod import;
 mod library;
 mod settings;
 mod text;

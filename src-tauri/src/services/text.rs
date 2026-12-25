@@ -33,9 +33,52 @@ pub fn tag_key(name: &str) -> String {
     name.nfc().flat_map(char::to_lowercase).collect()
 }
 
+/// So hai tên file theo kiểu người đọc: số đọc như số ("2" trước "10"), chữ không xét dấu và hoa thường.
+/// Bằng nhau thì so nguyên văn, để thứ tự luôn cố định.
+pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    let (fa, fb) = (fold(a), fold(b));
+    let (mut x, mut y) = (fa.chars().peekable(), fb.chars().peekable());
+    loop {
+        match (x.peek().copied(), y.peek().copied()) {
+            (None, None) => return a.cmp(b),
+            (None, Some(_)) => return std::cmp::Ordering::Less,
+            (Some(_), None) => return std::cmp::Ordering::Greater,
+            (Some(c), Some(d)) if c.is_ascii_digit() && d.is_ascii_digit() => {
+                let take = |it: &mut std::iter::Peekable<std::str::Chars<'_>>| {
+                    let mut digits = String::new();
+                    while let Some(ch) = it.next_if(char::is_ascii_digit) {
+                        digits.push(ch);
+                    }
+                    digits
+                };
+                let (m, n) = (take(&mut x), take(&mut y));
+                let (m, n) = (m.trim_start_matches('0'), n.trim_start_matches('0'));
+                let ord = m.len().cmp(&n.len()).then_with(|| m.cmp(n));
+                if ord.is_ne() {
+                    return ord;
+                }
+            }
+            (Some(c), Some(d)) => {
+                if c != d {
+                    return c.cmp(&d);
+                }
+                x.next();
+                y.next();
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ten_file_xep_so_nhu_so_va_khong_xet_dau() {
+        let mut names = vec!["10 Cuối.pdf", "2 Giữa.md", "1 Đầu.txt", "bài 3.png", "Bài 20.png", "01 Đầu.txt", "an.md", "Ăn.md"];
+        names.sort_by(|a, b| natural_cmp(a, b));
+        assert_eq!(names, ["01 Đầu.txt", "1 Đầu.txt", "2 Giữa.md", "10 Cuối.pdf", "an.md", "Ăn.md", "bài 3.png", "Bài 20.png"]);
+    }
 
     #[test]
     fn ten_gop_khoang_trang_va_dung_mot_dang_dau() {

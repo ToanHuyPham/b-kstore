@@ -58,6 +58,10 @@ pub struct DocumentItem {
     pub id: i64,
     pub title: String,
     pub status: ReadStatus,
+    /// Loại file: `pdf`, `md`, `txt`, `image`… như cột `revisions.kind`.
+    pub kind: Option<String>,
+    /// Số Trang của PDF.
+    pub page_count: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -339,7 +343,7 @@ fn book_detail(c: &Conn, id: i64) -> Result<BookDetail, Error> {
             (None, None) => ReadStatus::Unread,
         };
         if let Some(s) = sections.iter_mut().find(|s| s.id == d.section_id) {
-            s.documents.push(DocumentItem { id: d.id, title: d.title, status });
+            s.documents.push(DocumentItem { id: d.id, title: d.title, status, kind: d.kind, page_count: d.page_count });
         }
     }
     Ok(BookDetail { book: summary(row, tags), sections })

@@ -14,6 +14,7 @@ pub use error::ApiError;
 
 use crate::files;
 use crate::platform::{Backdrop, Platform, WindowBackdrop};
+use crate::services::import::{self as import, Committed, ConvertFailure, Converted, ImportItem, ImportTarget, ItemState};
 use crate::services::{
     self, BookDetail, BookInput, BookSummary, Home, Library, LibrarySession, Settings, SettingsChange, Surroundings, Tag,
     TagSummary,
@@ -29,9 +30,9 @@ pub struct AppContext {
 
 impl AppContext {
     pub fn new(platform: Platform) -> Self {
-        let Platform { backdrop, config, lock, cloud, .. } = platform;
+        let Platform { backdrop, config, lock, cloud, disk, .. } = platform;
         let session = config.config_dir().map(|config_dir| {
-            Mutex::new(LibrarySession::new(Surroundings { config_dir, home_dir: std::env::home_dir(), lock, cloud }))
+            Mutex::new(LibrarySession::new(Surroundings { config_dir, home_dir: std::env::home_dir(), lock, cloud, disk }))
         });
         AppContext { backdrop, session }
     }
@@ -55,13 +56,17 @@ impl AppContext {
 
     /// File cho protocol `bookdoc://`. Không có, hay chưa mở Thư viện nào, thì `None`.
     pub fn find_file(&self, resource: Resource) -> Option<Original> {
-        match resource {
-            Resource::Original(revision_id) => bookdoc::find_original(revision_id),
-            Resource::Cover(book_id) => {
-                let found = self.with_library(|lib| lib.cover_file(book_id)).ok().flatten();
-                found.map(|(path, mime)| Original { path, mime: mime.into() })
+        let found = match resource {
+            Resource::Original(revision_id) => {
+                if let Some(test_pdf) = bookdoc::test_pdf(revision_id) {
+                    return Some(test_pdf);
+                }
+                self.with_library(|lib| lib.original_file(revision_id)).ok().flatten()
             }
-        }
+            Resource::Cover(book_id) => self.with_library(|lib| lib.cover_file(book_id)).ok().flatten(),
+            Resource::Import(item_id) => self.with_library(|lib| Ok(lib.import_file(&item_id.to_string()))).ok().flatten(),
+        };
+        found.map(|(path, mime)| Original { path, mime: mime.into() })
     }
 
     fn session(&self) -> Result<MutexGuard<'_, LibrarySession>, ApiError> {
@@ -255,4 +260,103 @@ pub fn settings_get(ctx: State<'_, AppContext>) -> Result<Settings, ApiError> {
 #[tauri::command(async)]
 pub fn settings_update(ctx: State<'_, AppContext>, changes: SettingsChange) -> Result<Settings, ApiError> {
     ctx.with_library(|lib| lib.update_settings(changes))
+}
+
+// Thêm file (US-09 tới US-13). Giao diện gửi từng file một, để hiện tiến độ và dừng được giữa hai file.
+
+/// Một file sau `import_begin`: `ready`, `duplicate` (kèm chỗ đã có) hay `rejected` (kèm lỗi).
+#[derive(Debug, Serialize)]
+pub struct ImportItemDto {
+    item_id: Option<String>,
+    file_name: String,
+    kind: Option<import::Kind>,
+    state: &'static str,
+    /// File trùng: chỗ của một Tài liệu đang dùng có cùng nội dung.
+    found_in: Option<FoundInDto>,
+    /// File trùng chỉ còn trong Thùng rác.
+    in_trash: bool,
+    error: Option<ApiError>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct FoundInDto {
+    book: String,
+    section: String,
+}
+
+impl From<ImportItem> for ImportItemDto {
+    fn from(i: ImportItem) -> Self {
+        let mut dto = ImportItemDto {
+            item_id: i.item_id,
+            file_name: i.file_name,
+            kind: i.kind,
+            state: "ready",
+            found_in: None,
+            in_trash: false,
+            error: None,
+        };
+        match i.state {
+            ItemState::Ready => {}
+            ItemState::Duplicate { found_in } => {
+                dto.state = "duplicate";
+                dto.in_trash = found_in.is_none();
+                dto.found_in = found_in.map(|f| FoundInDto { book: f.book, section: f.section });
+            }
+            ItemState::Rejected(e) => {
+                dto.state = "rejected";
+                dto.error = Some(e.into());
+            }
+        }
+        dto
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct ImportBeginDto {
+    items: Vec<ImportItemDto>,
+}
+
+/// Kiểm và nhận file vào một Mục. Phần chép file vào `tmp/` chạy khi đã nhả khóa Thư viện,
+/// nên trong lúc đó vẫn đọc và bấm chỗ khác được.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn import_begin(ctx: State<'_, AppContext>, target: ImportTarget, paths: Vec<PathBuf>) -> Result<ImportBeginDto, ApiError> {
+    let plan = ctx.with_library(|lib| lib.import_plan(target, paths.len()))?;
+    let staged = paths.iter().map(|p| import::stage(&plan, p)).collect();
+    let items = ctx.with_library(|lib| lib.import_accept(plan, staged))?;
+    Ok(ImportBeginDto { items: items.into_iter().map(Into::into).collect() })
+}
+
+/// Ghi một file đã nhận. `converted` là số Trang và chữ của PDF do pdf.js đọc; `failure` là pdf.js
+/// không mở được file (có password, hỏng), lúc đó file bị bỏ và lỗi trả về là lý do.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn import_commit(
+    ctx: State<'_, AppContext>,
+    item_id: String,
+    allow_duplicate: bool,
+    converted: Option<Converted>,
+    failure: Option<ConvertFailure>,
+) -> Result<Committed, ApiError> {
+    ctx.with_library(|lib| lib.import_commit(&item_id, allow_duplicate, converted.as_ref(), failure))
+}
+
+/// Dừng: bỏ các file đã nhận mà chưa ghi.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn import_cancel(ctx: State<'_, AppContext>, item_ids: Vec<String>) -> Result<(), ApiError> {
+    ctx.with_library(|lib| {
+        lib.import_cancel(&item_ids);
+        Ok(())
+    })
+}
+
+/// Hộp thoại chọn file của Windows, chọn được nhiều file, chỉ hiện các loại app đọc được.
+/// Bấm Hủy thì trả về danh sách trống.
+#[tauri::command(async)]
+pub fn import_pick(window: tauri::WebviewWindow) -> Vec<PathBuf> {
+    let dialog = window
+        .dialog()
+        .file()
+        .set_parent(&window)
+        .add_filter("File BookStore đọc được", import::ACCEPTED_EXTENSIONS);
+    let picked = dialog.blocking_pick_files().unwrap_or_default();
+    picked.into_iter().filter_map(|f| f.into_path().ok()).collect()
 }

@@ -16,6 +16,8 @@ pub enum Resource {
     Original(i64),
     /// `/cover/{book_id}`: ảnh bìa của một Sách.
     Cover(i64),
+    /// `/import/{item_id}`: file đang thêm, nằm trong `tmp/`, để giao diện tạo Bản đọc.
+    Import(uuid::Uuid),
 }
 
 /// File trên đĩa mà `find` tìm ra cho một `Resource`.
@@ -24,16 +26,15 @@ pub struct Original {
     pub mime: String,
 }
 
-/// File gốc của bản `revision_id`. Chưa thêm được file nên chưa có bản nào;
-/// ticket 10 thay bằng tra `revisions` trong `library.db`.
+/// Bản phát hành không có file đo: File gốc nào cũng tra trong `revisions`.
 #[cfg(not(feature = "thu-pdf"))]
-pub fn find_original(_revision_id: i64) -> Option<Original> {
+pub fn test_pdf(_revision_id: i64) -> Option<Original> {
     None
 }
 
 /// Chỉ để đo ticket 06, không có trong bản phát hành: bản 1 là file PDF ở biến môi trường `BOOKSTORE_THU_PDF`.
 #[cfg(feature = "thu-pdf")]
-pub fn find_original(revision_id: i64) -> Option<Original> {
+pub fn test_pdf(revision_id: i64) -> Option<Original> {
     let path = std::env::var_os("BOOKSTORE_THU_PDF")?;
     (revision_id == 1).then(|| Original { path: path.into(), mime: "application/pdf".into() })
 }
@@ -119,11 +120,14 @@ fn serve(req: &Request<Vec<u8>>, find: &impl Fn(Resource) -> Option<Original>) -
         .expect("header hợp lệ"))
 }
 
-/// Thứ được xin, từ đường dẫn `/original/{revision_id}` hoặc `/cover/{book_id}`.
+/// Thứ được xin, từ đường dẫn `/original/{revision_id}`, `/cover/{book_id}` hoặc `/import/{item_id}`.
 fn resource(path: &str) -> Option<Resource> {
     let id = |rest: &str| digits(rest).and_then(|n| i64::try_from(n).ok());
     if let Some(rest) = path.strip_prefix("/original/") {
         id(rest).map(Resource::Original)
+    } else if let Some(rest) = path.strip_prefix("/import/") {
+        // Chỉ nhận dạng có gạch nối, đúng như `item_id` app cấp ra.
+        uuid::Uuid::try_parse(rest).ok().filter(|u| u.hyphenated().to_string() == rest).map(Resource::Import)
     } else {
         id(path.strip_prefix("/cover/")?).map(Resource::Cover)
     }
@@ -155,6 +159,7 @@ impl Failure {
             let error = match resource {
                 Resource::Original(revision_id) => ApiError::original_missing(revision_id),
                 Resource::Cover(book_id) => ApiError::cover_missing(book_id),
+                Resource::Import(_) => ApiError::bookdoc_not_found("/import/"),
             };
             Failure::new(StatusCode::NOT_FOUND, error)
         } else {
@@ -399,6 +404,24 @@ mod tests {
 
         for uri in ["http://bookdoc.localhost/cover/4", "http://bookdoc.localhost/cover/", "http://bookdoc.localhost/cover/x"] {
             assert_eq!(respond(&get(uri, None), APP, find).status(), StatusCode::NOT_FOUND, "{uri}");
+        }
+    }
+
+    #[test]
+    fn file_dang_them_doc_theo_item_id() {
+        let f = sample(100);
+        let id = uuid::Uuid::new_v4();
+        let find = |r| {
+            (r == Resource::Import(id)).then(|| Original { path: f.path().to_owned(), mime: "application/pdf".into() })
+        };
+        let res = respond(&get(&format!("http://bookdoc.localhost/import/{id}"), Some("bytes=0-9")), APP, find);
+        assert_eq!(res.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(res.body().len(), 10);
+
+        let other = uuid::Uuid::new_v4();
+        let simple = id.simple().to_string();
+        for uri in [format!("http://bookdoc.localhost/import/{other}"), format!("http://bookdoc.localhost/import/{simple}"), "http://bookdoc.localhost/import/../original/7".into()] {
+            assert_eq!(respond(&get(&uri, None), APP, find).status(), StatusCode::NOT_FOUND, "{uri}");
         }
     }
 

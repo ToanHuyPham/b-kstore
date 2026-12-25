@@ -1,0 +1,575 @@
+//! Thêm file vào Mục (US-09, US-10, US-11, US-13).
+//!
+//! Mỗi file đi ba bước. `stage`: kiểm loại theo nội dung, cỡ, chỗ trống, rồi chép vào `tmp/` và tính SHA-256;
+//! bước này không cần khóa Thư viện nên chạy được trong lúc người dùng đọc. `import_accept`: tìm file trùng
+//! và cấp `item_id`. `import_commit`: chuyển file sang `originals/` rồi mới ghi database trong một giao dịch.
+//! Tắt app giữa chừng thì chỉ dư file trong `tmp/` hay `originals/`, lần mở sau `clean_leftovers` dọn.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use serde::{Deserialize, Serialize};
+
+use super::books::{MAX_TITLE, ReadStatus};
+use super::settings::{self, MAX_FILE_MB, MAX_FILES_PER_IMPORT, MIN_FREE_GB};
+use super::{Error, Library, text};
+use crate::files::{self, CopyError};
+use crate::platform::DiskSpace;
+use crate::store::import::{self as sql, FoundIn, NewRevision, TextPart};
+use crate::store::{Tx, books as books_sql};
+
+/// Đuôi file Thêm file nhận ở bản này. Loại khác thêm ở ticket đọc của loại đó.
+pub const ACCEPTED_EXTENSIONS: &[&str] = &["pdf", "md", "txt", "png", "jpg", "jpeg", "webp", "gif", "svg"];
+
+/// Loại file của một bản, như cột `revisions.kind`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    Pdf,
+    Md,
+    Txt,
+    Image,
+}
+
+impl Kind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Kind::Pdf => "pdf",
+            Kind::Md => "md",
+            Kind::Txt => "txt",
+            Kind::Image => "image",
+        }
+    }
+
+    fn from_extension(ext: &str) -> Option<Kind> {
+        match ext {
+            "pdf" => Some(Kind::Pdf),
+            "md" => Some(Kind::Md),
+            "txt" => Some(Kind::Txt),
+            "png" | "jpg" | "jpeg" | "webp" | "gif" | "svg" => Some(Kind::Image),
+            _ => None,
+        }
+    }
+}
+
+/// Nơi thêm file vào. Thay file (đích là một Tài liệu) thêm ở ticket 27.
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct ImportTarget {
+    pub section_id: i64,
+}
+
+/// Những gì `stage` cần biết về Thư viện, lấy ra lúc còn khóa để chép file khi đã nhả khóa.
+pub struct StagePlan {
+    library_dir: PathBuf,
+    section_id: i64,
+    max_bytes: u64,
+    min_free_bytes: u64,
+    min_free_gb: u64,
+    disk: Arc<dyn DiskSpace>,
+}
+
+/// Kết quả `stage` một file: đã chép vào `tmp/`, hoặc lý do từ chối.
+pub struct Staged {
+    file_name: String,
+    result: Result<StagedFile, Error>,
+}
+
+struct StagedFile {
+    tmp: PathBuf,
+    hash: String,
+    size: u64,
+    kind: Kind,
+}
+
+/// Một file trong lượt thêm, trả cho giao diện sau `import_begin`.
+#[derive(Debug)]
+pub struct ImportItem {
+    /// Có khi file đã nhận: dùng cho `import_commit` hay `import_cancel`.
+    pub item_id: Option<String>,
+    pub file_name: String,
+    pub kind: Option<Kind>,
+    pub state: ItemState,
+}
+
+#[derive(Debug)]
+pub enum ItemState {
+    /// Đã chép vào `tmp/`, chờ `import_commit`.
+    Ready,
+    /// Đã có File gốc giống hệt. `found_in` là chỗ của một Tài liệu đang dùng;
+    /// `None` là file chỉ còn trong Thùng rác.
+    Duplicate { found_in: Option<FoundIn> },
+    Rejected(Error),
+}
+
+/// File đã nhận, chưa ghi vào Thư viện.
+#[derive(Debug)]
+struct Pending {
+    section_id: i64,
+    tmp: PathBuf,
+    hash: String,
+    size: u64,
+    kind: Kind,
+    file_name: String,
+    duplicate: bool,
+}
+
+/// Các file đang thêm của Thư viện đang mở. Mất khi tắt app; file trong `tmp/` được dọn lần mở sau.
+#[derive(Default)]
+pub(super) struct Imports {
+    pending: HashMap<String, Pending>,
+    /// Kết quả các lần ghi đã xong, để gửi lại cùng `item_id` thì nhận lại đúng Tài liệu đó.
+    done: HashMap<String, Committed>,
+}
+
+/// Chữ giao diện lấy ra từ PDF bằng pdf.js.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Converted {
+    pub page_count: Option<u32>,
+    #[serde(default)]
+    pub texts: Vec<ConvertedText>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ConvertedText {
+    pub page_no: Option<u32>,
+    pub body: String,
+}
+
+/// Lý do giao diện không đổi được file sang Bản đọc.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConvertFailure {
+    Password,
+    Corrupt,
+}
+
+/// Tài liệu vừa thêm.
+#[derive(Debug, Clone, Serialize)]
+pub struct ImportedDocument {
+    pub id: i64,
+    pub title: String,
+    pub section_id: i64,
+    pub position: i64,
+    pub kind: Kind,
+    pub page_count: Option<u32>,
+    pub status: ReadStatus,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Committed {
+    pub document: ImportedDocument,
+    /// Số Bookmark không còn đúng vị trí. Luôn 0 khi thêm mới; Thay file (ticket 27) mới có.
+    pub lost_bookmarks: u32,
+}
+
+impl Library {
+    /// Bước đầu của `import_begin`, lúc còn khóa Thư viện: kiểm số file và Mục đích.
+    pub fn import_plan(&self, target: ImportTarget, count: usize) -> Result<StagePlan, Error> {
+        let c = self.db.conn();
+        let max = settings::read(c, MAX_FILES_PER_IMPORT)?;
+        if count > max {
+            return Err(Error::TooManyFiles { max, count });
+        }
+        live_section(c, target.section_id)?;
+        let min_free_gb = settings::read(c, MIN_FREE_GB)?;
+        Ok(StagePlan {
+            library_dir: self.path.clone(),
+            section_id: target.section_id,
+            max_bytes: settings::read(c, MAX_FILE_MB)? * MIB,
+            min_free_bytes: min_free_gb * GIB,
+            min_free_gb,
+            disk: Arc::clone(&self.disk),
+        })
+    }
+
+    /// Bước cuối của `import_begin`, lúc đã khóa lại: tìm file trùng, cấp `item_id`.
+    /// Trả về theo thứ tự tên file, số đọc như số.
+    pub fn import_accept(&mut self, plan: StagePlan, staged: Vec<Staged>) -> Result<Vec<ImportItem>, Error> {
+        if plan.library_dir != self.path {
+            // Người dùng đã mở Thư viện khác trong lúc chép: bỏ các file đã chép vào Thư viện cũ.
+            for s in staged {
+                if let Ok(f) = s.result {
+                    let _ = files::remove(&f.tmp);
+                }
+            }
+            return Err(Error::NoLibrary);
+        }
+        let mut items = Vec::with_capacity(staged.len());
+        for Staged { file_name, result } in staged {
+            let f = match result {
+                Ok(f) => f,
+                Err(e) => {
+                    items.push(ImportItem { item_id: None, file_name, kind: None, state: ItemState::Rejected(e) });
+                    continue;
+                }
+            };
+            let c = self.db.conn();
+            let state = match sql::live_copy(c, &f.hash)? {
+                Some(found) => ItemState::Duplicate { found_in: Some(found) },
+                None if sql::any_revision(c, &f.hash)? => ItemState::Duplicate { found_in: None },
+                None => ItemState::Ready,
+            };
+            let item_id = uuid::Uuid::new_v4().to_string();
+            self.imports.pending.insert(
+                item_id.clone(),
+                Pending {
+                    section_id: plan.section_id,
+                    tmp: f.tmp,
+                    hash: f.hash,
+                    size: f.size,
+                    kind: f.kind,
+                    file_name: file_name.clone(),
+                    duplicate: !matches!(state, ItemState::Ready),
+                },
+            );
+            items.push(ImportItem { item_id: Some(item_id), file_name, kind: Some(f.kind), state });
+        }
+        items.sort_by(|a, b| text::natural_cmp(&a.file_name, &b.file_name));
+        Ok(items)
+    }
+
+    /// Kiểm và nhận file, cả ba bước trong một lần khóa. Giao diện đi qua `commands`, ở đó bước chép
+    /// chạy khi đã nhả khóa.
+    #[cfg(test)]
+    pub fn import_begin(&mut self, target: ImportTarget, paths: &[PathBuf]) -> Result<Vec<ImportItem>, Error> {
+        let plan = self.import_plan(target, paths.len())?;
+        let staged = paths.iter().map(|p| stage(&plan, p)).collect();
+        self.import_accept(plan, staged)
+    }
+
+    /// Ghi một file đã nhận thành Tài liệu ở cuối Mục. Gửi lại cùng `item_id` thì nhận lại Tài liệu đã ghi.
+    /// `failure` là giao diện không đọc được file (PDF có password, hỏng): bỏ file, báo lỗi tương ứng.
+    pub fn import_commit(
+        &mut self,
+        item_id: &str,
+        allow_duplicate: bool,
+        converted: Option<&Converted>,
+        failure: Option<ConvertFailure>,
+    ) -> Result<Committed, Error> {
+        if let Some(done) = self.imports.done.get(item_id) {
+            return Ok(done.clone());
+        }
+        let p = self.imports.pending.get(item_id).ok_or_else(|| Error::ImportItemInvalid(item_id.to_owned()))?;
+        if let Some(f) = failure {
+            self.import_cancel(&[item_id.to_owned()]);
+            return Err(match f {
+                ConvertFailure::Password => Error::FilePassword,
+                ConvertFailure::Corrupt => Error::FileCorrupt,
+            });
+        }
+        if p.duplicate && !allow_duplicate {
+            return Err(Error::DuplicateFile);
+        }
+        // Kiểm phần giao diện gửi lên trước khi đụng tới file: sai thì vẫn giữ file để gửi lại.
+        let (page_count, texts) = match p.kind {
+            Kind::Pdf => pdf_texts(converted)?,
+            Kind::Md | Kind::Txt => {
+                let bytes = std::fs::read(&p.tmp).map_err(|e| Error::Io { path: p.tmp.clone(), reason: e.to_string() })?;
+                (None, text_parts(decode_text(&bytes).ok_or(Error::TextNotUtf8)?))
+            }
+            Kind::Image => (None, Vec::new()),
+        };
+        let p = self.imports.pending.remove(item_id).expect("vừa thấy ở trên");
+        let result = self.write_document(&p, page_count, &texts);
+        if result.is_err() {
+            // File trong tmp/ có thể đã chuyển sang originals/; còn lại thì bỏ.
+            let _ = files::remove(&p.tmp);
+        }
+        let document = result?;
+        let done = Committed { document, lost_bookmarks: 0 };
+        self.imports.done.insert(item_id.to_owned(), done.clone());
+        Ok(done)
+    }
+
+    /// Chuyển file sang `originals/`, rồi ghi Tài liệu, bản file và chữ trong một giao dịch.
+    fn write_document(&mut self, p: &Pending, page_count: Option<u32>, texts: &[TextPart]) -> Result<ImportedDocument, Error> {
+        live_section(self.db.conn(), p.section_id)?;
+        let created = files::promote_to_original(&self.path, &p.tmp, &p.hash)?;
+        let tx = self.db.transaction()?;
+        let written = insert_document(&tx, p, page_count, texts);
+        let committed = written.and_then(|doc| Ok(tx.commit().map(|()| doc)?));
+        if committed.is_err() && created && !sql::blob_exists(self.db.conn(), &p.hash).unwrap_or(true) {
+            // Không dòng nào trỏ tới File gốc vừa tạo. Xóa không được thì lần mở sau dọn.
+            let _ = files::remove_original(&self.path, &p.hash);
+        }
+        committed
+    }
+
+    /// Bỏ các file đã nhận mà chưa ghi. `item_id` lạ hay đã ghi thì bỏ qua.
+    pub fn import_cancel(&mut self, item_ids: &[String]) {
+        for id in item_ids {
+            if let Some(p) = self.imports.pending.remove(id) {
+                // Xóa không được thì lần mở sau dọn.
+                let _ = files::remove(&p.tmp);
+            }
+        }
+    }
+
+    /// File đang thêm, cho giao diện đọc qua `bookdoc://import/{item_id}` để tạo Bản đọc.
+    pub fn import_file(&self, item_id: &str) -> Option<(PathBuf, &'static str)> {
+        let p = self.imports.pending.get(item_id)?;
+        let mime = match p.kind {
+            Kind::Image => image_mime(&files::read_range(&p.tmp, 0, 512).ok()?),
+            kind => kind_mime(kind),
+        };
+        Some((p.tmp.clone(), mime))
+    }
+
+    /// File gốc của bản `revision_id` và kiểu MIME của nó, cho `bookdoc://original/`.
+    pub fn original_file(&self, revision_id: i64) -> Result<Option<(PathBuf, &'static str)>, Error> {
+        let Some(r) = sql::revision_file(self.db.conn(), revision_id)? else {
+            return Ok(None);
+        };
+        let path = files::original_path(&self.path, &r.blob_hash);
+        let mime = match r.kind.as_str() {
+            "pdf" => kind_mime(Kind::Pdf),
+            "md" => kind_mime(Kind::Md),
+            "txt" => kind_mime(Kind::Txt),
+            "image" => image_mime(&files::read_range(&path, 0, 512).unwrap_or_default()),
+            _ => "application/octet-stream",
+        };
+        Ok(Some((path, mime)))
+    }
+
+    /// Dọn phần dở của lần tắt app giữa chừng: mọi file trong `tmp/`, và File gốc không có dòng `blobs` nào.
+    /// Lỗi thì chỉ ghi lại; lần mở sau dọn tiếp.
+    pub(super) fn clean_leftovers(&self) {
+        for e in files::clear_dir(&files::tmp_dir(&self.path)) {
+            eprintln!("Không dọn được tmp/: {e}");
+        }
+        let known: std::collections::HashSet<String> = match sql::all_blob_hashes(self.db.conn()) {
+            Ok(h) => h.into_iter().collect(),
+            Err(e) => return eprintln!("Không đọc được bảng blobs: {e}"),
+        };
+        for hash in files::original_hashes(&self.path) {
+            if !known.contains(&hash)
+                && let Err(e) = files::remove_original(&self.path, &hash)
+            {
+                eprintln!("Không xóa được File gốc thừa: {e}");
+            }
+        }
+    }
+}
+
+const MIB: u64 = 1024 * 1024;
+const GIB: u64 = 1024 * MIB;
+
+/// Kiểm một file của người dùng rồi chép vào `tmp/` của Thư viện. Không cần khóa Thư viện.
+/// File của người dùng chỉ được đọc, không bị di chuyển hay xóa.
+pub fn stage(plan: &StagePlan, path: &Path) -> Staged {
+    let file_name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    Staged { file_name, result: stage_file(plan, path) }
+}
+
+fn stage_file(plan: &StagePlan, path: &Path) -> Result<StagedFile, Error> {
+    let meta = std::fs::metadata(path).map_err(|e| Error::FileUnreadable { reason: e.to_string() })?;
+    if meta.is_dir() {
+        return Err(Error::FolderNotAccepted);
+    }
+    let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let kind = Kind::from_extension(&ext).ok_or(Error::FileTypeUnsupported { ext: ext.clone() })?;
+    let size = meta.len();
+    if size == 0 {
+        return Err(Error::FileEmpty);
+    }
+    if size > plan.max_bytes {
+        return Err(Error::FileTooLarge { size_mb: size.div_ceil(MIB), max_mb: plan.max_bytes / MIB });
+    }
+    // Không đọc được chỗ trống thì vẫn thêm; chép lỗi vì đầy đĩa thì báo lỗi ghi.
+    if let Ok(free) = plan.disk.free_bytes(&plan.library_dir)
+        && free < size.saturating_add(plan.min_free_bytes)
+    {
+        return Err(Error::DiskLow { free_bytes: free, min_gb: plan.min_free_gb });
+    }
+    let head = files::read_range(path, 0, 4096).map_err(|e| Error::FileUnreadable { reason: e.to_string() })?;
+    check_head(kind, &ext, &head)?;
+    let copied = files::copy_hashing(path, &files::tmp_dir(&plan.library_dir)).map_err(|e| match e {
+        CopyError::Read { source, .. } => Error::FileUnreadable { reason: source.to_string() },
+        CopyError::Write(e) => e.into(),
+    })?;
+    let discard = |e: Error| {
+        let _ = files::remove(&copied.path);
+        e
+    };
+    if copied.len == 0 {
+        return Err(discard(Error::FileEmpty));
+    }
+    if matches!(kind, Kind::Md | Kind::Txt) || ext == "svg" {
+        let bytes = std::fs::read(&copied.path).map_err(|e| discard(Error::Io { path: copied.path.clone(), reason: e.to_string() }))?;
+        check_text(kind, &ext, &bytes).map_err(discard)?;
+    }
+    Ok(StagedFile { tmp: copied.path, hash: copied.sha256, size: copied.len, kind })
+}
+
+/// Tên loại theo đuôi, cho câu "File này không phải {loại}."
+fn expected_name(kind: Kind, ext: &str) -> &'static str {
+    match (kind, ext) {
+        (Kind::Pdf, _) => "PDF",
+        (Kind::Md, _) => "Markdown",
+        (Kind::Txt, _) => "file chữ",
+        (Kind::Image, "svg") => "ảnh SVG",
+        (Kind::Image, _) => "ảnh",
+    }
+}
+
+/// Kiểm vài KB đầu: nội dung phải khớp loại theo đuôi.
+fn check_head(kind: Kind, ext: &str, head: &[u8]) -> Result<(), Error> {
+    let ok = match (kind, ext) {
+        // PDF cho phép vài byte rác trước %PDF-, pdf.js cũng vậy.
+        (Kind::Pdf, _) => head[..head.len().min(1024)].windows(5).any(|w| w == b"%PDF-"),
+        (Kind::Image, "svg") => true,
+        (Kind::Image, _) => raster_mime(head).is_some(),
+        (Kind::Md | Kind::Txt, _) => true,
+    };
+    if ok { Ok(()) } else { Err(Error::FileTypeMismatch { expected: expected_name(kind, ext) }) }
+}
+
+/// Kiểm cả file chữ (.md, .txt, .svg): phải là chữ UTF-8. SVG còn phải có thẻ `<svg`.
+fn check_text(kind: Kind, ext: &str, bytes: &[u8]) -> Result<(), Error> {
+    let mismatch = || Error::FileTypeMismatch { expected: expected_name(kind, ext) };
+    if bytes.starts_with(&[0xFF, 0xFE]) || bytes.starts_with(&[0xFE, 0xFF]) {
+        // UTF-16 của Notepad: là chữ, nhưng app chỉ đọc UTF-8.
+        return Err(Error::TextNotUtf8);
+    }
+    if bytes.contains(&0) {
+        return Err(mismatch());
+    }
+    let text = decode_text(bytes).ok_or(Error::TextNotUtf8)?;
+    if ext == "svg" && !is_svg(text) {
+        return Err(mismatch());
+    }
+    Ok(())
+}
+
+/// Chữ UTF-8, bỏ BOM ở đầu nếu có.
+fn decode_text(bytes: &[u8]) -> Option<&str> {
+    let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
+    std::str::from_utf8(bytes).ok()
+}
+
+/// Bắt đầu bằng thẻ, và có thẻ `<svg` ở phần đầu (sau khai báo XML, chú thích, DOCTYPE).
+fn is_svg(text: &str) -> bool {
+    let start = text.trim_start();
+    let head: String = start.chars().take(4096).collect::<String>().to_ascii_lowercase();
+    start.starts_with('<') && head.contains("<svg")
+}
+
+fn raster_mime(head: &[u8]) -> Option<&'static str> {
+    if head.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else if head.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some("image/jpeg")
+    } else if head.starts_with(b"GIF87a") || head.starts_with(b"GIF89a") {
+        Some("image/gif")
+    } else if head.len() >= 12 && head.starts_with(b"RIFF") && &head[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else {
+        None
+    }
+}
+
+/// Kiểu MIME của ảnh theo nội dung. Không phải ảnh raster thì là SVG, vì lúc thêm đã kiểm.
+fn image_mime(head: &[u8]) -> &'static str {
+    raster_mime(head).unwrap_or("image/svg+xml")
+}
+
+fn kind_mime(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Pdf => "application/pdf",
+        Kind::Md => "text/markdown; charset=utf-8",
+        Kind::Txt => "text/plain; charset=utf-8",
+        Kind::Image => "application/octet-stream",
+    }
+}
+
+/// Mục đang dùng: không có thì `SectionNotFound`, nằm trong Thùng rác (kể cả theo Sách) thì `ItemInTrash`.
+fn live_section(c: &crate::store::Conn, id: i64) -> Result<(), Error> {
+    match sql::section_in_trash(c, id)? {
+        None => Err(Error::SectionNotFound(id)),
+        Some(true) => Err(Error::ItemInTrash),
+        Some(false) => Ok(()),
+    }
+}
+
+/// Số Trang và chữ từng Trang của PDF, kiểm lại phần giao diện gửi lên.
+fn pdf_texts(converted: Option<&Converted>) -> Result<(Option<u32>, Vec<TextPart>), Error> {
+    let c = converted.ok_or(Error::ConvertedInvalid("PDF cần số Trang"))?;
+    let pages = c.page_count.filter(|n| *n > 0).ok_or(Error::ConvertedInvalid("PDF cần số Trang"))?;
+    let mut parts = Vec::with_capacity(c.texts.len());
+    let mut at = 0u64;
+    for t in &c.texts {
+        let page = t.page_no.filter(|n| (1..=pages).contains(n)).ok_or(Error::ConvertedInvalid("số Trang ngoài PDF"))?;
+        parts.push(TextPart { page_no: Some(page), char_start: at, body: t.body.clone() });
+        at += t.body.chars().count() as u64;
+    }
+    Ok((Some(pages), parts))
+}
+
+/// Chia chữ thành đoạn văn, cách nhau bởi dòng trống. Vị trí đếm theo ký tự, sau khi bỏ BOM.
+fn text_parts(text: &str) -> Vec<TextPart> {
+    let mut parts = Vec::new();
+    let mut at = 0u64;
+    let mut start: Option<u64> = None;
+    let mut body = String::new();
+    for line in text.split_inclusive('\n') {
+        let n = line.chars().count() as u64;
+        if line.trim().is_empty() {
+            if let Some(s) = start.take() {
+                parts.push(TextPart { page_no: None, char_start: s, body: std::mem::take(&mut body).trim_end().to_owned() });
+            }
+        } else {
+            start.get_or_insert(at);
+            body.push_str(line);
+        }
+        at += n;
+    }
+    if let Some(s) = start {
+        parts.push(TextPart { page_no: None, char_start: s, body: body.trim_end().to_owned() });
+    }
+    parts
+}
+
+/// Tên Tài liệu từ tên file: bỏ đuôi, gọn khoảng trắng, tối đa 200 ký tự.
+fn title_from_file_name(file_name: &str) -> String {
+    let stem = Path::new(file_name).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let mut title = text::clean_name(&stem);
+    if title.is_empty() {
+        title = text::clean_name(file_name);
+    }
+    if title.is_empty() {
+        title = "Không tên".into();
+    }
+    title.chars().take(MAX_TITLE).collect()
+}
+
+fn insert_document(tx: &Tx<'_>, p: &Pending, page_count: Option<u32>, texts: &[TextPart]) -> Result<ImportedDocument, Error> {
+    // Mục có thể vừa vào Thùng rác trong lúc chép file.
+    live_section(tx, p.section_id)?;
+    let title = title_from_file_name(&p.file_name);
+    books_sql::insert_blob(tx, &p.hash, p.size)?;
+    let (id, position) = sql::insert_document(tx, p.section_id, &title, &text::fold(&title))?;
+    let has_text = texts.iter().any(|t| !t.body.trim().is_empty());
+    let revision = NewRevision {
+        document_id: id,
+        blob_hash: &p.hash,
+        file_name: &p.file_name,
+        kind: p.kind.as_str(),
+        page_count,
+        has_text,
+    };
+    let revision_id = sql::insert_revision(tx, &revision)?;
+    sql::insert_texts(tx, revision_id, texts)?;
+    Ok(ImportedDocument {
+        id,
+        title,
+        section_id: p.section_id,
+        position,
+        kind: p.kind,
+        page_count,
+        status: ReadStatus::Unread,
+    })
+}
+
+#[cfg(test)]
+mod tests;

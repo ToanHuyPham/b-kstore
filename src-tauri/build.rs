@@ -21,6 +21,10 @@ const COMMANDS: &[&str] = &[
     "section_rename",
     "sections_reorder",
     "section_delete",
+    "import_begin",
+    "import_commit",
+    "import_cancel",
+    "import_pick",
     "settings_get",
     "settings_update",
 ];

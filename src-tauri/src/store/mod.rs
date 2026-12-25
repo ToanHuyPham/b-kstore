@@ -1,6 +1,7 @@
 //! Câu SQL và migration.
 
 pub mod books;
+pub mod import;
 pub mod settings;
 
 use std::path::{Path, PathBuf};
@@ -27,7 +28,11 @@ const APPLICATION_ID: i32 = 0x424B_5354;
 
 /// Mỗi phần tử đưa database lên một bản. `user_version` của SQLite là số migration đã chạy.
 /// Bản đã phát hành thì không sửa, chỉ thêm vào cuối. Mỗi ticket thêm bảng của mô-đun mình.
-const MIGRATIONS: &[&str] = &[include_str!("migrations/0001-settings.sql"), include_str!("migrations/0002-books.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("migrations/0001-settings.sql"),
+    include_str!("migrations/0002-books.sql"),
+    include_str!("migrations/0003-import.sql"),
+];
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
