@@ -1,6 +1,6 @@
 // BẢN NHÁP: nút Chèn trong màn hình Viết: đính kèm file, link tới Tài liệu, Sơ đồ ngay trong bài, vẽ ASCII. Không lưu gì.
 (()=>{
-const {P,S,$,ic,esc,attr,toast,nav,render,ty,block,saveW}=window.APP;
+const {P,S,$,ic,esc,attr,toast,nav,render,ty,block,figure,TXT,saveW}=window.APP;
 Object.assign(P,{clip:'M16 7l-7 7a2 2 0 0 0 3 3l7-7a4 4 0 0 0-6-6l-7 7a6 6 0 0 0 9 9l6-6',ascii:'M3 5h18v14H3zM7 9h4M7 12h10M7 15h6',
  abox:'M5 5h14v14H5z',aline:'M4 7h10v10h6',aarr:'M4 7h10v10h4M16 14l3 3-3 3',atext:'M5 6h14M12 6v13M9 19h6',aera:'M8 20h12M5 15l9-9 5 5-6 6H8z',file:'M6 3h8l4 4v14H6zM14 3v4h4',plus:P.plus||'M12 5v14M5 12h14',x:'M6 6l12 12M18 6L6 18'});
 const OKK={md:'md',txt:'txt',pdf:'pdf',docx:'docx',xlsx:'xlsx',pptx:'pptx',html:'html',htm:'html',epub:'epub',png:'png',jpg:'jpg',jpeg:'jpg',gif:'png',webp:'png',mp3:'mp3',m4a:'mp3',wav:'mp3',mp4:'mp4',webm:'mp4'};
@@ -46,7 +46,7 @@ const sd=()=>{keep();const L=DOCS.filter(d=>d.k==='sodo'&&d.g);
  <p class="x-sum">Sơ đồ là một Tài liệu riêng. Sửa sơ đồ thì hình trong bài tự đổi theo.</p>`,'<span class="b-gap"></span><button class="b-btn" data-cx>Hủy</button>',true)};
 const putSd=id=>{let d;if(id==='new'){const w=S.w,l=w.sec.l;d={id:DOCS.length,b:w.b,sec:w.sec.t,t:'Sơ đồ mới',k:'sodo',st:'done',own:true,old:[],body:'',g:{n:[],e:[],ink:[]}};
  DOCS.push(d);l.splice(w.d?l.indexOf(w.d)+1:l.length,0,d);flat(w.b);toast(`Đã tạo "Sơ đồ mới" trong Mục ${w.sec.t}. Bấm đúp vào hình để vẽ`)}else d=DOCS[+id];
- C.close();restore();block(emb(d)+'<p><br></p>')};
+ C.close();restore();figure(emb(d))};
 const restore=()=>{const b=$('wb'),s=getSelection();if(!b||OPT.done)return;b.focus();if(R&&b.contains(R.startContainer)){s.removeAllRanges();s.addRange(R)}};
 
 // ---- Vẽ ASCII: lưới ký tự, kéo để vẽ hộp, đường, mũi tên; gõ chữ; tẩy
@@ -108,10 +108,66 @@ C.addEventListener('click',e=>{const t=e.target,x=t.closest('[data-cx],[data-cre
   if(OPT.done){OPT.done(s);return}
   if(edEl&&edEl.isConnected){edEl.textContent=s;saveW();toast('Đã cập nhật hình')}else{restore();block(asc(s)+'<p><br></p>')}}});
 
-window.CHEN={att:k=>k==='file'?(keep(),$('catt').click()):ref(),sd,ascii};
+// ---- Hình vẽ tay ngay trong bài: khung vẽ nằm giữa bài, vẽ tại chỗ. Lưu thành ảnh .svg đi kèm file .md
+const SKC=[['currentColor','đen'],['#DC2626','đỏ'],['#2563EB','xanh dương'],['#16A34A','xanh lá']],SKW=800;
+let SK=null;// {f:figure, t:'pen'|'hl'|'era', c:màu, ops:[], pts}
+const skNew=()=>`<figure class="x-sk" contenteditable="false" title="Bấm đúp để vẽ tiếp"><svg viewBox="0 0 ${SKW} 300" role="img" aria-label="Hình vẽ tay"></svg></figure>`;
+const skBar=()=>`<div class="x-skbar" id="skbar" role="toolbar" aria-label="Vẽ tay">${SKC.map((c,i)=>`<button class="ikc" data-sk="c${i}" aria-pressed="${SK.t==='pen'&&SK.c===c[0]}" title="Bút ${c[1]}"><i style="background:${c[0]==='currentColor'?'var(--ink)':c[0]}"></i></button>`).join('')}
+ <button data-sk="hl" aria-pressed="${SK.t==='hl'}" title="Bút tô sáng">${ic('hl')}</button><button data-sk="era" aria-pressed="${SK.t==='era'}" title="Tẩy">${ic('aera')}</button><span class="wsep"></span>
+ <button data-sk="undo" title="Lùi lại (Ctrl+Z)">${ic('undo')}</button><button data-sk="clr" title="Xóa hết">${ic('trash')}</button><span class="wsep"></span><button data-sk="del" title="Bỏ hình này khỏi bài">${ic('x')}</button><button class="big" data-sk="done">Xong</button></div><div class="x-skh" id="skh" title="Kéo để đổi chiều cao"></div>`;
+const skPlace=()=>{if(!SK)return;const r=SK.f.getBoundingClientRect(),b=$('skbar'),h=$('skh');if(!b)return;b.style.left=(r.right-b.offsetWidth-8)+'px';b.style.top=Math.max(64,SK.f.classList.contains('side')?r.top-b.offsetHeight-8:r.top+8)+'px';h.style.left=r.left+'px';h.style.width=r.width+'px';h.style.top=(r.bottom-5)+'px'};
+const skOn=f=>{skOff(false);fgHide();SK={f,t:'pen',c:'currentColor',ops:[]};f.classList.add('on');document.body.insertAdjacentHTML('beforeend',skBar());skPlace()};
+const skOff=(save=true)=>{if(!SK)return;SK.f.classList.remove('on');$('skbar')?.remove();$('skh')?.remove();const f=SK.f;SK=null;
+ if(f.isConnected&&!f.querySelector('path')){f.remove();toast('Khung vẽ trống nên đã bỏ')}if(save)saveW()};
+const skRe=()=>{$('skbar').outerHTML=skBar().replace(/<div class="x-skh".*$/s,'');skPlace()};
+const skPt=e=>{const s=SK.f.querySelector('svg'),r=s.getBoundingClientRect(),vb=s.viewBox.baseVal;return [Math.round((e.clientX-r.left)/r.width*vb.width*10)/10,Math.round((e.clientY-r.top)/r.height*vb.height*10)/10]};
+const skD=p=>'M'+p.map(q=>q.join(' ')).join('L');
+document.addEventListener('pointerdown',e=>{
+ if(SK&&e.target.closest('#skh')){e.preventDefault();const s=SK.f.querySelector('svg'),vb=s.viewBox.baseVal,y0=e.clientY,h0=vb.height,k=vb.width/s.getBoundingClientRect().width;
+  const mv=ev=>{vb.height=Math.max(120,Math.min(1200,Math.round(h0+(ev.clientY-y0)*k)));skPlace()},up=()=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up);saveW()};
+  addEventListener('pointermove',mv);addEventListener('pointerup',up);return}
+ if(!SK)return;if(e.target.closest('#skbar'))return;
+ if(!e.target.closest('figure.x-sk.on')){skOff();return}
+ e.preventDefault();const s=SK.f.querySelector('svg');s.setPointerCapture(e.pointerId);
+ if(SK.t==='era'){SK.er=true;return}
+ const p=document.createElementNS('http://www.w3.org/2000/svg','path'),hl=SK.t==='hl';p.setAttribute('fill','none');p.setAttribute('stroke',hl?'#FACC15':SK.c);p.setAttribute('stroke-width',hl?16:3);
+ p.setAttribute('stroke-linecap','round');p.setAttribute('stroke-linejoin','round');if(hl)p.setAttribute('stroke-opacity','.4');
+ SK.pts=[skPt(e)];p.setAttribute('d',skD(SK.pts)+'l0 0');hl?s.prepend(p):s.append(p);SK.cur=p},true);
+document.addEventListener('pointermove',e=>{if(!SK)return;
+ if(SK.er){const [x,y]=skPt(e),pt=new DOMPoint(x,y);for(const n of [...SK.f.querySelectorAll('path')].reverse()){const w=n.getAttribute('stroke-width');n.setAttribute('stroke-width',Math.max(+w,22));const hit=n.isPointInStroke(pt);n.setAttribute('stroke-width',w);if(hit){SK.ops.push({del:n,at:n.nextSibling});n.remove();break}}return}
+ if(!SK.cur)return;const q=skPt(e),l=SK.pts[SK.pts.length-1];if(Math.hypot(q[0]-l[0],q[1]-l[1])<2)return;SK.pts.push(q);SK.cur.setAttribute('d',skD(SK.pts))});
+document.addEventListener('pointerup',()=>{if(!SK)return;if(SK.cur){SK.ops.push({add:SK.cur});SK.cur=null;saveW()}if(SK.er){SK.er=false;saveW()}});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-sk]');if(!b||!SK)return;const k=b.dataset.sk,s=SK.f.querySelector('svg');
+ if(k[0]==='c'&&k.length===2){SK.t='pen';SK.c=SKC[+k[1]][0];skRe()}else if(k==='hl'||k==='era'){SK.t=k;skRe()}
+ else if(k==='undo')skUndo();else if(k==='clr'){if(!s.querySelector('path'))return;[...s.querySelectorAll('path')].forEach(x=>{SK.ops.push({del:x,at:null});x.remove()});saveW()}
+ else if(k==='del'){const f=SK.f;skOff(false);f.remove();saveW();toast('Đã bỏ hình vẽ khỏi bài. Lùi lại bằng Ctrl+Z ngoài khung')}else if(k==='done')skOff()});
+const skUndo=()=>{const o=SK.ops.pop();if(!o)return;if(o.add)o.add.remove();else{const s=SK.f.querySelector('svg');o.at&&o.at.parentNode===s?s.insertBefore(o.del,o.at):s.append(o.del)}saveW()};
+document.addEventListener('keydown',e=>{if(!SK)return;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.stopImmediatePropagation();skUndo()}else if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();skOff()}},true);
+addEventListener('scroll',skPlace,true);addEventListener('resize',skPlace);
+// hình bên phải hẹp hơn nên khung cũng hẹp hơn, để nét vẽ không bị mảnh đi
+const sk=()=>{keep();restore();const g=figure(skNew());if(g)g.querySelector('svg').setAttribute('viewBox','0 0 400 300');const f=g||[...$('wb').querySelectorAll('figure.x-sk')].find(x=>!x.querySelector('path'));if(f){f.scrollIntoView({block:'center'});skOn(f)}};
+// rời màn hình Viết thì tắt khung vẽ
+new MutationObserver(()=>{if(SK&&!SK.f.isConnected){$('skbar')?.remove();$('skh')?.remove();SK=null}}).observe(document.body,{childList:true,subtree:true});
+// ---- đổi chỗ hình: bên phải đoạn chữ, hay chiếm cả dòng. Nút hiện khi rê chuột lên hình trong bài
+Object.assign(P,{side:'M4 6h8M4 10h8M4 14h8M4 18h16M15 5h5v9h-5z',full:'M4 4h16v10H4zM4 18h16'});
+let FG=null;
+const fgBtn=()=>$('fside')||(document.body.insertAdjacentHTML('beforeend','<button class="x-fside" id="fside" hidden></button>'),$('fside'));
+const fgHide=()=>{const b=$('fside');if(b)b.hidden=true;FG=null};
+const fgPlace=()=>{const b=$('fside');if(!FG||!b||b.hidden)return;if(!FG.isConnected){fgHide();return}const r=FG.getBoundingClientRect();b.style.left=(r.left+8)+'px';b.style.top=(r.top+8)+'px'};
+const fgShow=f=>{const b=fgBtn(),s=f.classList.contains('side');FG=f;b.innerHTML=s?ic('full')+'Cả dòng':ic('side')+'Bên phải';
+ b.title=s?'Cho hình chiếm cả dòng, nằm dưới đoạn chữ':'Đặt hình bên phải đoạn chữ ngay trên nó';b.hidden=false;fgPlace()};
+document.addEventListener('mouseover',e=>{const t=e.target;if(t.closest?.('#fside'))return;const f=t.closest?.('#wb figure');
+ if(f&&f!==SK?.f){if(f!==FG||$('fside').hidden)fgShow(f)}else if(FG)fgHide()});
+document.addEventListener('click',e=>{if(!e.target.closest('#fside')||!FG)return;const f=FG;
+ if(f.classList.contains('side')){f.classList.remove('side');let n=f.nextElementSibling;while(n?.matches('figure.side'))n=n.nextElementSibling;if(TXT(n))n.after(f)}
+ else{const p=f.previousElementSibling;if(TXT(p))p.before(f);f.classList.add('side')}
+ saveW();f.scrollIntoView({block:'nearest'});fgShow(f)});
+addEventListener('scroll',fgPlace,true);addEventListener('resize',fgPlace);
+window.CHEN={att:k=>k==='file'?(keep(),$('catt').click()):ref(),sd,ascii,sk};
 
 // ---- trong bài: bấm đúp để mở; khi đọc thì bấm một lần
 document.addEventListener('dblclick',e=>{const w=e.target.closest('#wb');if(!w)return;const p=e.target.closest('pre.ascii');if(p){e.preventDefault();ascii(p);return}
+ const z=e.target.closest('figure.x-sk');if(z){e.preventDefault();if(!z.classList.contains('on'))skOn(z);return}
  const o=e.target.closest('[data-doc],[data-emb]');if(o)nav('read',+(o.dataset.doc??o.dataset.emb))});
 document.addEventListener('click',e=>{if(e.target.closest('#wb'))return;const o=e.target.closest('.doc [data-doc],.doc figure[data-emb]');if(o){e.preventDefault();nav('read',+(o.dataset.doc??o.dataset.emb))}});
 
@@ -124,7 +180,8 @@ const SEEN=new WeakSet();new MutationObserver(()=>{const n=[...document.querySel
 const lab=BOOKS.find(b=>b.id==='lab');
 if(lab){const sec=lab.sec.find(s=>s.t==='Cấu hình'),pf=sec?.l.find(d=>d.k==='md'),net=lab.sec[0].l[0];
  if(pf&&net){const a={id:DOCS.length,b:lab,sec:sec.t,t:'pfSense-book-2.7',k:'pdf',ext:'pdf',st:'new',old:[],body:'',att:true,pg:12};DOCS.push(a);sec.l.splice(sec.l.indexOf(pf)+1,0,a);flat(lab);
-  pf.body=`<p>Ghi lại cấu hình pfSense cho mạng ở nhà. Sơ đồ tổng thể nằm ở ${chipRef(net)}, ảnh dưới đây tự cập nhật khi sửa sơ đồ.</p>${emb(net)}
+  pf.body=`${emb(net).replace('x-emb','x-emb side')}<p>Ghi lại cấu hình pfSense cho mạng ở nhà. Sơ đồ tổng thể nằm ở ${chipRef(net)}, ảnh bên cạnh tự cập nhật khi sửa sơ đồ.</p>
+<p>WAN nhận IP động từ VNPT. Phía LAN, pfSense đi trunk xuống switch lõi rồi chia ba VLAN: 10 cho máy chủ và NAS, 20 cho máy tính, 30 cho Wi-Fi và khách.</p>
 <h2>VLAN</h2><table><tbody><tr><th>VLAN</th><th>Dải</th><th>Dùng cho</th></tr><tr><td>10</td><td>10.0.10.0/24</td><td>Máy chủ, NAS</td></tr><tr><td>20</td><td>10.0.20.0/24</td><td>Máy tính</td></tr><tr><td>30</td><td>10.0.30.0/24</td><td>Wi-Fi, khách</td></tr></tbody></table>
 <h2>Luồng ra Internet</h2><p>Vẽ nhanh bằng ASCII để dán được vào ticket hay chat:</p>${asc(`+---------+    trunk    +-----------+    VLAN 10    +---------+
 | pfSense |------------>| Switch    |-------------->| Proxmox |
@@ -145,5 +202,6 @@ if(cq)addEventListener('load',()=>setTimeout(()=>{if(S.s!=='write')return;
  else if(cq==='ascii'){ascii();load(`+--------+      +--------+
 | Laptop |----->| Switch |
 +--------+      +--------+`);paintA();setTool('arr')}
+ else if(cq==='sk'){const b=$('wb');getSelection().selectAllChildren(b.querySelector('ul.chk li'));getSelection().collapseToEnd();R0=getSelection().getRangeAt(0).cloneRange();sk();const s=SK?.f.querySelector('svg');if(s){s.setAttribute('viewBox','0 0 400 150');s.innerHTML=`<path fill="none" stroke="#FACC15" stroke-opacity=".4" stroke-width="16" stroke-linecap="round" d="M60 70L330 70"/><path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M70 60L80 85L95 55M110 58L110 86M125 86L125 58L145 86L145 58M165 58L165 86L185 86M200 58L200 86L222 86"/><path fill="none" stroke="#DC2626" stroke-width="3" stroke-linecap="round" d="M420 150C420 90 560 80 600 130C640 180 560 230 480 220C410 210 400 170 430 140"/><path fill="none" stroke="#2563EB" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" d="M340 90L420 130M405 112L420 130L398 134"/>`.replace(/ d="([^"]+)"/g,(m,d)=>` d="${d.replace(/[\d.]+/g,n=>n/2)}"`);saveW()}}
  else if(cq==='sd')sd();else if(cq==='ref')ref()},300));
 })();

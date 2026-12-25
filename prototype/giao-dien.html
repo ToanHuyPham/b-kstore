@@ -437,7 +437,7 @@ dialog.x-dlg .x-f input{width:auto;height:auto;margin:0}
 .w-ins{display:inline-block}.w-ins .b-menu{min-width:220px}.w-ins .b-menu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
 .doc a.x-att,.doc a.x-ref{display:inline-flex;align-items:center;gap:6px;vertical-align:baseline;text-decoration:none;color:var(--ink);cursor:pointer;user-select:none}
 .doc a.x-ref{font-size:.92em;padding:0 8px 0 6px;border-radius:6px;background:var(--soft);color:var(--acc);font-weight:600}
-.doc a.x-ref svg.i{width:15px;height:15px}
+.doc a.x-ref svg.i{width:15px;height:15px}.doc a.x-att svg.i{width:18px;height:18px}
 .doc a.x-att{font-size:14px;padding:8px 12px;border:1px solid var(--line);border-radius:9px;background:var(--card);margin:2px 6px 2px 0}
 .doc a.x-att b{font-family:"Be Vietnam Pro",system-ui,sans-serif;font-weight:600}.doc a.x-att small{color:var(--mut);font:12.5px "Be Vietnam Pro",system-ui,sans-serif}
 .doc a.x-att:hover,.doc a.x-ref:hover,.doc figure.x-emb:hover{box-shadow:0 0 0 2px var(--acc)}
@@ -478,6 +478,34 @@ dialog.x-dlg .x-q input{flex:1;border:0;background:none;height:38px;margin:0;pad
 .x-mot .x-draw .cover{display:grid;place-items:center}.x-mot .x-draw .cover>i{font:600 18px "Cascadia Mono",Consolas,monospace;font-style:normal;color:var(--acc)}
 .x-mot [aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--acc);color:var(--ink);font-weight:600}
 .doc pre.ascii *{color:inherit}
+/* ===== Hình vẽ tay trong bài ===== */
+.doc figure.x-sk{margin:0 0 1.2em;border-radius:10px;user-select:none}
+.doc figure.x-sk svg{display:block;width:100%;height:auto;color:var(--ink)}
+#wb figure.x-sk{box-shadow:inset 0 0 0 1px var(--line);cursor:default}#wb figure.x-sk:hover{box-shadow:inset 0 0 0 1px var(--acc)}
+#wb figure.x-sk.on{cursor:crosshair;box-shadow:0 0 0 2px var(--acc);background-image:radial-gradient(var(--line) 1px,transparent 1.2px);background-size:20px 20px}
+.x-skbar{position:fixed;z-index:30;display:flex;align-items:center;gap:2px;padding:5px;border-radius:10px;background:var(--solid);border:1px solid var(--line);box-shadow:0 8px 24px rgb(0 0 0/.14)}
+.x-skbar button{width:32px;height:32px;display:grid;place-items:center;border-radius:7px}.x-skbar button:hover{background:var(--sel)}.x-skbar [aria-pressed=true]{background:var(--soft);color:var(--acc)}
+.x-skbar .ikc i{width:14px;height:14px;border-radius:50%;display:block}.x-skbar .wsep{width:1px;height:20px;background:var(--line);margin:0 4px}
+.x-skbar .big{width:auto;height:32px;padding:0 14px;margin-left:4px;border-radius:7px}
+.x-skh{position:fixed;z-index:30;height:10px;cursor:ns-resize}.x-skh::after{content:"";display:block;width:44px;height:4px;border-radius:2px;background:var(--acc);margin:3px auto}
+/* ===== Hình bên phải đoạn chữ: hình đứng trước đoạn nó đi kèm, chữ chảy bên trái. Tiêu đề lớn, bảng, code, ASCII thì xuống dưới hình */
+.doc figure.x-img{margin:0 0 1.2em;user-select:none}.doc figure.x-img img{width:100%}
+.doc figure.side{float:right;clear:right;width:min(44%,400px);margin:.3em 0 1em 28px}
+.doc figure.side figcaption span{display:none}.doc figure.side>svg{max-height:none}
+.doc :is(h2,table,pre,hr,figure:not(.side)){clear:both}
+.doc::after,#wb::after{content:"";display:block;clear:both}
+.w-in{container:win/inline-size}
+@container win (max-width:560px){.doc figure.side{float:none;width:auto;margin:0 0 1.2em}}
+@media(max-width:760px){.doc figure.side{float:none;width:auto;margin:0 0 1.2em}}
+/* Màn hình Viết đủ rộng: trang giấy chừa lề, hình ra hẳn lề phải ngoài trang, ngang với đoạn cần nó. Cột chữ không bị hẹp, chữ không phải tránh hình */
+.b .w-scr{container:wscr/inline-size;--fw:300px}
+@container wscr (min-width:1000px){
+ .w-scr>.w-sheet{max-width:920px;margin-left:max(0px,calc((100% - 920px - var(--fw) - 40px)/2));margin-right:calc(var(--fw) + 40px)}
+ .w-scr .doc figure.side{width:var(--fw);margin:.3em calc(-1*(var(--fw) + var(--wp) + 32px)) 1em 0;background:var(--page)}
+ .w-scr .doc :is(h2,table,pre,hr,figure:not(.side)),.w-scr #wb::after{clear:none}}
+@container wscr (min-width:1400px){.w-scr>.w-sheet{--fw:400px}}
+.x-fside{position:fixed;z-index:25;display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:8px;background:var(--solid);color:var(--ink);border:1px solid var(--line);box-shadow:0 4px 14px rgb(0 0 0/.12);font:600 12.5px "Be Vietnam Pro",system-ui,sans-serif}
+.x-fside:hover{color:var(--acc);border-color:var(--acc)}.x-fside svg{width:16px;height:16px}
 /* ===== C. Gáy sách ===== nửa trắng, nửa mặt bàn xanh cổ vịt */
 [data-v=C]{--bg:#fff;--ink:#0D2224;--mut:#4E6466;--line:#D3DDDC;--acc:#D2401F;--tb:#0B5A60;--ti:#E9F6F3;--code:#EEF3F2}
 [data-v=C][data-th=dark]{--bg:#0B1617;--ink:#E3EFEC;--mut:#93A9A8;--line:#23383A;--acc:#FF8A66;--tb:#073A3F;--ti:#D7ECE8;--code:#132324}
@@ -609,7 +637,7 @@ dialog.x-dlg .x-q input{flex:1;border:0;background:none;height:38px;margin:0;pad
 .doc blockquote{margin:0 0 1em;padding:.1em 0 .1em 1em;border-left:3px solid var(--acc);color:var(--mut)}
 .doc hr{border:0;border-top:1px solid var(--line);margin:1.8em 0}
 #wb img{border-radius:6px}
-.w-in{padding:44px clamp(22px,8vw,96px) 40vh;font-family:Literata,Georgia,serif}
+.w-in{--wp:clamp(22px,8vw,96px);padding:44px var(--wp) 40vh;font-family:Literata,Georgia,serif}
 .w-in h1,.w-in #wb{outline:0}
 .w-in h1:empty::before,#wb.mt::before{content:attr(data-ph);color:var(--mut);opacity:.75}
 #wb{min-height:240px}#wb.mt::before{float:left;height:0;pointer-events:none}
