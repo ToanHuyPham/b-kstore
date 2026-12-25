@@ -7,18 +7,24 @@ App chỉ có một người dùng nên không có role và không có đăng nh
 | Bên | Là ai | Vì sao tách ra |
 | --- | --- | --- |
 | Chủ thư viện | Người đang ngồi trước máy | Làm được mọi việc. Ai mở được tài khoản Windows này thì dùng được app |
-| App tự làm | Việc chạy khi mở app hoặc chạy nền | Không ai bấm nút, nên chỉ được làm đúng vài việc đã liệt kê |
-| Nội dung file | Chữ, ảnh, link, script bên trong Tài liệu | File có thể lấy từ mạng, coi như không tin được |
+| App tự làm | Việc chạy khi mở app, chạy nền, hoặc đi kèm một việc bạn vừa bấm | Chỉ được làm đúng vài việc đã liệt kê |
+| Nội dung file | Chữ, ảnh, link, script, macro bên trong Tài liệu | File có thể lấy từ mạng, coi như không tin được |
 
 | Tác vụ | Chủ thư viện | App tự làm | Nội dung file |
 | --- | :-: | :-: | :-: |
 | Tạo, mở Thư viện | ✓ | – | – |
 | Tạo, sửa, xếp thứ tự Sách, Mục, Nhãn | ✓ | – | – |
 | Thêm file, Thay file | ✓ | – | – |
+| Viết mới; sửa Bài viết, .md, .txt | ✓ | – | – |
+| Tự lưu bản nháp trong lúc đang viết | – | ✓ | – |
+| Mở Tài liệu bằng Word, Excel, PowerPoint để sửa | ✓ | – | – |
+| Lấy bản vừa lưu trong Office về Sách | – | ✓ | – |
+| Nhờ Office tạo bản PDF để đọc, lúc thêm file hoặc sau khi sửa | – | ✓ | – |
+| Lấy lại Bản cũ | ✓ | – | – |
 | Đọc Tài liệu, tìm kiếm | ✓ | – | – |
 | Ghi Chỗ đang đọc, đổi sang Đang đọc hoặc Đã đọc | ✓ | ✓ | – |
 | Đổi Trạng thái đọc bằng tay, tạo và sửa Bookmark | ✓ | – | – |
-| Đánh dấu Bookmark "không còn đúng vị trí" sau khi Thay file | – | ✓ | – |
+| Đánh dấu Bookmark "không còn đúng vị trí" sau khi sửa hoặc Thay file | – | ✓ | – |
 | Xóa vào Thùng rác, Khôi phục | ✓ | – | – |
 | Xóa hẳn trước hạn | ✓ | – | – |
 | Xóa hẳn khi đã quá 30 ngày | – | ✓ | – |
@@ -27,10 +33,11 @@ App chỉ có một người dùng nên không có role và không có đăng nh
 | Chạy backup | ✓ | ✓ | – |
 | Xóa bản backup cũ hơn 7 bản gần nhất | – | ✓ | – |
 | Mở link bằng trình duyệt của Windows | ✓ | – | – |
-| Chạy script | – | – | – |
+| Chạy script trong HTML, EPUB, SVG | – | – | – |
+| Chạy macro khi app nhờ Office chuyển file | – | – | – |
 | Tải ảnh, font, CSS từ mạng | – | – | – |
 | Gọi command của app | ✓ | ✓ | – |
 
-**Không ai làm được, kể cả Chủ thư viện:** sửa nội dung File gốc trong app; ghi đè lên một Thư viện đang có khi Khôi phục từ backup; bật script cho file HTML; lấy lại thứ đã Xóa hẳn mà không dùng backup.
+**Không ai làm được, kể cả Chủ thư viện:** ghi đè lên File gốc (mỗi lần sửa đều tạo bản mới và giữ Bản cũ 30 ngày); sửa nội dung PDF, HTML, EPUB, ảnh, âm thanh, video; ghi đè lên một Thư viện đang có khi Khôi phục từ backup; bật script cho file HTML; lấy lại thứ đã Xóa hẳn mà không dùng backup.
 
-**App không bảo vệ được:** người khác dùng chung tài khoản Windows của bạn; người lấy được ổ đĩa hoặc USB backup, vì dữ liệu không mã hóa.
+**App không bảo vệ được:** người khác dùng chung tài khoản Windows của bạn; người lấy được ổ đĩa hoặc USB backup, vì dữ liệu không mã hóa; việc Word, Excel, PowerPoint tự kết nối mạng, vì đó là chương trình riêng, chạy theo cài đặt của Office.

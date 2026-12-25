@@ -1,10 +1,10 @@
 # BookStore
 
-Thư viện cá nhân: gom nhiều loại file (PDF, Word, Markdown, HTML, ảnh, text) thành từng quyển sách, mỗi sách có nhiều mục, để đọc liền mạch ngay trong app. Trước đây chủ sản phẩm chưa có cách lưu nào cố định, file nằm rải rác nhiều nơi.
+Thư viện cá nhân: gom nhiều loại file (PDF, Office, Markdown, HTML, EPUB, ảnh, âm thanh, video) thành từng quyển sách, mỗi sách có nhiều mục, để đọc liền mạch và viết thêm ngay trong app. Trước đây chủ sản phẩm chưa có cách lưu nào cố định, file nằm rải rác nhiều nơi.
 
 **Quy mô:** 1 người dùng · 1 máy Windows · không cần mạng · không có mobile, đăng nhập hay role
 
-**Giai đoạn:** bước 2. Đã duyệt: bước 1 (25/12/2026). Còn lại: người dùng duyệt spec v0.1 và `docs/phan-quyen.md`.
+**Giai đoạn:** bước 2 và 3. Đã duyệt: bước 1 (25/12/2026, gồm cả vòng 4 về viết, sửa và mọi định dạng), hướng giao diện (25/12/2026). Còn lại: người dùng duyệt spec v0.2, `docs/phan-quyen.md` và màn hình viết trong bản nháp.
 
 ## Cách làm việc
 - Trả lời bằng tiếng Việt, câu ngắn, giữ thuật ngữ kỹ thuật tiếng Anh.
@@ -17,10 +17,13 @@ File chưa có nghĩa là chưa tới bước tạo ra nó.
 - `GLOSSARY.md` (bước 1): đọc trước khi đặt tên khái niệm, bảng, API hay chữ trên giao diện.
 - `docs/phan-quyen.md` (bước 2): bản gốc về quyền, đọc trước khi thêm hoặc sửa API.
 - `docs/ban-nhap/index.html` (bước 2): spec.
+- `docs/giao-dien.md` (bước 3): màu, font, bố cục đã chọn, đọc trước khi làm giao diện. Bản nháp ở branch `prototype/giao-dien`.
 
 ## Quy tắc cứng
 - App không tự gửi hay tải gì qua mạng. Nội dung file lạ không chạy được script và không gọi được command.
-- File gốc luôn được giữ nguyên từng byte và lấy ra lại được. Bản đọc tạo ra từ File gốc.
+- Không ghi đè File gốc. Sửa hay Thay file đều tạo bản mới, bản cũ nằm trong Thùng rác 30 ngày.
+- Loại file nào nhận vào thì phải đọc được trong app. Không đọc được thì từ chối ngay lúc thêm.
+- Office chạy trên bản chép, tắt macro.
 - Test chạy trên dữ liệu mẫu ở thư mục riêng, tách khỏi thư viện thật.
 
 ## Kiến trúc
