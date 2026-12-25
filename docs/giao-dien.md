@@ -1,39 +1,59 @@
 # Giao diện đã chọn
 
-Chọn ngày 25/12/2026: **Kệ sách** (hướng A), khi đọc thì **lật ngang** như hướng C. Bản nháp bấm thử được nằm ở branch `prototype/giao-dien`, file `prototype/giao-dien.html`, hướng D.
+Chọn ngày 25/12/2026: **Ba cột** (hướng B), kiểu app ghi chú, nền trong trong bằng Mica, đọc bằng cách cuộn dọc. Lần chọn trước cùng ngày là Kệ sách lật ngang (hướng D). Người dùng đổi sang B vì muốn giao diện đơn giản. Bản nháp bấm thử được nằm ở branch `prototype/giao-dien`, file `prototype/giao-dien.html`, hướng B.
+
+## Bố cục
+
+Cửa sổ chia ba cột:
+
+| Cột | Nội dung |
+| --- | --- |
+| Trái | Ô Tìm, thẻ Đọc tiếp, danh sách Sách. Bấm vào một Sách thì mở ra các Mục và Tài liệu bên trong. Dưới cùng là Tạo Sách, Thùng rác, Cài đặt và giờ backup gần nhất |
+| Giữa | Nội dung của màn hình đang mở |
+| Phải | Thông tin và thao tác của Tài liệu đang mở. Chỉ có ở màn hình Đọc và Viết |
 
 ## Màn hình
 
-| Màn hình | Bố cục |
+| Màn hình | Cột giữa |
 | --- | --- |
-| Màn hình chính | Kệ trên là Tài liệu đang đọc dở, kệ dưới là mọi Sách đứng bằng bìa. Dải ruy băng trên bìa cho biết đã đọc tới đâu |
-| Mở Sách | Quyển sách mở đôi: trái là bìa và nút, phải là Mục lục có dòng chấm |
-| Đọc | Sách mở, hai trang cạnh nhau, lật ngang. Mép giấy hai bên là các Tài liệu trước và sau |
-| Viết | Một tờ giấy ở giữa, thanh công cụ dính trên đầu tờ giấy |
+| Màn hình chính | Thẻ lớn "Đang đọc dở" có nút Đọc tiếp, các Tài liệu đọc dở khác, lưới Sách có bìa, Nhãn và số đã đọc |
+| Mở Sách | Bìa, tên, mô tả, nút Đọc tiếp. Mỗi Mục là một khung, liệt kê Tài liệu kèm loại file và Trạng thái đọc. Cuối mỗi Mục có nút Viết mới |
+| Đọc | Một cột chữ ở giữa, cuộn dọc. Cuối Tài liệu có hai nút Trước và Tiếp kèm tên Tài liệu. Cột phải có mục lục trong bài, Bookmark, thông tin và các nút Sửa, Viết mới, Bản cũ, Thay file, Lưu file gốc, Xóa |
+| Viết | Một tờ giấy ở giữa, thanh công cụ dính trên đầu tờ giấy. Trên cùng có dòng "Đã lưu lúc …", nút Bỏ thay đổi và nút Xong |
 
-HTML, bảng tính, ảnh, âm thanh và video không lật ngang, vì chúng có bố cục riêng.
+Mọi loại file đều cuộn dọc: PDF và slide nối Trang theo chiều dọc. Bảng tính hiện dạng bảng, cuộn được cả hai chiều.
+
+## Cửa sổ trong trong
+
+- Cửa sổ dùng hiệu ứng **Mica** của Windows 11, bật qua window effect của Tauri. Mica do Windows vẽ nên gần như không tốn máy.
+- Cột trái nằm thẳng trên Mica. Cột giữa và cột phải là một lớp màu hơi trong, góc trên bên trái bo tròn 12 px.
+- Không làm mờ bằng CSS (`backdrop-filter`), vì cách đó tốn GPU. Không dùng Acrylic, vì Acrylic giật khi kéo hoặc đổi kích thước cửa sổ.
+- Windows tắt Transparency effects thì app dùng nền đặc.
 
 ## Màu
 
 | Vai trò | Sáng | Tối |
 | --- | --- | --- |
-| Tường (nền) | `#F0BE4A` | `#33261A` |
-| Kệ gỗ | `#5A3420` | `#150D08` |
-| Giấy | `#FFFFFF` | `#1D1814` |
-| Chữ trên giấy | `#2A190E` | `#EFE3D2` |
-| Chữ phụ | `#6A5647` | `#B9A48C` |
-| Nhấn (nút chính, đang đọc) | `#A32A20` | `#F09A6B` |
+| Nền đặc (khi không có Mica) | `#F3F1EC` | `#1C1916` |
+| Lớp cột giữa và phải | `#FCFBF9` độ đục 60% | `#1C1A18` độ đục 58% |
+| Giấy (Tài liệu, khung soạn) | `#FFFFFF` | `#221F1B` |
+| Chữ | `#1F1B16` | `#EDE6DC` |
+| Chữ phụ | `#6F675D` | `#A39889` |
+| Nhấn (nút chính, Tài liệu đang đọc) | `#9A3412` | `#F0A274` |
+
+Đường kẻ, nền khi rê chuột và nhãn loại file dùng màu chữ ở độ đục thấp, nên hợp với cả Mica lẫn nền đặc.
 
 ## Chữ
 
-- **Literata:** tên Sách, tên Tài liệu, nội dung khi đọc.
+- **Literata:** tên Sách, tên Tài liệu, tiêu đề, nội dung khi đọc và khi viết.
 - **Be Vietnam Pro:** nút, nhãn, mọi chữ của giao diện.
 
 Hai font đóng gói kèm app, vì app không dùng mạng.
 
 ## Quy tắc
 
+- Giữ đơn giản: không bóng đổ, không vệt màu trang trí, nhãn loại file màu xám.
 - Mỗi màn hình chỉ có một nút màu nhấn.
 - Trạng thái đọc luôn có hình kèm theo, không chỉ dựa vào màu: vòng rỗng, nửa vòng, dấu tích.
 - Bản tối không đổi màu PDF, slide, ảnh và HTML.
-- Cửa sổ hẹp hơn 1000 px thì chỉ hiện một trang.
+- Cửa sổ hẹp hơn 1180 px thì ẩn cột phải; các nút Sửa, Viết mới, Bản cũ lên thanh trên cùng. Hẹp hơn 820 px thì ẩn luôn cột trái.

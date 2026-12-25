@@ -128,7 +128,7 @@ footer{padding:28px max(5vw,16px);color:var(--mu);font-size:14px}
 <header class="band hero" id="tong-quan">
  <div class="in hg">
   <div>
-   <span class="draft">Bản v0.2 · 25/12/2026</span>
+   <span class="draft">Bản v0.3 · 25/12/2026</span>
    <h1>BookStore: user story, luồng và thiết kế hệ thống</h1>
    <p class="lead">App Windows gom nhiều loại file thành từng quyển Sách để đọc liền mạch, và viết thêm ngay trong đó. Chạy trên một máy, không cần mạng, không cần đăng nhập. Tài liệu đi từ người dùng muốn gì, tới họ đi qua app thế nào, rồi tới cách app được xây.</p>
    <blockquote>"tôi muốn làm 1 sản phẩm để lưu trữ những trang pdf hay word hay .md hay html, để lưu trữ kiểu dạng quyển sách, trong quyển sách đó có nhiều trang phần,...."<br><span class="note">Yêu cầu gốc. Bổ sung khi làm rõ: app <code>.exe</code> viết bằng Rust và Tauri, một người dùng, không có mobile; viết và sửa được trong app; mọi loại file nhận vào đều phải đọc được trong app, gồm cả Excel, PowerPoint, EPUB, âm thanh và video.</span></blockquote>
@@ -139,7 +139,7 @@ footer{padding:28px max(5vw,16px);color:var(--mu);font-size:14px}
   <ol class="life">
    <li><div><span class="who">Chủ thư viện</span><b>Tạo Sách, chia Mục, kéo file vào</b></div></li>
    <li><div><span class="who">App</span><b>Kiểm file, giữ nguyên File gốc, tạo Bản đọc</b></div></li>
-   <li><div><span class="who">Chủ thư viện</span><b>Đọc trong app, bấm Tiếp như lật sách</b></div></li>
+   <li><div><span class="who">Chủ thư viện</span><b>Đọc trong app, hết bài thì bấm Tiếp</b></div></li>
    <li><div><span class="who">App</span><b>Nhớ Chỗ đang đọc, cho tìm cả nội dung bên trong</b></div></li>
    <li><div><span class="who">Chủ thư viện</span><b>Viết thêm bài mới, sửa, Thay file, hoặc xóa</b></div></li>
    <li><div><span class="who">App</span><b>Giữ Bản cũ 30 ngày, backup mỗi ngày</b></div></li>
@@ -209,6 +209,7 @@ footer{padding:28px max(5vw,16px);color:var(--mu);font-size:14px}
  <div class="scroll"><table class="stack"><thead><tr><th>Phần</th><th>Chọn</th><th>Vì sao</th></tr></thead><tbody>
   <tr><td><b>Khung app</b></td><td>Tauri 2, Rust</td><td>Ra file <code>.exe</code> nhỏ vì dùng WebView2 có sẵn trong Windows 11. Đã bỏ web app trong LAN và Rust 100%, lý do ở <code>docs/adr/0001</code></td></tr>
   <tr><td><b>Giao diện</b></td><td>React, TypeScript, Vite</td><td>Nhiều thư viện đọc file chạy sẵn trong môi trường này</td></tr>
+  <tr><td><b>Nền cửa sổ</b></td><td>Mica của Windows 11, bật qua window effect của Tauri</td><td>Nền trong trong do Windows vẽ, gần như không tốn máy. Không làm mờ bằng CSS vì tốn GPU, không dùng Acrylic vì giật khi kéo cửa sổ. Windows tắt Transparency effects thì nền đặc. Bố cục và màu ở <code>docs/giao-dien.md</code></td></tr>
   <tr><td><b>Database</b></td><td>SQLite (rusqlite), chế độ WAL</td><td>Một file, không phải cài server, chịu được mất điện giữa chừng</td></tr>
   <tr><td><b>Tìm kiếm</b></td><td>SQLite FTS5</td><td>Nằm ngay trong database, không cần thêm chương trình</td></tr>
   <tr><td><b>PDF</b></td><td>pdf.js</td><td>Giữ đúng Trang gốc, biết đang ở Trang nào, lấy được chữ để tìm kiếm. Trình đọc PDF có sẵn của Edge không cho biết đang ở Trang nào</td></tr>
@@ -291,7 +292,7 @@ footer{padding:28px max(5vw,16px);color:var(--mu);font-size:14px}
  <div class="scroll"><table class="stack"><thead><tr><th>Nhóm</th><th>Khi nào</th><th>Mã</th></tr></thead><tbody id="errs"></tbody></table></div>
 </div></section>
 
-<footer>Bản v0.2, 25/12/2026. So với v0.1: viết và sửa ngay trong app (US-37 tới US-41); đọc thêm Excel, PowerPoint, .doc, EPUB, GIF, SVG, MP3, MP4 (US-42 tới US-46); đọc bằng cách lật ngang thay cho cuộn; thêm bảng edit_sessions, sơ đồ Sửa bằng Word và hai hành trình.</footer>
+<footer>Bản v0.3, 25/12/2026. So với v0.2: giao diện ba cột; đọc bằng cách cuộn dọc thay cho lật ngang (US-14, US-15, US-16, US-17, US-43, US-44); nền cửa sổ dùng Mica. Bản v0.2 so với v0.1: viết và sửa ngay trong app (US-37 tới US-41); đọc thêm Excel, PowerPoint, .doc, EPUB, GIF, SVG, MP3, MP4 (US-42 tới US-46); đọc bằng cách lật ngang thay cho cuộn; thêm bảng edit_sessions, sơ đồ Sửa bằng Word và hai hành trình.</footer>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -396,19 +397,19 @@ const E=[
  'Với .docx, .xlsx, .xls: chuyển lỗi hoặc máy không có Office thì file vẫn được thêm, chỉ thiếu chế độ Đúng bố cục.',
  'Thứ đã thêm đọc được mãi, kể cả khi sau này gỡ Office.']}]],
 ['Đọc',[
-{id:'14',t:'Mục lục và lật Tiếp, Trước',w:ME,pr:1,as:'chủ thư viện',want:'đọc cả quyển Sách liền mạch',so:'không phải mở từng file một',ac:[
+{id:'14',t:'Mục lục, Tiếp và Trước',w:ME,pr:1,as:'chủ thư viện',want:'đọc cả quyển Sách liền mạch',so:'không phải mở từng file một',ac:[
  'Mở Sách thì thấy Mục lục: mọi Mục và Tài liệu theo thứ tự, mỗi Tài liệu có loại file và Trạng thái đọc.',
- 'Trong màn hình đọc, mép giấy hai bên là các Tài liệu trước và sau: rê chuột thì thấy tên, bấm thì mở. Nút Mục lục đưa về Mục lục, có tô đậm Tài liệu đang đọc.',
+ 'Màn hình đọc có ba cột. Cột trái là các Sách và Mục lục của Sách đang mở, tô đậm Tài liệu đang đọc; bấm Tài liệu nào thì mở Tài liệu đó. Cột giữa là nội dung. Cột phải là mục lục trong bài, Bookmark, thông tin và thao tác.',
  'Nút Tiếp và Trước đi theo thứ tự Mục lục, qua cả ranh giới Mục và bỏ qua Mục trống. Phím tắt: Ctrl + → và Ctrl + ←.',
- 'Phím ← và → để lật. Lật tiếp ở cuối Tài liệu thì sang Tài liệu kế tiếp, lật ngược ở đầu thì về Tài liệu trước.',
+ 'Mọi Tài liệu đều cuộn dọc. Cuối Tài liệu có hai nút Trước và Tiếp kèm tên Tài liệu, không tự chuyển khi cuộn hết.',
  'Ở Tài liệu cuối, nút Tiếp đổi thành "Hết Sách" và đưa về Mục lục. Ở Tài liệu đầu, nút Trước tắt.']},
 {id:'15',t:'Đọc PDF',w:ME,pr:1,as:'chủ thư viện',want:'đọc PDF đúng như bản in',so:'không lệch bảng, hình và công thức',ac:[
- 'Hiện đúng Trang gốc, hai Trang cạnh nhau như sách mở, lật ngang. Cửa sổ hẹp hơn 1000 px thì hiện một Trang. Có ô "Trang 47/60". Gõ số Trang rồi Enter để nhảy tới. Số ngoài khoảng thì ô trở về số cũ.',
+ 'Hiện đúng Trang gốc, các Trang nối nhau theo chiều dọc. Có ô "Trang 47/60", tự đổi số khi cuộn. Gõ số Trang rồi Enter để nhảy tới. Số ngoài khoảng thì ô trở về số cũ.',
  'Phóng to, thu nhỏ từ 50% đến 300%, hoặc Vừa khung (mặc định). Phóng to hơn khung thì kéo chuột để di chuyển.',
  'Bôi đen và chép được chữ nếu PDF có chữ.',
  'PDF 300 MB phải hiện Trang đầu tiên mà không cần nạp cả file.']},
 {id:'16',t:'Đọc Word, .md, .txt và Bài viết',w:ME,pr:1,as:'chủ thư viện',want:'đọc file chữ với cỡ chữ dễ nhìn',so:'đọc lâu không mỏi mắt',ac:[
- 'Chữ tự chia thành hai cột như sách mở và lật ngang. Cửa sổ hẹp hơn 1000 px thì một cột. Bảng rộng thì kéo ngang riêng trong bảng.',
+ 'Chữ nằm một cột ở giữa, cuộn dọc. Bảng rộng thì kéo ngang riêng trong bảng.',
  'Word có hai chế độ: Dễ đọc (chữ tự co, mặc định) và Đúng bố cục (bản PDF do Word tạo, US-46). App nhớ chế độ đã chọn cho từng Tài liệu.',
  'Chế độ Dễ đọc giữ tiêu đề, danh sách, bảng, ảnh, chữ đậm và nghiêng. Đầu trang, chân trang và cột báo có thể mất.',
  'Lúc thêm file mà máy không có Word thì .docx chỉ có chế độ Dễ đọc.',
@@ -416,7 +417,7 @@ const E=[
  '.txt giữ nguyên xuống dòng. App tự nhận bảng mã, tiếng Việt lưu bằng UTF-8 hoặc Windows-1258 đều đọc được.']},
 {id:'17',t:'Đọc file HTML an toàn',w:ME,pr:1,as:'chủ thư viện',want:'đọc file HTML lấy từ mạng mà không lo script lạ',so:'dữ liệu trong app không bị đọc trộm',ac:[
  'Chữ, ảnh, bảng và màu của file được giữ. Script không chạy, form và khung nhúng bị bỏ.',
- 'HTML cuộn dọc, không lật ngang, để giữ đúng bố cục của file.',
+ 'HTML giữ đúng bố cục của file và cuộn dọc như mọi Tài liệu khác.',
  'File có script thì trên cùng hiện dòng "Tài liệu này có script đã bị tắt. Biểu đồ động và nút bấm có thể không hoạt động."',
  'Kiểm thử: file HTML chứa script, thuộc tính onclick, link javascript: và khung nhúng thì không đoạn nào chạy được và không gọi được command nào của app.']},
 {id:'18',t:'Xem ảnh',w:ME,pr:1,as:'chủ thư viện',want:'xem ảnh ngay trong Sách',so:'ảnh chụp, sơ đồ nằm đúng chỗ giữa các Tài liệu khác',ac:[
@@ -430,11 +431,11 @@ const E=[
  'Sheet dài hơn 50.000 dòng thì hiện 50.000 dòng đầu và báo "Chỉ hiện 50.000 dòng đầu. Lưu file gốc để xem đủ."',
  '.csv tự nhận dấu ngăn cột (phẩy, chấm phẩy, tab) và bảng mã tiếng Việt.']},
 {id:'43',t:'Đọc PowerPoint',w:ME,pr:1,as:'chủ thư viện',want:'xem slide ngay trong Sách',so:'xem lại bài giảng, bài thuyết trình cùng chỗ với ghi chú',ac:[
- 'Mỗi slide là một Trang, lật như PDF, có ô "Slide 4/18". Mỗi lần hiện một slide, vì slide nằm ngang.',
+ 'Mỗi slide là một Trang, các slide nối nhau theo chiều dọc như PDF, có ô "Slide 4/18".',
  'Hình, chữ và màu đúng như PowerPoint. Hiệu ứng động và video trong slide không chạy.',
  'Tìm kiếm được chữ trong slide.']},
 {id:'44',t:'Đọc EPUB',w:ME,pr:1,as:'chủ thư viện',want:'đọc ebook trong cùng Thư viện',so:'không cần thêm app đọc sách khác',ac:[
- 'Cả file EPUB là một Tài liệu, chữ chia hai cột và lật ngang như US-16, theo cỡ chữ đã chọn (US-22).',
+ 'Cả file EPUB là một Tài liệu, chữ một cột và cuộn dọc như US-16, theo cỡ chữ đã chọn (US-22).',
  'Có danh sách chương của EPUB để nhảy nhanh.',
  'Script trong EPUB bị bỏ như US-17.']},
 {id:'45',t:'Nghe MP3 và xem MP4',w:ME,pr:2,as:'chủ thư viện',want:'nghe, xem ngay trong Sách',so:'bài nghe, video bài giảng nằm đúng chỗ giữa các Tài liệu khác',ac:[

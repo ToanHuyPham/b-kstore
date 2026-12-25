@@ -4,7 +4,7 @@ Thư viện cá nhân: gom nhiều loại file (PDF, Office, Markdown, HTML, EPU
 
 **Quy mô:** 1 người dùng · 1 máy Windows · không cần mạng · không có mobile, đăng nhập hay role
 
-**Giai đoạn:** bước 2 và 3. Đã duyệt: bước 1 (25/12/2026, gồm cả vòng 4 về viết, sửa và mọi định dạng), hướng giao diện (25/12/2026). Còn lại: người dùng duyệt spec v0.2, `docs/phan-quyen.md` và màn hình viết trong bản nháp.
+**Giai đoạn:** bước 2 và 3. Đã duyệt: bước 1 (25/12/2026, gồm cả vòng 4 về viết, sửa và mọi định dạng), hướng giao diện (25/12/2026). Còn lại: người dùng duyệt spec v0.3, `docs/phan-quyen.md` và màn hình viết trong bản nháp.
 
 ## Cách làm việc
 - Trả lời bằng tiếng Việt, câu ngắn, giữ thuật ngữ kỹ thuật tiếng Anh.
