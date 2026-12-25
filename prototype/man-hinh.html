@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BookStore, tất cả màn hình</title>
+<!-- BẢN NHÁP. Mỗi ô là giao-dien.html thu nhỏ, mở đúng màn hình đó. Bấm ô để mở cỡ thật. -->
+<style>
+:root{--bg:#F1EEE9;--ink:#1F1B16;--mut:#6F675D;--line:rgb(30 25 20/.12);--card:#fff;--acc:#9A3412}
+[data-th=dark]{--bg:#211A12;--ink:#EDE6DC;--mut:#A39889;--line:rgb(255 255 255/.1);--card:#221F1B;--acc:#F0A274}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+header{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:12px 32px;background:color-mix(in srgb,var(--bg) 92%,transparent);border-bottom:1px solid var(--line)}
+header h1{font:700 20px/1.2 "Segoe UI",system-ui,sans-serif;margin:0}
+header p{margin:0;color:var(--mut);flex:1;min-width:260px;font-size:13px}
+header nav{display:flex;flex-wrap:wrap;gap:6px;order:3;width:100%}
+header nav a{color:var(--ink);text-decoration:none;font-size:13px;padding:4px 10px;border:1px solid var(--line);border-radius:14px}
+header nav a:hover{border-color:var(--acc);color:var(--acc)}
+button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;height:36px;padding:0 14px;cursor:pointer}
+main{padding:8px 32px 64px}
+section h2{font:700 18px "Segoe UI",system-ui,sans-serif;margin:28px 0 12px;display:flex;align-items:baseline;gap:10px}
+section h2 small{font:400 13px "Segoe UI",sans-serif;color:var(--mut)}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:20px}
+.c{display:block;color:inherit;text-decoration:none;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;transition:border-color .15s,transform .15s}
+.c:hover{border-color:var(--acc);transform:translateY(-2px)}
+.f{position:relative;aspect-ratio:16/10;overflow:hidden;background:var(--bg);border-bottom:1px solid var(--line)}
+.f iframe{position:absolute;top:0;left:0;width:1440px;height:900px;border:0;transform-origin:0 0;pointer-events:none}
+.t{display:flex;gap:10px;align-items:baseline;padding:10px 14px 12px}
+.t b{font-weight:600}.t i{font-style:normal;color:var(--acc);font-weight:700;font-variant-numeric:tabular-nums}
+.t small{margin-left:auto;color:var(--mut);font-size:12px;white-space:nowrap}
+.d{display:block;padding:0 14px 12px;margin-top:-6px;color:var(--mut);font-size:13px}
+</style>
+</head>
+<body>
+<header><h1>BookStore · Tất cả màn hình</h1><p>Bản nháp hướng B. Bấm một màn hình để mở cỡ thật và bấm thử. Số US là user story trong spec.</p><nav id="nav"></nav><button id="th">Xem bản tối</button></header>
+<main id="g"></main>
+<script>
+const G=[
+['Bắt đầu','lần đầu mở app',[
+ ['Bắt đầu','screen=start','US-36, US-01','Ba lựa chọn: tạo mới, mở có sẵn, khôi phục'],
+ ['Tạo Thư viện','screen=start&st=create','US-01','Chọn thư mục đặt Thư viện'],
+ ['Cảnh báo OneDrive','screen=start&st=onedrive','US-01','Thư mục nằm trong OneDrive'],
+ ['Không mở được Thư viện','screen=start&st=fail','US-02','Ổ đĩa rút ra hoặc thư mục đổi tên']]],
+['Thư viện và Sách','',[
+ ['Màn hình chính','screen=home','US-04, US-07, US-19','Đọc tiếp, lọc theo Nhãn, danh sách Sách'],
+ ['Thư viện trống','screen=home&empty=1','US-04','Ngay sau khi tạo Thư viện'],
+ ['Cảnh báo chưa backup','screen=home&warn=1','US-34','Dải vàng khi quá lâu chưa backup được'],
+ ['Tạo Sách','screen=home&m=book-new','US-05, US-07','Tên, mô tả, màu bìa, Nhãn'],
+ ['Mục lục Sách','screen=book&doc=5','US-14, US-20','Các Mục, Tài liệu, Trạng thái đọc'],
+ ['Sửa Sách','screen=book&doc=5&m=book-edit','US-06','Đổi thông tin, bìa, hoặc xóa Sách'],
+ ['Sắp xếp Mục lục','screen=book&doc=5&arr=1','US-08, US-25, US-26','Kéo thả, đổi tên, chuyển Mục hoặc Sách'],
+ ['Thêm file','screen=book&doc=5&m=import','US-09 tới US-12, US-46','Từng file một, file lỗi không kéo theo file khác'],
+ ['Xuất sách','screen=book&doc=5&m=export','US-32','Chép ra thư mục, đánh số theo Mục lục']]],
+['Đọc','cuộn dọc',[
+ ['PDF','screen=read&doc=5','US-15, US-21','Trang, Bookmark ở cột phải'],
+ ['Markdown','screen=read&doc=0','US-16','Mục lục trong bài ở cột phải'],
+ ['Word','screen=read&doc=11','US-16',''],
+ ['HTML an toàn','screen=read&doc=7','US-17, US-23','Không chạy script, không tải gì từ mạng'],
+ ['Ảnh','screen=read&doc=4','US-18',''],
+ ['Excel','screen=read&doc=16','US-42','Sheet, dòng tiêu đề đứng yên'],
+ ['PowerPoint','screen=read&doc=17','US-43','Slide xếp dọc'],
+ ['EPUB','screen=read&doc=37','US-44','Chương ở cột phải'],
+ ['Âm thanh','screen=read&doc=15','US-45',''],
+ ['Video','screen=read&doc=43','US-45',''],
+ ['Sửa bằng Word','screen=read&doc=11&m=office','US-40','Dải báo đang sửa bằng Word'],
+ ['Bút khi đọc','screen=read&doc=0&m=ink','mới','Vẽ, khoanh lên trang, File gốc không đổi']]],
+['Viết và vẽ','',[
+ ['Viết mới','screen=read&doc=0&m=new','US-37, US-39','Nút cho mọi định dạng, chèn ảnh, tự lưu'],
+ ['Sửa Bài viết','screen=write&doc=0','US-38','Bản trước vào Bản cũ'],
+ ['Sơ đồ hệ thống','screen=read&doc=47','mới','Khối thiết bị, dây nối có nhãn, trang không có mép'],
+ ['Sơ đồ tư duy','screen=read&doc=48','mới','Tab thêm nhánh, tự xếp hai bên'],
+ ['Nút Chèn','screen=write&doc=49&c=menu','mới','Đính kèm file, link Tài liệu, Sơ đồ, ASCII'],
+ ['Vẽ ASCII','screen=write&doc=49&c=ascii','mới','Kéo vẽ hộp, đường, mũi tên; gõ chữ vào ô'],
+ ['Chèn Sơ đồ','screen=write&doc=49&c=sd','mới','Sơ đồ có sẵn hoặc tạo mới, bài tự đổi theo'],
+ ['Link tới Tài liệu','screen=write&doc=49&c=ref','mới','Tìm theo tên, link không gãy khi đổi tên'],
+ ['Bài có sơ đồ và ASCII','screen=read&doc=49','mới','Bấm vào sơ đồ hay file đính kèm để mở']]],
+['Tìm, Bản cũ, Thay và Xóa','',[
+ ['Tìm','screen=home&m=find','US-24','Gõ không dấu, có đoạn trích'],
+ ['Bản cũ','screen=read&doc=11&m=olds','US-41','Xem và dùng lại bản trước'],
+ ['Thay file','screen=read&doc=5&m=swap','US-27','Bản đang dùng vào Thùng rác, dò lại Bookmark'],
+ ['Xóa Tài liệu','screen=read&doc=9&m=del-doc','US-28','Vào Thùng rác 30 ngày'],
+ ['Thùng rác','screen=trash','US-28, US-29, US-30','Khôi phục, xóa hẳn, còn bao nhiêu ngày']]],
+['Cài đặt, backup và khôi phục','',[
+ ['Cài đặt','screen=settings','US-22, US-33','Giao diện, backup, Thư viện, app'],
+ ['Cài đặt khi chưa backup được','screen=settings&warn=1','US-34',''],
+ ['Khôi phục 1: thư mục backup','screen=start&st=r1','US-35',''],
+ ['Khôi phục 2: chọn bản','screen=start&st=r2','US-35','7 bản, mới nhất trước'],
+ ['Khôi phục 3: chỗ đặt','screen=start&st=r3','US-35',''],
+ ['Khôi phục 4: chép và kiểm','screen=start&st=r4','US-35','Thanh tiến độ rồi Mở Thư viện']]]];
+let th=new URLSearchParams(location.search).get('theme')||'light',n=0;const TH={light:['','Xem bản tối','dark'],dark:['&theme=dark','Xem bản nâu tối','nau'],nau:['&skin=nau','Xem bản sáng','light']};
+const draw=()=>{n=0;document.documentElement.dataset.th=th==='light'?'light':'dark';document.getElementById('th').textContent=TH[th][1];
+ document.getElementById('nav').innerHTML=G.map(([t],i)=>`<a href="#s${i}">${t}</a>`).join('');
+ document.getElementById('g').innerHTML=G.map(([t,s,l],i)=>`<section id="s${i}"><h2>${t}<small>${s?s+', ':''}${l.length} màn hình</small></h2><div class="g">${l.map(([nm,q,us,ds])=>{const u=`giao-dien.html?variant=B&${q}${TH[th][0]}`;return `<a class="c" href="${u}" target="_blank"><div class="f"><iframe tabindex="-1" loading="lazy" title="${nm}" src="${u}&thumb=1"></iframe></div><div class="t"><i>${++n}</i><b>${nm}</b><small>${us}</small></div>${ds?`<span class="d">${ds}</span>`:''}</a>`}).join('')}</div></section>`).join('');fit()};
+const fit=()=>document.querySelectorAll('.f').forEach(f=>f.firstChild.style.transform=`scale(${f.clientWidth/1440})`);
+addEventListener('resize',fit);
+let mine=false,keep=0;['wheel','keydown','pointerdown','touchstart'].forEach(e=>addEventListener(e,()=>{mine=true},{passive:true}));
+addEventListener('scroll',()=>{if(mine)keep=scrollY;else if(scrollY!==keep)scrollTo(0,keep)});
+addEventListener('hashchange',()=>{mine=true});
+document.getElementById('th').onclick=()=>{th=TH[th][2];history.replaceState(null,'','?theme='+th);draw()};
+draw();
+</script>
+</body>
+</html>
