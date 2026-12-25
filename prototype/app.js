@@ -1,4 +1,4 @@
-// BẢN NHÁP. D là hướng đã chọn (Kệ sách + lật ngang + màn hình Viết). A, B, C giữ lại để so. Không lưu gì.
+// BẢN NHÁP. B là hướng đã chọn ngày 25/12/2026 (ba cột, trong trong, cuộn dọc). D, A, C giữ lại để so. Không lưu gì.
 {
 const $=i=>document.getElementById(i),app=$('app');
 const P={search:'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16.5 16.5 21 21',trash:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',gear:'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5zM9 14.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5z',back:'M15 5l-7 7 7 7',next:'M9 5l7 7-7 7',mark:'M6 3h12v18l-6-5-6 5z',plus:'M12 5v14M5 12h14',moon:'M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500z',sun:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2',out:'M12 15V4M8 8l4-4 4 4M5 14v6h14v-6',save:'M12 4v11M8 11l4 4 4-4M5 16v4h14v-4',swap:'M4 8h13l-3-3M20 16H7l3 3',down:'M6 9l6 6 6-6',pen:'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3',old:'M4 12a8 8 0 1 0 2.500-5.800L4 8.500M4 4v4.500h4.500M12 8v4.500l3 2',ul:'M9 6h11M9 12h11M9 18h11M4.500 6h.01M4.500 12h.01M4.500 18h.01',ol:'M10 6h10M10 12h10M10 18h10M4 5l1.500-1v5M4 15.500c0-1.500 2.500-1.500 2.500 0 0 1-2.500 2-2.500 3.500h2.500',chk:'M4 4h6v6H4zM5.500 7l1.200 1.200L9 5.500M13 7h7M4 14h6v6H4zM13 17h7',tbl:'M4 5h16v14H4zM4 10h16M4 14.500h16M12 5v14',code:'M8 7l-5 5 5 5M16 7l5 5-5 5',link:'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1',img:'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.500 9h.01',undo:'M8 6L3 11l5 5M3 11h11a6 6 0 0 1 6 6v1',redo:'M16 6l5 5-5 5M21 11H10a6 6 0 0 0-6 6v1',play:'M7 4l13 8-13 8z',pause:'M8 5v14M16 5v14'};
@@ -7,10 +7,11 @@ const ST={done:'Đã đọc',now:'Đang đọc',new:'Chưa đọc'};
 const st=s=>`<svg class="st" viewBox="0 0 14 14" role="img" aria-label="${ST[s]}">${s==='done'?'<circle cx="7" cy="7" r="7" fill="currentColor"/><path d="M4 7.200l2.200 2.200L10.200 5" stroke="var(--page,var(--bg))" stroke-width="1.700" fill="none"/>':`<circle cx="7" cy="7" r="6" fill="none" stroke="currentColor" stroke-width="1.500"/>${s==='now'?'<path d="M7 1a6 6 0 0 1 0 12z" fill="currentColor"/>':''}`}</svg>`;
 const KD={md:'Markdown',docx:'Word',pdf:'PDF',html:'HTML',txt:'Text',png:'Ảnh',jpg:'Ảnh',xlsx:'Excel',epub:'EPUB',mp3:'Âm thanh',mp4:'Video'};
 const kd=d=>d.own?'Bài viết':d.sl?`PowerPoint, ${d.pg} slide`:d.pg?`PDF, ${d.pg} Trang`:KD[d.k];
-const VN={D:'Đã chọn',A:'Kệ sách',B:'Ba cột',C:'Gáy sách'},SC={home:'Màn hình chính',book:'Mở Sách',read:'Đọc',write:'Viết'},FS=[14,16,18,20,24];
+const VN={B:'Đã chọn: Ba cột',D:'Kệ sách, lật ngang',A:'Kệ sách',C:'Gáy sách'},SC={home:'Màn hình chính',book:'Mở Sách',read:'Đọc',write:'Viết'},FS=[14,16,18,20,24];
 const u=new URLSearchParams(location.search),pick=(k,o,d)=>k in o?k:d;
-const S={v:pick(u.get('variant'),VN,'D'),s:pick(u.get('screen'),SC,'home'),d:+(u.get('doc')??5),th:u.get('theme')==='dark'?'dark':'light',fs:2,tag:'',open:new Set(['docker']),lay:new Set(),tab:{},w:null};
+const S={v:pick(u.get('variant'),VN,'B'),s:pick(u.get('screen'),SC,'home'),d:+(u.get('doc')??5),th:u.get('theme')==='dark'?'dark':'light',fs:2,tag:'',open:new Set(['docker']),lay:new Set(),tab:{},w:null};
 if(!DOCS[S.d])S.d=5;
+if(u.get('glass')==='1')document.body.dataset.glass='';
 const PG={5:23},BM={5:[{pg:47,n:'Compose mẫu'}],11:[{pg:0,n:'Cấu hình reverse proxy'}]};
 S.b=DOCS[S.d].b;
 const NOW=DOCS[5];
@@ -31,6 +32,15 @@ const pdfPages=(d,k)=>Array.from({length:k},(_,i)=>(PG[d.id]||1)+i).filter(n=>n<
 const go=(s,id)=>`data-go="${s}:${id}"`;
 const next=b=>b.docs.find(d=>d.st==='now')||b.docs.find(d=>d.st==='new')||b.docs[0];
 
+// hướng B: nhãn loại file, thanh đã đọc
+Object.assign(P,{home:'M4 11l8-7 8 7v9h-5v-6H9v6H4z',book:'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11'});
+const TY={md:['MD','#6B6259'],txt:['TXT','#6B6259'],own:['Bài viết','#9A3412'],docx:['Word','#2B579A'],xlsx:['Excel','#1D6F42'],pptx:['PPT','#C43E1C'],pdf:['PDF','#B42318'],html:['HTML','#B45309'],epub:['EPUB','#7A4FB0'],mp3:['Âm thanh','#0E7490'],mp4:['Video','#BE185D'],png:['Ảnh','#2F7D4F'],jpg:['Ảnh','#2F7D4F']};
+const tyk=d=>d.own?'own':d.k,ty=d=>{const [n,c]=TY[tyk(d)];return `<span class="ty" style="--c:${c}">${n}</span>`};
+const seg=(b,c='')=>`<span class="b-seg ${c}" role="img" aria-label="${b.done}/${b.docs.length} đã đọc">${b.docs.map(d=>`<u class="${d.st}"></u>`).join('')}</span>`;
+const pct=d=>d.pg?Math.round(100*(PG[d.id]||1)/d.pg):d.st==='done'?100:d.st==='now'?40:0;
+const btools=d=>`${d.k==='pdf'?pgc(d):''}${/^(md|txt|docx|epub|html)$/.test(d.k)?`<button class="ib" data-act="fs-" aria-label="Chữ nhỏ hơn" title="Chữ nhỏ hơn">A−</button><button class="ib" data-act="fs+" aria-label="Chữ to hơn" title="Chữ to hơn">A+</button>`:''}${d.sh||/png|jpg/.test(d.k)?'':tool('bm','mark','Bookmark, Ctrl B',isBm(d)?'on':'')}${tool('nop','save','Lưu file gốc')}${theme()}`;
+const today=()=>{const s=new Date().toLocaleDateString('vi-VN',{weekday:'long',day:'numeric',month:'long'});return s[0].toUpperCase()+s.slice(1)};
+
 const V={
 A:{
  home:()=>`<div class="a-home" data-scr><header class="a-top"><h1>Thư viện của tôi</h1><button class="a-find" data-act="find" aria-label="Tìm">${ic('search')}<span>Tìm trong mọi Sách</span><kbd>Ctrl K</kbd></button>${sys()}${theme()}</header>
@@ -48,20 +58,42 @@ A:{
  return `<div class="a-read"><div class="bar"><button class="back" ${go('book',d.b.id)}>${ic('back')}Mục lục</button><span class="ttl">${d.b.t}, ${d.sec}</span><span class="sp"></span>${rtools(d)}</div>
  <div class="edge">${e(l.slice(0,i))}</div><main class="a-pg" data-scr>${d.pg?pdfPages(d,3):text(d)}<div class="nx">${p?`<button ${go('read',p.id)}><small>Trước</small>${p.t}</button>`:''}${n?`<button ${go('read',n.id)}><small>Tiếp</small>${n.t}</button>`:`<button ${go('book',d.b.id)}><small>Hết Sách</small>Về Mục lục</button>`}</div></main><div class="edge">${e(l.slice(i+1))}</div></div>`}},
 B:{
- tree:()=>`<aside><button class="b-find" data-act="find">${ic('search')}Tìm<kbd>Ctrl K</kbd></button>
- <button class="b-row ${S.s==='home'?'on':''}" ${go('home',0)}><span>Tất cả Sách</span><small>${BOOKS.length}</small></button>
- <button class="b-row" ${go('read',5)} style="margin-bottom:12px"><span>Đọc tiếp: ${NOW.t}</span><small>Tr. ${PG[5]}</small></button>
- ${BOOKS.map(b=>{const o=S.open.has(b.id);return `<button class="b-row bk ${S.s==='book'&&S.b===b?'on':''}" ${go('book',b.id)} aria-expanded="${o}"><i class="sq" style="background:${b.bg};box-shadow:0 0 0 1px var(--line)"></i><span>${b.t}</span><small>${b.done}/${b.docs.length}</small></button>`+(o?b.sec.map(s=>`<div class="b-sec">${s.t}</div>`+s.l.map(d=>`<button class="b-row d ${S.s==='read'&&S.d===d.id?'on':''}" ${go('read',d.id)}>${st(d.st)}<span>${d.t}</span></button>`).join('')).join(''):'')}).join('')}
- <div class="b-foot"><button class="b-row" data-act="nop">${ic('plus')}<span>Tạo Sách</span></button><button class="b-row" data-act="nop">${ic('trash')}<span>Thùng rác</span><small>2</small></button><button class="b-row" data-act="nop">${ic('gear')}<span>Cài đặt</span></button><div class="b-sec" style="padding-left:8px">Backup lần cuối: 08:31 hôm nay</div></div></aside>`,
- home:()=>`<div class="b two">${V.B.tree()}<main class="b-main"><div class="bar"><div class="crumb"><b>Tất cả Sách</b></div><span class="sp"></span><div class="chips" style="margin:0;font-size:13px">${tags()}</div>${theme()}</div><div class="b-scr" data-scr><div class="b-pad" style="padding-top:8px">
- <table class="li"><thead><tr><th>Sách</th><th>Nhãn</th><th>Đã đọc</th><th>Đọc gần nhất</th></tr></thead><tbody>${books().map(b=>`<tr ${go('book',b.id)}><td><button><i class="sq" style="background:${b.bg};width:20px;height:27px;border-radius:2px;box-shadow:0 0 0 1px var(--line)"></i>${b.t}</button></td><td>${b.n.join(', ')}</td><td><span class="pb"><u style="width:${100*b.done/b.docs.length}%"></u></span>${b.done}/${b.docs.length}</td><td>${b.when}</td></tr>`).join('')}</tbody></table></div></div></main></div>`,
- book:()=>{const b=S.b;return `<div class="b two">${V.B.tree()}<main class="b-main"><div class="bar"><div class="crumb"><button ${go('home',0)}>Tất cả Sách</button>/<b>${b.t}</b></div><span class="sp"></span>${tool('nop','plus','Thêm file')}${tool('nop','out','Xuất sách')}${theme()}</div><div class="b-scr" data-scr><div class="b-pad"><h1>${b.t}</h1><p style="margin:0;color:var(--mut)">${b.ds}</p>
- <table class="li"><thead><tr><th>Tài liệu</th><th>Loại</th><th>Trạng thái đọc</th></tr></thead><tbody>${b.sec.map(s=>`<tr class="gr"><td colspan="3">${s.t}</td></tr>`+s.l.map(d=>`<tr ${go('read',d.id)}><td><button>${st(d.st)}${d.t}</button></td><td>${kd(d)}</td><td>${ST[d.st]}</td></tr>`).join('')).join('')}</tbody></table>
- <button class="drop" data-act="nop">Kéo file vào đây, hoặc bấm để chọn file</button></div></div></main></div>`},
- read:()=>{const d=DOCS[S.d],bm=BM[d.id]||[];return `<div class="b">${V.B.tree()}<main class="b-main"><div class="bar"><div class="crumb"><button ${go('book',d.b.id)}>${d.b.t}</button>/<span>${d.sec}</span>/<b>${d.t}</b></div><span class="sp"></span>${rtools(d)}<button class="ib" data-act="prev" aria-label="Tài liệu trước" title="Tài liệu trước">${ic('back')}</button><button class="ib" data-act="next" aria-label="Tài liệu tiếp" title="Tài liệu tiếp">${ic('next')}</button></div>
- <div class="b-scr" data-scr><div class="b-paper">${isBm(d)?`<span class="b-mk" title="Có Bookmark">${ic('mark')}</span>`:''}<div class="in">${d.pg?pdfPages(d,3):text(d)}</div></div></div></main>
- <aside class="b-info"><h3>Bookmark</h3>${bm.length?bm.map(x=>`<button class="b-bm" ${x.pg?`data-pg="${x.pg}"`:'data-act="nop"'}>${x.n||'Không có ghi chú'}<small>${x.pg?`Trang ${x.pg}`:'Trong bài'}</small></button>`).join(''):'<div class="b-sec" style="padding-left:8px">Chưa có. Bấm Ctrl + B để đánh dấu.</div>'}
- <h3 style="margin-top:22px">Thông tin</h3><dl><dt>Loại</dt><dd>${kd(d)}</dd><dt>Trạng thái</dt><dd>${ST[d.st]}</dd><dt>Ngày thêm</dt><dd>02/01/2027</dd></dl><button class="line" data-act="nop">${ic('save')}Lưu file gốc</button><button class="line" data-act="nop">${ic('swap')}Thay file</button><button class="line" data-act="nop">${ic('trash')}Xóa</button></aside></div>`}},
+ side:()=>`<aside class="b-side"><div class="b-brand"><span class="b-logo">${ic('book')}</span>BookStore</div>
+ <button class="b-find" data-act="find">${ic('search')}<span>Tìm trong mọi Sách</span><kbd>Ctrl K</kbd></button>
+ <button class="b-cont" ${go('read',NOW.id)}>${cover(NOW.b)}<span><small>Đọc tiếp</small><strong>${NOW.t}</strong><span class="b-bar"><u style="width:${pct(NOW)}%"></u></span></span></button>
+ <nav class="b-nav" aria-label="Thư viện"><button class="b-row ${S.s==='home'?'on':''}" ${go('home',0)}>${ic('home')}<span>Tất cả Sách</span><small>${BOOKS.length}</small></button>
+ <div class="b-lb">Sách</div>
+ ${BOOKS.map(b=>{const o=S.open.has(b.id);return `<button class="b-row bk ${S.s==='book'&&S.b===b?'on':''}" ${go('book',b.id)} aria-expanded="${o}"><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg><i class="b-sw" style="background:${b.bg}"></i><span>${b.t}</span><small>${b.done}/${b.docs.length}</small></button>`+(o?`<div class="b-kids">${b.sec.map(s=>`<div class="b-sec">${s.t}</div>`+s.l.map(d=>`<button class="b-row d ${S.s==='read'&&S.d===d.id?'on':''}" ${go('read',d.id)}><span class="s ${d.st}">${st(d.st)}</span><span>${d.t}</span></button>`).join('')).join('')}</div>`:'')}).join('')}</nav>
+ <div class="b-foot"><button class="b-row" data-act="nop">${ic('plus')}<span>Tạo Sách</span></button><button class="b-row" data-act="nop">${ic('trash')}<span>Thùng rác</span><small>2</small></button><button class="b-row" data-act="nop">${ic('gear')}<span>Cài đặt</span></button><div class="b-ok"><i></i>Backup lần cuối 08:31 hôm nay</div></div></aside>`,
+ home:()=>{const rd=DOCS.filter(d=>d.st==='done').length,dz=DOCS.filter(d=>d.st==='now'&&d!==NOW);return `<div class="b two">${V.B.side()}<main class="b-main"><div class="b-top"><div class="crumb"><b>Tất cả Sách</b></div><span class="b-gap"></span>${theme()}</div><div class="b-scr" data-scr><div class="b-wrap">
+ <p class="b-hello">${today()}</p><h1 class="b-h1">Thư viện của tôi</h1>
+ <section class="b-hero">${cover(NOW.b)}<div><span class="b-eye">Đang đọc dở</span><h2>${NOW.t}</h2><p>${NOW.b.t} · ${NOW.sec} · ${NOW.b.when}</p><div class="b-prog"><span class="b-bar"><u style="width:${pct(NOW)}%"></u></span>Trang ${PG[NOW.id]}/${NOW.pg}</div></div><button class="big" ${go('read',NOW.id)}>Đọc tiếp ${ic('next')}</button></section>
+ ${dz.length?`<div class="b-also">${dz.map(d=>`<button ${go('read',d.id)}><i class="b-sw" style="background:${d.b.bg}"></i><span><small>${d.b.t}</small>${d.t}</span>${ic('next')}</button>`).join('')}</div>`:''}
+ <div class="b-head"><h3>Sách</h3><span class="kd">${BOOKS.length} Sách · ${DOCS.length} Tài liệu · đã đọc ${rd}</span><nav class="chips" aria-label="Lọc theo Nhãn">${tags()}</nav></div>
+ <div class="b-grid">${books().map(b=>`<button class="b-card" ${go('book',b.id)}>${cover(b)}<div><strong>${b.t}</strong><small>${b.ds}</small><span class="b-tags">${b.n.map(t=>`<span>${t}</span>`).join('')}</span><em><span>${b.done}/${b.docs.length} đã đọc</span><span>${b.when}</span></em></div></button>`).join('')}<button class="b-card b-newc" data-act="nop">${ic('plus')}Tạo Sách</button></div></div></div></main></div>`},
+ book:()=>{const b=S.b,nx=next(b),n=new Set(b.docs.map(d=>TY[tyk(d)][0])).size;return `<div class="b two">${V.B.side()}<main class="b-main"><div class="b-top"><div class="crumb"><button ${go('home',0)}>Tất cả Sách</button>${ic('next')}<b>${b.t}</b></div><span class="b-gap"></span>${tool('find','search','Tìm, Ctrl K')}${theme()}</div><div class="b-scr" data-scr><div class="b-wrap">
+ <header class="b-bh">${cover(b)}<div><span class="b-tags">${b.n.map(t=>`<span>${t}</span>`).join('')}</span><h1>${b.t}</h1><p>${b.ds}</p>
+ <div class="b-stats"><span><b>${b.docs.length}</b>Tài liệu</span><span><b>${b.done}</b>đã đọc</span><span><b>${b.sec.length}</b>Mục</span><span><b>${n}</b>loại file</span></div>
+ <div class="b-acts"><button class="big" ${go('read',nx.id)}>${b.done||nx.st==='now'?'Đọc tiếp':'Bắt đầu đọc'}: ${nx.t} ${ic('next')}</button><button class="b-btn" data-act="nop">${ic('plus')}Thêm file</button><button class="b-btn" data-act="nop">${ic('out')}Xuất sách</button><button class="b-btn" data-act="nop" aria-label="Sửa Sách" title="Sửa Sách">${ic('gear')}</button></div></div></header>
+ ${b.sec.map((s,si)=>`<section class="b-part"><h2>${s.t}<small>${s.l.filter(d=>d.st==='done').length}/${s.l.length} đã đọc</small></h2>${s.l.map(d=>`<button class="b-doc ${d.st==='now'?'now':''}" ${go('read',d.id)}><span class="s ${d.st}">${st(d.st)}</span>${ty(d)}<span class="t">${d.t}</span><span class="m">${d.sl?d.pg+' slide':d.pg?d.pg+' Trang':d.dur?mmss(d.dur):ST[d.st]}</span><span class="go">${ic('next')}</span></button>`).join('')}<button class="b-add" data-new="${si}">${ic('pen')}Viết mới trong ${s.t}</button></section>`).join('')}
+ <button class="drop" data-act="nop">${ic('plus')}Kéo file vào đây, hoặc bấm để chọn file</button></div></div></main></div>`},
+ read:()=>{const d=DOCS[S.d],b=d.b,bm=BM[d.id]||[],p=nb(d,-1),n=nb(d,1),app=OFF[d.k],ol=d.pg||d.sh||d.dur?[]:[...(d.body||'').matchAll(/<h2>(.*?)<\/h2>/g)].map(m=>m[1]);let h=0;
+ const nx=`<div class="b-nx">${p?`<button ${go('read',p.id)}><small>← Trước</small>${p.t}</button>`:''}${n?`<button class="r" ${go('read',n.id)}><small>Tiếp →</small>${n.t}</button>`:`<button class="r" ${go('book',b.id)}><small>Hết Sách</small>Về Mục lục</button>`}</div>`;
+ const main=d.sh?grid(d):`<div class="b-scr" data-scr id="rs"><div class="b-read">${isBm(d)?'<span class="b-mk" title="Có Bookmark"></span>':''}<div class="b-meta">${ty(d)}<span>${kd(d)}</span><span>·</span><span class="s ${d.st}">${st(d.st)}</span><span>${ST[d.st]}</span></div>
+ ${d.sl?d.sl.map(x=>`<div class="slide">${x}</div>`).join(''):d.k==='pdf'?pdfPages(d,3):d.dur?media(d):text(d).replace(/<h2>/g,()=>`<h2 id="h${h++}">`)}${nx}</div></div>`;
+ return `<div class="b">${V.B.side()}<main class="b-main ${d.off?'ban':''}"><div class="b-top"><div class="crumb"><button ${go('book',b.id)}>${b.t}</button>${ic('next')}<span>${d.sec}</span>${ic('next')}<b>${d.t}</b></div><span class="b-gap"></span><span class="b-nar">${/md|txt/.test(d.k)?tool('edit','pen','Sửa'):app&&!d.off?tool('office','pen','Sửa bằng '+app):''}${tool('newhere','plus','Viết mới ngay sau bài này')}${tool('olds','old','Bản cũ')}</span>${btools(d)}</div><span class="b-rp" id="rp"></span>
+ ${d.off?`<div class="d-ban b-ban"><b>Đang sửa bằng ${app}.</b> Lưu trong ${app} thì bản mới tự về đây.<span class="b-gap"></span><button data-act="nop">Mở lại ${app}</button><button data-act="offx">Bỏ lần sửa</button><button class="try" data-act="offok">Thử: bấm Lưu rồi đóng ${app}</button></div>`:''}${main}</main>
+ <aside class="b-info">${ol.length?`<section><h3>${d.k==='epub'?'Chương':'Trong Tài liệu này'}</h3><div class="b-ol">${ol.map((t,i)=>`<button data-h="${i}">${t}</button>`).join('')}</div></section>`:''}
+ ${d.sh||/png|jpg/.test(d.k)?'':`<section><h3>Bookmark</h3>${bm.length?bm.map(x=>`<button class="b-bm" ${x.pg?`data-pg="${x.pg}"`:'data-act="nop"'}>${x.n||'Không có ghi chú'}<small>${x.pg?`Trang ${x.pg}`:'Trong bài'}</small></button>`).join(''):'<p class="b-none">Chưa có. Bấm Ctrl + B để đánh dấu.</p>'}</section>`}
+ <section><h3>Thông tin</h3><dl><dt>Loại</dt><dd>${kd(d)}</dd><dt>Mục</dt><dd>${d.sec}</dd><dt>Trạng thái</dt><dd>${ST[d.st]}</dd><dt>Bản cũ</dt><dd>${d.old.length}</dd></dl></section>
+ <section><h3>Thao tác</h3>${/md|txt/.test(d.k)?`<button class="line" data-act="edit">${ic('pen')}Sửa</button>`:app&&!d.off?`<button class="line" data-act="office">${ic('pen')}Sửa bằng ${app}</button>`:''}<button class="line" data-act="newhere">${ic('plus')}Viết mới ngay sau bài này</button><button class="line" data-act="olds">${ic('old')}Bản cũ</button><button class="line" data-act="nop">${ic('swap')}Thay file</button><button class="line" data-act="nop">${ic('save')}Lưu file gốc</button><button class="line danger" data-act="nop">${ic('trash')}Xóa</button></section></aside></div>`},
+ write:()=>{const w=S.w;return `<div class="b">${V.B.side()}<main class="b-main"><div class="b-top"><div class="crumb"><button ${go('book',w.b.id)}>${w.b.t}</button>${ic('next')}<span>${w.sec.t}</span>${ic('next')}<b>${w.d?'Đang sửa':'Bài viết mới'}</b></div><span class="b-gap"></span><span class="b-save" id="sv" role="status">${w.msg}</span><button class="b-btn" data-act="drop">Bỏ thay đổi</button><button class="big" data-act="done">Xong</button></div>
+ <div class="b-scr w-scr" data-scr><div class="w-sheet">${w.txt?'<div class="w-tools plain">File .txt chỉ có chữ thường, không có định dạng.</div>':TOOLS()}<div class="w-in doc"><h1 id="wt" contenteditable="plaintext-only" role="textbox" aria-label="Tên bài" data-ph="Tên bài">${w.t}</h1><div id="wb" class="${w.txt?'txt':''}" contenteditable="${w.txt?'plaintext-only':'true'}" role="textbox" aria-multiline="true" aria-label="Nội dung" data-ph="Viết ở đây. Kéo ảnh vào, hoặc dán bằng Ctrl + V.">${w.body}</div></div></div></div></main>
+ <aside class="b-info"><section><h3>Nằm trong</h3><dl><dt>Sách</dt><dd>${w.b.t}</dd><dt>Mục</dt><dd>${w.sec.t}</dd>${w.after?`<dt>Ngay sau</dt><dd>${w.after.t}</dd>`:''}</dl></section>
+ <section><h3>Lưu ra</h3><p class="b-tip">${w.txt?'File .txt, giữ nguyên xuống dòng.':'File Markdown (.md), mở được bằng app khác.'}</p></section>
+ ${w.d?'<section><h3>Bản trước</h3><p class="b-tip">Bấm Xong thì bản trước thành Bản cũ, giữ 30 ngày.</p></section>':''}
+ <section><h3>Yên tâm viết</h3><p class="b-tip">App tự lưu chậm nhất 2 giây sau khi bạn ngừng gõ. Đóng app hay mất điện cũng không mất bài.</p></section>
+ <section><h3>Phím tắt</h3><dl><dt>Đậm, nghiêng</dt><dd><kbd>Ctrl B</kbd> <kbd>Ctrl I</kbd></dd><dt>Lưu ngay</dt><dd><kbd>Ctrl S</kbd></dd><dt>Ô tiếp trong bảng</dt><dd><kbd>Tab</kbd></dd></dl></section></aside></div>`}},
 C:{
  home:()=>`<div class="c"><section class="c-stage"><div class="bar"><strong>BookStore</strong><span class="sp"></span>${tool('find','search','Tìm, Ctrl K')}${sys()}${theme()}</div>
  <div class="c-hero"><div><h1>${NOW.t}</h1><p>Bạn đang ở Trang ${PG[5]}/${NOW.pg}, trong Sách ${NOW.b.t}. Đọc lần cuối ${NOW.b.when.toLowerCase()}.</p><button class="big" ${go('read',5)}>Đọc tiếp ${ic('next')}</button></div><div class="c-peek" aria-hidden="true">${sheet(NOW,PG[5])}</div></div></section>
@@ -174,7 +206,7 @@ const even=()=>{const f=$('flow');if(!f||S.v!=='D'||!two())return;const g=gap(f)
 
 let last='';
 const render=()=>{
- if(S.v==='D'&&S.s==='write'&&!S.w){const d=DOCS[S.d];return /md|txt/.test(d.k)?beginEdit(d):beginNew(d.b,d.b.sec.find(s=>s.t===d.sec),d)}
+ if(S.s==='write'&&!S.w&&V[S.v].write){const d=DOCS[S.d];return /md|txt/.test(d.k)?beginEdit(d):beginNew(d.b,d.b.sec.find(s=>s.t===d.sec),d)}
  if(ply)stop();
  const key=[S.v,S.s,S.d,S.b.id].join(),old=app.querySelector('[data-scr]'),keep=key===last&&old?[old.scrollTop,old.scrollLeft]:[0,0];last=key;
  document.body.dataset.v=S.v==='D'?'A':S.v;document.body.dataset.th=S.th;document.body.style.setProperty('--fs',FS[S.fs]+'px');document.documentElement.style.colorScheme=S.th;
@@ -185,7 +217,7 @@ const render=()=>{
  even();
  if(S.s==='write'){document.execCommand('defaultParagraphSeparator',false,'p');blank();(S.w.t?$('wb'):$('wt')).focus({preventScroll:true})}
  $('proto').innerHTML=`<button data-pv="-1" aria-label="Hướng trước">←</button><b>${S.v}. ${VN[S.v]}</b><button data-pv="1" aria-label="Hướng sau">→</button><hr class="opt">${Object.entries(SC).map(([k,n])=>`<button class="opt ${S.s===k?'on':''}" data-ps="${k}">${n}</button>`).join('')}<hr class="opt"><button class="opt" data-pt>${S.th==='dark'?'Xem bản sáng':'Xem bản tối'}</button>`;
- try{history.replaceState(null,'',`?variant=${S.v}&screen=${S.s}&doc=${S.d}&theme=${S.th}`)}catch(e){}
+ try{history.replaceState(null,'',`?variant=${S.v}&screen=${S.s}&doc=${S.d}&theme=${S.th}${'glass' in document.body.dataset?'&glass=1':''}`)}catch(e){}
 };
 let tm;const toast=t=>{$('toast').textContent=t;$('toast').classList.add('on');clearTimeout(tm);tm=setTimeout(()=>$('toast').classList.remove('on'),1800)};
 const nav=(s,id)=>{if(S.w)finish();S.s=s;if(s==='book'){S.b=BOOKS.find(b=>b.id===id);S.open.has(id)&&S.v==='B'&&last.includes('book')&&last.endsWith(id)?S.open.delete(id):S.open.add(id)}if(s==='read'){S.d=+id;S.b=DOCS[S.d].b;S.open.add(S.b.id);if(DOCS[S.d].st==='new')DOCS[S.d].st='now'}render()};
@@ -204,7 +236,7 @@ const act={edit(){beginEdit(DOCS[S.d])},newhere(){const d=DOCS[S.d];beginNew(d.b
  bm(){const d=DOCS[S.d],pg=d.pg?PG[d.id]||1:0,l=BM[d.id]||=[],i=l.findIndex(b=>b.pg===pg);i<0?l.push({pg,n:''}):l.splice(i,1);l.sort((a,b)=>a.pg-b.pg);render();toast(i<0?'Đã đánh dấu':'Đã bỏ Bookmark')}};
 document.addEventListener('click',e=>{const t=e.target.closest('[data-go],[data-act],[data-tag],[data-pg],[data-pv],[data-ps],[data-pt]');if(!t)return;const x=t.dataset;
  if(x.go){const [s,id]=x.go.split(':');$('dlg').close();nav(s,id)}else if(x.act)act[x.act]();else if('tag' in x){S.tag=x.tag;render()}else if(x.pg)setPg(+x.pg);
- else if(x.pv)vary(+x.pv);else if(x.ps){if(S.w&&x.ps!=='write')finish();if(x.ps==='write')S.v='D';S.s=x.ps;render()}else if('pt' in x)act.theme()});
+ else if(x.pv)vary(+x.pv);else if(x.ps){if(S.w&&x.ps!=='write')finish();if(x.ps==='write'&&!V[S.v].write)S.v='D';S.s=x.ps;render()}else if('pt' in x)act.theme()});
 const vary=k=>{const K=Object.keys(VN);if(S.s==='write'){finish();S.s='read'}S.v=K[(K.indexOf(S.v)+k+4)%4];render()};
 document.addEventListener('change',e=>{if(e.target.id==='pg')setPg(parseInt(e.target.value))});
 document.addEventListener('keydown',e=>{const c=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();
@@ -222,6 +254,9 @@ const find=()=>{const q=norm($('q').value.trim());if(q.length<2){$('res').innerH
 $('q').addEventListener('input',find);
 $('q').addEventListener('keydown',e=>{if(e.key==='Enter')$('res').querySelector('button')?.click()});
 $('dlg').addEventListener('click',e=>{if(e.target===$('dlg'))$('dlg').close()});
+// hướng B: thanh tiến độ đọc, mục lục trong bài
+document.addEventListener('scroll',e=>{const t=e.target;if(t.id==='rs'&&$('rp'))$('rp').style.width=100*t.scrollTop/Math.max(1,t.scrollHeight-t.clientHeight)+'%'},true);
+document.addEventListener('click',e=>{const h=e.target.closest('[data-h]');if(h)$('h'+h.dataset.h)?.scrollIntoView({behavior:'smooth',block:'start'})});
 render();document.fonts?.ready.then(()=>{if(!S.w?.body&&!S.w?.t||S.w.t===S.w.t0&&S.w.body===S.w.body0)render()});
 let big=two();addEventListener('resize',()=>{if(two()!==big&&S.s==='read'){big=two();render()}});
 }
