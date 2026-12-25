@@ -1,0 +1,30 @@
+# Bí mật
+.env
+.env.*
+!.env.example
+
+# Dữ liệu thật: file upload, database, backup
+/data/
+/uploads/
+/backups/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Build và dependency
+node_modules/
+dist/
+build/
+coverage/
+.venv/
+__pycache__/
+*.log
+
+# Hệ điều hành và editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.claude/settings.local.json

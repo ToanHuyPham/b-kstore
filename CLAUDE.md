@@ -1,0 +1,29 @@
+# BookStore
+
+Thư viện cá nhân: gom file PDF, Word, Markdown và HTML thành từng quyển sách, mỗi sách có nhiều phần và nhiều trang, để đọc liền mạch. Trước đây chủ sản phẩm chưa có cách lưu nào cố định, file nằm rải rác nhiều nơi.
+
+**Quy mô:** 1 người dùng · số sách và dung lượng chưa chốt · chạy trên máy cá nhân hoặc LAN · có mobile
+
+**Giai đoạn:** bước 0. Đã duyệt: chưa có. Còn lại: chọn nơi để ticket (`docs/agents/issue-tracker.md`), rồi bước 1 hỏi đáp chốt yêu cầu.
+
+## Cách làm việc
+- Trả lời bằng tiếng Việt, câu ngắn, giữ thuật ngữ kỹ thuật tiếng Anh.
+- Tự dùng thật: tài liệu trong app là dữ liệu thật, nên backup và restore phải chạy được. Thủ tục khác thì giữ gọn cho một người.
+- Rule nghiệp vụ do người dùng chốt. Thiếu thì hỏi, kèm một đề xuất.
+- Đổi rule, quyền hay API thì sửa code, test và docs trong cùng một commit.
+
+## Nguồn sự thật
+File chưa có nghĩa là chưa tới bước tạo ra nó.
+- `GLOSSARY.md` (bước 1): đọc trước khi đặt tên khái niệm, bảng, API hay chữ trên giao diện.
+- `docs/phan-quyen.md` (bước 2): bản gốc về quyền, đọc trước khi thêm hoặc sửa API.
+- `docs/ban-nhap/index.html` (bước 2): spec.
+
+## Quy tắc cứng
+Đang là đề xuất, chờ người dùng chốt ở bước 1.
+- File gốc đã upload luôn được giữ nguyên từng byte và tải lại được. Bản để đọc trong app là bản tạo ra từ file gốc.
+- Test chạy trên dữ liệu mẫu ở thư mục riêng, tách khỏi thư viện thật.
+
+## Kiến trúc
+Stack chốt ở bước 1.
+
+Repo nằm trong OneDrive, OneDrive có thể khóa hoặc sync dở file đang ghi. Vì vậy database, file upload và backup đặt ở một thư mục ngoài OneDrive, đường dẫn lấy từ `.env`.
