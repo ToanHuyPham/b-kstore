@@ -42,3 +42,5 @@ Repo nằm trong OneDrive. `target/` của Rust nặng vài GB và `node_modules
 Còn người dùng kiểm tay: chạy bộ cài; bật Transparency effects rồi xem Mica.
 
 **2026-12-25, sau code review.** Đã sửa: lỗi không có thư mục cấu hình báo "Không tìm thấy thư mục cấu hình của app." thay cho "Không đọc ghi được APPDATA."; bật Mica thất bại thì `window_backdrop` báo `solid`, không để cửa sổ trong suốt hẳn; kiểu lỗi TS chỉ khai báo một lần. Để lại cho ticket sau: CSP đang `frame-src 'none'`, ticket 11 và 13 phải mở cho `bookdoc:` khi dùng `ReadingFrame`. Hai lớp chặn còn lại của "Nội dung lạ bị nhốt lại" (ammonia, CSP của Bản đọc) thuộc ticket 13.
+
+**2026-12-25, kiểm Mica.** Máy người dùng không bật được Transparency effects trong Settings, nguyên nhân chưa rõ: Windows đã kích hoạt, Energy saver tắt, có driver GPU, không có policy chặn. Người dùng chọn bỏ bước xem Mica, app vẫn giữ Mica như `docs/giao-dien.md`. Trên máy này app luôn ở nền đặc, đã kiểm đúng. Mica thật chưa xem được trên máy nào.
