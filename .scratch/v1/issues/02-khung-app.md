@@ -1,6 +1,6 @@
 # 02. Khung app: Tauri 2, React, lớp platform, build ra .exe
 
-Status: ready-for-agent
+Status: DONE (2026-12-25)
 Blocked by: 01
 Spec: `docs/ban-nhap/index.html`. ADR 0001, ADR 0003; spec, mục Kiến trúc
 
@@ -46,3 +46,5 @@ Còn người dùng kiểm tay: chạy bộ cài; bật Transparency effects r�
 **2026-12-25, kiểm Mica.** Máy người dùng không bật được Transparency effects trong Settings, nguyên nhân chưa rõ: Windows đã kích hoạt, Energy saver tắt, có driver GPU, không có policy chặn. Người dùng chọn bỏ bước xem Mica, app vẫn giữ Mica như `docs/giao-dien.md`. Trên máy này app luôn ở nền đặc, đã kiểm đúng. Mica thật chưa xem được trên máy nào.
 
 **2026-12-25, sửa nốt lỗi review.** Cột phải không hiện ở Bắt đầu và màn hình chính nữa, đúng `docs/giao-dien.md` ("Chỉ có ở màn hình Đọc và Viết"); CSS tự chuyển sang ba cột khi có `.info`. Mục "Xong khi" ghi "thấy cửa sổ ba cột" nên hiện chỉ thấy hai cột; cột phải sẽ thấy ở ticket 11. `.cargo/config.toml` thôi commit, `scripts/chuan-bi-may.ps1` tạo cho từng máy. Mã lỗi Rust là enum `ErrorCode`. Còn chờ người dùng: chạy bộ cài; chốt `config.json` hỏng thì báo `IO_ERROR` hay về Bắt đầu (ticket 08).
+
+**2026-12-25, đóng ticket.** Người dùng đã chạy bộ cài, cài được. Quyết định về `config.json` hỏng chuyển sang ticket 08.
