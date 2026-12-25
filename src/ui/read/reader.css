@@ -1,0 +1,157 @@
+/* Chữ trong Khung đọc (.md, .txt). Nạp trong iframe, tách khỏi styles.css của app.
+   Cỡ chữ và sáng tối đặt bằng data-size, data-theme trên <html>, đổi được mà không nạp lại. */
+@import '@fontsource-variable/literata';
+
+:root {
+  color-scheme: light dark;
+  --paper: light-dark(#ffffff, #221f1b);
+  --ink: light-dark(#1f1b16, #ede6dc);
+  --muted: light-dark(#6f675d, #a39889);
+  --accent: light-dark(#9a3412, #f0a274);
+  --line: light-dark(rgb(31 27 22 / 0.14), rgb(237 230 220 / 0.16));
+  --code: light-dark(rgb(31 27 22 / 0.05), rgb(237 230 220 / 0.07));
+  font: 18px/1.65 'Literata Variable', Georgia, serif;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+:root[data-size='14'] {
+  font-size: 14px;
+}
+:root[data-size='16'] {
+  font-size: 16px;
+}
+:root[data-size='20'] {
+  font-size: 20px;
+}
+:root[data-size='24'] {
+  font-size: 24px;
+}
+
+/* Khung cao đúng bằng nội dung, cuộn ở ngoài. */
+html {
+  overflow: hidden;
+  background: var(--paper);
+  color: var(--ink);
+}
+body {
+  display: flow-root;
+  max-width: 68ch;
+  margin: 0 auto;
+  padding: 40px 32px;
+  overflow-wrap: break-word;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  line-height: 1.25;
+  margin: 1.6em 0 0.5em;
+}
+h1 {
+  font-size: 1.75em;
+}
+h2 {
+  font-size: 1.4em;
+}
+h3 {
+  font-size: 1.15em;
+}
+h4,
+h5,
+h6 {
+  font-size: 1em;
+}
+body > :first-child {
+  margin-top: 0;
+}
+p,
+ul,
+ol,
+blockquote,
+pre,
+table {
+  margin: 0 0 1em;
+}
+li > p {
+  margin-bottom: 0.4em;
+}
+li:has(> input[type='checkbox']) {
+  list-style: none;
+}
+li > input[type='checkbox'] {
+  margin: 0 0.5em 0 -1.4em;
+}
+a {
+  color: var(--accent);
+}
+blockquote {
+  padding-left: 1em;
+  border-left: 3px solid var(--line);
+  color: var(--muted);
+}
+hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 2em 0;
+}
+code {
+  font: 0.86em/1.5 Consolas, 'Cascadia Mono', monospace;
+  background: var(--code);
+  border-radius: 4px;
+  padding: 0.1em 0.3em;
+}
+pre {
+  overflow-x: auto;
+  background: var(--code);
+  border-radius: 8px;
+  padding: 0.8em 1em;
+}
+pre code {
+  background: none;
+  padding: 0;
+}
+/* Bảng rộng kéo ngang riêng trong bảng. */
+table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+th,
+td {
+  border: 1px solid var(--line);
+  padding: 0.35em 0.7em;
+  text-align: left;
+  overflow-wrap: normal;
+}
+img {
+  max-width: 100%;
+  height: auto;
+}
+.no-image {
+  display: inline-block;
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 0.8em 1em;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
+.no-image b {
+  display: block;
+}
+/* .txt: mỗi dòng một khối, giữ dấu cách đầu dòng. */
+.plain p {
+  margin: 0;
+  white-space: pre-wrap;
+}

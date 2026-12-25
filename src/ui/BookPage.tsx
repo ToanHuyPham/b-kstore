@@ -5,6 +5,8 @@ import { MoreMenu } from './MoreMenu';
 
 type Props = {
   book: BookDetail;
+  /** Mở một Tài liệu để đọc. */
+  onOpen: (documentId: number) => void;
   onEdit: () => void;
   onArrange: () => void;
   /** Bấm Thêm file của một Mục. */
@@ -40,8 +42,11 @@ export function kindLabel(d: Pick<DocumentItem, 'kind' | 'page_count'>): string 
  * Mở Sách: bìa, tên, mô tả, Nhãn, rồi Mục lục. Mục trống vẫn hiện, ghi "Chưa có Tài liệu" (US-08).
  * Kéo file từ File Explorer thả vào một Mục, hoặc bấm Thêm file (US-09).
  */
-export function BookPage({ book, onEdit, onArrange, onAddFiles, importing, dropSectionId }: Props) {
+export function BookPage({ book, onOpen, onEdit, onArrange, onAddFiles, importing, dropSectionId }: Props) {
   const busy = importing ? 'Đang thêm file. Hãy chờ xong rồi thêm tiếp.' : undefined;
+  const docs = book.sections.flatMap((s) => s.documents);
+  const last = docs.find((d) => d.id === book.last_document_id);
+  const start = last ?? docs[0];
   return (
     <>
       <header className="book-head">
@@ -57,6 +62,14 @@ export function BookPage({ book, onEdit, onArrange, onAddFiles, importing, dropS
             </ul>
           )}
           <div className="acts">
+            {start && (
+              <button type="button" className="primary read-on" onClick={() => onOpen(start.id)}>
+                <span>
+                  {last ? 'Đọc tiếp' : 'Bắt đầu đọc'}: {start.title}
+                </span>
+                <Icon name="next" />
+              </button>
+            )}
             <button
               type="button"
               disabled={importing}
@@ -93,11 +106,11 @@ export function BookPage({ book, onEdit, onArrange, onAddFiles, importing, dropS
               <small>{s.documents.length ? `${done}/${s.documents.length} đã đọc` : 'Chưa có Tài liệu'}</small>
             </h2>
             {s.documents.map((d) => (
-              <div key={d.id} className="doc-row">
+              <button key={d.id} type="button" className="doc-row" onClick={() => onOpen(d.id)}>
                 <StatusIcon status={d.status} />
                 <span className="t">{d.title}</span>
                 <span className="m">{kindLabel(d)}</span>
-              </div>
+              </button>
             ))}
             {s.documents.length === 0 ? (
               <div className="drop">

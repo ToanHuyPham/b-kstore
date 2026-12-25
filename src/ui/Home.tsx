@@ -19,6 +19,8 @@ type Props = {
   /** Đổi mỗi khi Sách hay Nhãn vừa đổi, để đọc lại. */
   version: number;
   onOpenBook: (bookId: number) => void;
+  /** Mở Tài liệu ở nút Đọc tiếp. */
+  onRead: (bookId: number, documentId: number) => void;
   onCreateBook: () => void;
   onManageTags: () => void;
 };
@@ -27,7 +29,7 @@ type Props = {
  * Màn hình chính: Đọc tiếp, lưới Sách, lọc theo Nhãn, cách xếp (US-04, US-07).
  * Lời nhắc chọn thư mục backup làm thật ở ticket 25.
  */
-export function Home({ version, onOpenBook, onCreateBook, onManageTags }: Props) {
+export function Home({ version, onOpenBook, onRead, onCreateBook, onManageTags }: Props) {
   const [info, setInfo] = useState<HomeInfo | null>(null);
   const [tags, setTags] = useState<TagSummary[]>([]);
   const [sort, setSort] = useState<BooksSort | null>(null);
@@ -88,8 +90,13 @@ export function Home({ version, onOpenBook, onCreateBook, onManageTags }: Props)
           <div>
             <small>{next.book_title}</small>
             <strong>{next.document_title}</strong>
+            {next.page_no !== null && next.page_count !== null && (
+              <small>
+                {next.kind === 'slide' ? 'Slide' : 'Trang'} {next.page_no}/{next.page_count}
+              </small>
+            )}
           </div>
-          <button type="button" className="primary" disabled title="Bản này chưa mở được Tài liệu">
+          <button type="button" className="primary" onClick={() => onRead(next.book_id, next.document_id)}>
             Đọc tiếp
             <Icon name="next" />
           </button>

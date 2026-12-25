@@ -10,8 +10,10 @@ import {
   importPick,
   MAX_FILES_PER_IMPORT,
   tagsList,
+  settingsGet,
   type BookDetail,
   type BookSummary,
+  type Settings,
   type TagSummary,
 } from './commands';
 import { Dialog } from './Dialog';
@@ -19,14 +21,28 @@ import { Home } from './Home';
 import { Icon, StatusIcon } from './icons';
 import { ImportRun, type ImportState } from './importer';
 import { ImportTray } from './ImportTray';
+import { Reader } from './Reader';
+import { SettingsDialog } from './SettingsDialog';
 import { TagsDialog } from './TagsDialog';
 import { closeWindow, onCloseRequested, onFileDrop } from './windowEvents';
 
 /** Màn hình đang mở ở cột giữa. */
-type View = { screen: 'home' } | { screen: 'book'; bookId: number } | { screen: 'arrange'; bookId: number };
-type Open = null | { kind: 'create'; tags: TagSummary[] } | { kind: 'edit'; tags: TagSummary[] } | { kind: 'tags' };
+type View =
+  | { screen: 'home' }
+  | { screen: 'book'; bookId: number }
+  | { screen: 'arrange'; bookId: number }
+  | { screen: 'read'; bookId: number; documentId: number };
+type Open =
+  | null
+  | { kind: 'create'; tags: TagSummary[] }
+  | { kind: 'edit'; tags: TagSummary[] }
+  | { kind: 'tags' }
+  | { kind: 'settings' };
 
-/** Thư viện đang mở: cột trái có danh sách Sách, cột giữa là màn hình chính, Sách hoặc Sắp xếp Mục lục. */
+/** Dùng khi chưa đọc được cài đặt, giống mặc định của Rust. */
+const DEFAULT_SETTINGS: Settings = { books_sort: 'recent', theme: 'system', font_size: 18 };
+
+/** Thư viện đang mở: cột trái có danh sách Sách, cột giữa là màn hình chính, Sách, Sắp xếp Mục lục hoặc Đọc. */
 export function Library() {
   const [view, setView] = useState<View>({ screen: 'home' });
   // Tăng mỗi khi Sách, Mục hay Nhãn đổi, để mọi nơi đọc lại.
@@ -38,6 +54,19 @@ export function Library() {
   const bookId = view.screen === 'home' ? null : view.bookId;
   const refresh = () => setVersion((v) => v + 1);
   const files = useImport(refresh);
+  const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  const flushReading = useRef<() => Promise<void>>(() => Promise.resolve());
+  useCloseGuard(view.screen === 'read', files.running, flushReading, files.askToClose);
+
+  useEffect(() => {
+    settingsGet().then(setSettings, setError);
+  }, []);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (settings.theme === 'system') delete root.dataset.theme;
+    else root.dataset.theme = settings.theme;
+  }, [settings.theme]);
 
   useEffect(() => {
     booksList(null).then(setBooks, setError);
@@ -85,6 +114,7 @@ export function Library() {
     <Home
       version={version}
       onOpenBook={(id) => go({ screen: 'book', bookId: id })}
+      onRead={(bookId, documentId) => go({ screen: 'read', bookId, documentId })}
       onCreateBook={() => openDialog('create')}
       onManageTags={() => setOpen({ kind: 'tags' })}
     />
@@ -106,14 +136,20 @@ export function Library() {
             {title}
           </button>
           <Icon name="next" />
-          <b>Sắp xếp Mục lục</b>
+          <b>
+            {view.screen === 'arrange'
+              ? 'Sắp xếp Mục lục'
+              : (current?.sections.flatMap((s) => s.documents).find((d) => d.id === view.documentId)?.title ?? '')}
+          </b>
         </>
       );
     content =
       current &&
+      view.screen !== 'read' &&
       (view.screen === 'book' ? (
         <BookPage
           book={current}
+          onOpen={(documentId) => go({ screen: 'read', bookId: view.bookId, documentId })}
           onEdit={() => openDialog('edit')}
           onArrange={() => go({ screen: 'arrange', bookId: view.bookId })}
           onAddFiles={(sectionId) => files.pick(current, sectionId)}
@@ -124,6 +160,10 @@ export function Library() {
         <Arrange book={current} onChanged={changed} onDone={() => go({ screen: 'book', bookId: view.bookId })} />
       ));
   }
+
+  const tray = files.state && (
+    <ImportTray state={files.state} onStop={files.stop} onDecide={files.decide} onClose={files.close} />
+  );
 
   return (
     <div className="app">
@@ -156,6 +196,8 @@ export function Library() {
               book={b}
               detail={current?.id === b.id ? current : null}
               onOpen={() => go({ screen: 'book', bookId: b.id })}
+              openDocumentId={view.screen === 'read' ? view.documentId : null}
+              onRead={(documentId) => go({ screen: 'read', bookId: b.id, documentId })}
             />
           ))}
         </div>
@@ -168,34 +210,43 @@ export function Library() {
             <Icon name="trash" />
             <span>Thùng rác</span>
           </button>
-          <button type="button" className="row" disabled title="Bản này chưa có Cài đặt">
+          <button type="button" className="row" onClick={() => setOpen({ kind: 'settings' })}>
             <Icon name="gear" />
             <span>Cài đặt</span>
           </button>
         </div>
       </nav>
-      <main className="center lib">
-        <div className="top">
-          <nav className="crumb" aria-label="Đang ở">
-            {crumb}
-          </nav>
-        </div>
-        <div className="scroll">
-          <div className="wrap">
-            {error && <Alert message={error.message} />}
-            {files.notice && <Alert message={files.notice} />}
-            {content}
+      {view.screen === 'read' ? (
+        <Reader
+          key={view.documentId}
+          documentId={view.documentId}
+          settings={settings}
+          crumb={crumb}
+          onOpen={(documentId) => go({ screen: 'read', bookId: view.bookId, documentId })}
+          onBook={() => go({ screen: 'book', bookId: view.bookId })}
+          onSettings={() => setOpen({ kind: 'settings' })}
+          onChanged={refresh}
+          flush={flushReading}
+        >
+          {tray}
+        </Reader>
+      ) : (
+        <main className="center lib">
+          <div className="top">
+            <nav className="crumb" aria-label="Đang ở">
+              {crumb}
+            </nav>
           </div>
-        </div>
-        {files.state && (
-          <ImportTray
-            state={files.state}
-            onStop={files.stop}
-            onDecide={files.decide}
-            onClose={files.close}
-          />
-        )}
-      </main>
+          <div className="scroll">
+            <div className="wrap">
+              {error && <Alert message={error.message} />}
+              {files.notice && <Alert message={files.notice} />}
+              {content}
+            </div>
+          </div>
+          {tray}
+        </main>
+      )}
       {files.askClose && (
         <Dialog
           title="Đang thêm file. Vẫn đóng?"
@@ -241,21 +292,31 @@ export function Library() {
           onCoverChanged={changed}
         />
       )}
+      {open?.kind === 'settings' && (
+        <SettingsDialog settings={settings} onChanged={setSettings} onClose={() => setOpen(null)} />
+      )}
       {open?.kind === 'tags' && <TagsDialog onClose={() => setOpen(null)} onChanged={refresh} />}
     </div>
   );
 }
 
-type SideBookProps = { book: BookSummary; detail: BookDetail | null; onOpen: () => void };
+type SideBookProps = {
+  book: BookSummary;
+  detail: BookDetail | null;
+  onOpen: () => void;
+  /** Tài liệu đang đọc, để tô đậm. */
+  openDocumentId: number | null;
+  onRead: (documentId: number) => void;
+};
 
 /** Một Sách ở cột trái. Sách đang mở thì hiện Mục lục bên dưới. */
-function SideBook({ book, detail, onOpen }: SideBookProps) {
+function SideBook({ book, detail, onOpen, openDocumentId, onRead }: SideBookProps) {
   return (
     <>
       <button
         type="button"
         className="row bk"
-        aria-current={detail ? 'page' : undefined}
+        aria-current={detail && openDocumentId === null ? 'page' : undefined}
         aria-expanded={detail !== null}
         onClick={onOpen}
       >
@@ -271,10 +332,16 @@ function SideBook({ book, detail, onOpen }: SideBookProps) {
             <div key={s.id}>
               <div className="kid-sec">{s.title}</div>
               {s.documents.map((d) => (
-                <div key={d.id} className="row d">
+                <button
+                  key={d.id}
+                  type="button"
+                  className="row d"
+                  aria-current={d.id === openDocumentId ? 'page' : undefined}
+                  onClick={() => onRead(d.id)}
+                >
                   <StatusIcon status={d.status} />
                   <span>{d.title}</span>
-                </div>
+                </button>
               ))}
             </div>
           ))}
@@ -296,12 +363,6 @@ function useImport(onAdded: () => void) {
   const running = state !== null && !state.done;
   const added = useRef(onAdded);
   added.current = onAdded;
-
-  // Đang thêm thì bấm đóng cửa sổ phải hỏi lại. Thêm xong thì thôi nghe, cửa sổ đóng như thường.
-  useEffect(() => {
-    if (!running) return;
-    return onCloseRequested(() => setAskClose(true));
-  }, [running]);
 
   useEffect(() => {
     if (!running) setAskClose(false);
@@ -346,8 +407,35 @@ function useImport(onAdded: () => void) {
     stop: () => run.current?.stop(),
     decide: (choice: 'keep' | 'skip', forAll: boolean) => run.current?.decide(choice, forAll),
     close: () => setState(null),
+    askToClose: () => setAskClose(true),
     keepOpen: () => setAskClose(false),
   };
+}
+
+/**
+ * Bấm đóng cửa sổ: đang đọc thì ghi Chỗ đang đọc trước (US-19), đang thêm file thì hỏi lại (US-13).
+ * Không đọc, không thêm file thì không nghe, cửa sổ đóng như thường.
+ */
+function useCloseGuard(
+  reading: boolean,
+  importing: boolean,
+  flush: { readonly current: () => Promise<void> },
+  ask: () => void,
+) {
+  const latest = useRef({ importing, ask });
+  latest.current = { importing, ask };
+  const active = reading || importing;
+
+  useEffect(() => {
+    if (!active) return;
+    const close = async () => {
+      // Ghi không xong trong 1 giây thì vẫn cho đóng.
+      await Promise.race([flush.current(), new Promise((r) => setTimeout(r, 1000))]);
+      if (latest.current.importing) latest.current.ask();
+      else await closeWindow();
+    };
+    return onCloseRequested(() => void close());
+  }, [active, flush]);
 }
 
 /**

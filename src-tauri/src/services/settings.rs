@@ -17,10 +17,26 @@ pub enum BooksSort {
     Title,
 }
 
-/// Các cài đặt giao diện đổi được. Ticket sau thêm `theme`, `font_size`, `pdf_zoom`, `backup_folder`.
+/// Giao diện sáng, tối (US-22).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Theme {
+    Light,
+    Dark,
+    /// Theo Windows.
+    #[default]
+    System,
+}
+
+/// 5 mức cỡ chữ khi đọc (US-22).
+pub const FONT_SIZES: [u8; 5] = [14, 16, 18, 20, 24];
+
+/// Các cài đặt giao diện đổi được. Ticket sau thêm `pdf_zoom`, `backup_folder`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Settings {
     pub books_sort: BooksSort,
+    pub theme: Theme,
+    pub font_size: u8,
 }
 
 /// Những cài đặt muốn đổi. Key lạ thì báo lỗi dạng dữ liệu, không lưu.
@@ -28,6 +44,8 @@ pub struct Settings {
 #[serde(deny_unknown_fields)]
 pub struct SettingsChange {
     pub books_sort: Option<BooksSort>,
+    pub theme: Option<Theme>,
+    pub font_size: Option<u8>,
 }
 
 /// Số ngày một thứ nằm trong Thùng rác.
@@ -41,6 +59,8 @@ pub(super) const MAX_FILE_MB: (&str, u64) = ("max_file_mb", 300);
 /// Thêm file xong phải còn ít nhất bấy nhiêu GB trống (US-13).
 pub(super) const MIN_FREE_GB: (&str, u64) = ("min_free_gb", 2);
 const BOOKS_SORT: &str = "books_sort";
+const THEME: &str = "theme";
+const FONT_SIZE: (&str, u8) = ("font_size", 18);
 
 /// Giá trị của `key`, hoặc `default` khi chưa lưu. Giá trị lưu sai dạng cũng coi như chưa lưu.
 pub(super) fn read<T: DeserializeOwned>(c: &Conn, (key, default): (&str, T)) -> Result<T, Error> {
@@ -48,15 +68,35 @@ pub(super) fn read<T: DeserializeOwned>(c: &Conn, (key, default): (&str, T)) -> 
     Ok(stored.and_then(|json| serde_json::from_str(&json).ok()).unwrap_or(default))
 }
 
+fn write(c: &Conn, key: &str, value: &impl Serialize) -> Result<(), Error> {
+    let json = serde_json::to_string(value).expect("cài đặt luôn đổi được ra JSON");
+    Ok(store::settings::set(c, key, &json)?)
+}
+
 impl Library {
     pub fn settings(&self) -> Result<Settings, Error> {
-        Ok(Settings { books_sort: read(self.db.conn(), (BOOKS_SORT, BooksSort::default()))? })
+        let c = self.db.conn();
+        let font_size = read(c, FONT_SIZE)?;
+        Ok(Settings {
+            books_sort: read(c, (BOOKS_SORT, BooksSort::default()))?,
+            theme: read(c, (THEME, Theme::default()))?,
+            font_size: if FONT_SIZES.contains(&font_size) { font_size } else { FONT_SIZE.1 },
+        })
     }
 
     pub fn update_settings(&mut self, change: SettingsChange) -> Result<Settings, Error> {
+        if change.font_size.is_some_and(|n| !FONT_SIZES.contains(&n)) {
+            return Err(Error::FontSizeInvalid);
+        }
         let tx = self.db.transaction()?;
         if let Some(sort) = change.books_sort {
-            store::settings::set(&tx, BOOKS_SORT, &serde_json::to_string(&sort).expect("enum luôn đổi được ra JSON"))?;
+            write(&tx, BOOKS_SORT, &sort)?;
+        }
+        if let Some(theme) = change.theme {
+            write(&tx, THEME, &theme)?;
+        }
+        if let Some(size) = change.font_size {
+            write(&tx, FONT_SIZE.0, &size)?;
         }
         tx.commit()?;
         self.settings()
@@ -73,12 +113,28 @@ mod tests {
         let mut lib = Library::create_for_test(dir.path());
         assert_eq!(lib.settings().unwrap().books_sort, BooksSort::Recent);
 
-        let s = lib.update_settings(SettingsChange { books_sort: Some(BooksSort::Title) }).unwrap();
+        let s = lib.update_settings(SettingsChange { books_sort: Some(BooksSort::Title), ..Default::default() }).unwrap();
         assert_eq!(s.books_sort, BooksSort::Title);
         drop(lib);
 
         let lib = Library::reopen_for_test(dir.path());
         assert_eq!(lib.settings().unwrap().books_sort, BooksSort::Title);
+    }
+
+    #[test]
+    fn sang_toi_va_co_chu_duoc_nho_co_chu_la_thi_khong_luu() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut lib = Library::create_for_test(dir.path());
+        let s = lib.settings().unwrap();
+        assert_eq!((s.theme, s.font_size), (Theme::System, 18));
+
+        lib.update_settings(SettingsChange { theme: Some(Theme::Dark), font_size: Some(24), ..Default::default() }).unwrap();
+        let wrong = SettingsChange { theme: Some(Theme::Light), font_size: Some(17), ..Default::default() };
+        assert!(matches!(lib.update_settings(wrong), Err(Error::FontSizeInvalid)));
+        drop(lib);
+
+        let s = Library::reopen_for_test(dir.path()).settings().unwrap();
+        assert_eq!((s.theme, s.font_size), (Theme::Dark, 24));
     }
 
     #[test]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-reading-save"
+description = "Enables the reading_save command without any pre-configured scope."
+commands.allow = ["reading_save"]
+
+[[permission]]
+identifier = "deny-reading-save"
+description = "Denies the reading_save command without any pre-configured scope."
+commands.deny = ["reading_save"]

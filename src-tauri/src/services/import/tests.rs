@@ -395,12 +395,21 @@ fn file_trong_hoac_qua_lon_thi_khong_nhan() {
 }
 
 #[test]
-fn file_chu_khong_phai_utf8_thi_bao_chua_doc_duoc() {
+fn file_chu_luu_bang_bang_ma_cu_van_nhan_va_chu_dung_dau() {
     let mut f = Fixture::new();
-    // "Học" theo bảng mã Windows-1258, và UTF-16 của Notepad.
-    for bytes in [b"H\xf2c".as_slice(), b"\xff\xfeH\0o\0c\0"] {
-        assert!(matches!(f.rejected("cu.txt", bytes), Error::TextNotUtf8));
-    }
+    // "Tiếng Việt" theo Windows-1258, và "Học" theo UTF-16 của Notepad.
+    f.add("cu.txt", b"Ti\xea\xecng Vi\xea\xf2t");
+    f.add("notepad.txt", b"\xff\xfeH\0\xcd\x1ec\0");
+    let mut stmt = f.lib.db.conn().prepare("SELECT body FROM doc_texts ORDER BY revision_id").unwrap();
+    let bodies: Vec<String> = stmt.query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect();
+    assert_eq!(bodies, ["Tiếng Việt", "Học"]);
+}
+
+#[test]
+fn file_khong_phai_chu_hoac_svg_sai_bang_ma_thi_tu_choi() {
+    let mut f = Fixture::new();
+    assert!(matches!(f.rejected("a.txt", b"\x01\x02\xff\x00"), Error::FileTypeMismatch { expected: "file chữ" }));
+    assert!(matches!(f.rejected("b.svg", b"<svg>H\xf2c</svg>"), Error::TextNotUtf8));
 }
 
 #[test]

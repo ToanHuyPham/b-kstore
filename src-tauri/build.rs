@@ -27,6 +27,10 @@ const COMMANDS: &[&str] = &[
     "import_pick",
     "settings_get",
     "settings_update",
+    "document_open",
+    "reading_save",
+    "reading_set_status",
+    "link_open",
 ];
 
 fn main() {

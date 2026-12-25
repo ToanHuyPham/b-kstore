@@ -45,12 +45,23 @@ pub struct BookSummary {
     pub last_read_at: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReadStatus {
     Unread,
     Reading,
     Done,
+}
+
+impl ReadStatus {
+    /// Trạng thái đọc không có cột riêng: suy ra từ lần đọc gần nhất và lúc đọc xong.
+    pub(super) fn of(last_read_at: Option<&str>, finished_at: Option<&str>) -> Self {
+        match (finished_at, last_read_at) {
+            (Some(_), _) => ReadStatus::Done,
+            (None, Some(_)) => ReadStatus::Reading,
+            (None, None) => ReadStatus::Unread,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -77,6 +88,8 @@ pub struct BookDetail {
     #[serde(flatten)]
     pub book: BookSummary,
     pub sections: Vec<Section>,
+    /// Tài liệu đọc gần nhất trong Sách, cho nút Đọc tiếp ở màn hình Sách.
+    pub last_document_id: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -94,6 +107,10 @@ pub struct ContinueReading {
     pub document_title: String,
     pub book_id: i64,
     pub book_title: String,
+    pub kind: Option<String>,
+    /// Trang đang đọc của PDF, slide.
+    pub page_no: Option<i64>,
+    pub page_count: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -115,13 +132,16 @@ pub struct BookInput {
 impl Library {
     /// Màn hình chính: Tài liệu để Đọc tiếp.
     pub fn home(&self) -> Result<Home, Error> {
-        let last = sql::last_read(self.db.conn())?;
+        let last = sql::last_read(self.db.conn(), None)?;
         Ok(Home {
             continue_reading: last.map(|r| ContinueReading {
                 document_id: r.document_id,
                 document_title: r.document_title,
                 book_id: r.book_id,
                 book_title: r.book_title,
+                kind: r.kind,
+                page_no: r.page_no,
+                page_count: r.page_count,
             }),
         })
     }
@@ -337,16 +357,13 @@ fn book_detail(c: &Conn, id: i64) -> Result<BookDetail, Error> {
         .map(|s| Section { id: s.id, title: s.title, documents: Vec::new() })
         .collect();
     for d in sql::documents(c, id)? {
-        let status = match (&d.finished_at, &d.last_read_at) {
-            (Some(_), _) => ReadStatus::Done,
-            (None, Some(_)) => ReadStatus::Reading,
-            (None, None) => ReadStatus::Unread,
-        };
+        let status = ReadStatus::of(d.last_read_at.as_deref(), d.finished_at.as_deref());
         if let Some(s) = sections.iter_mut().find(|s| s.id == d.section_id) {
             s.documents.push(DocumentItem { id: d.id, title: d.title, status, kind: d.kind, page_count: d.page_count });
         }
     }
-    Ok(BookDetail { book: summary(row, tags), sections })
+    let last_document_id = sql::last_read(c, Some(id))?.map(|r| r.document_id);
+    Ok(BookDetail { book: summary(row, tags), sections, last_document_id })
 }
 
 /// Tên Sách hay tên Mục: 1 đến 200 ký tự sau khi bỏ khoảng trắng thừa.
@@ -592,7 +609,7 @@ mod tests {
         for t in ["Nấu ăn", "an toàn", "Đàn guitar", "Bếp", "Ăn uống"] {
             f.create(t, &[]);
         }
-        f.lib.update_settings(SettingsChange { books_sort: Some(BooksSort::Title) }).unwrap();
+        f.lib.update_settings(SettingsChange { books_sort: Some(BooksSort::Title), ..Default::default() }).unwrap();
         let expected = ["an toàn", "Ăn uống", "Bếp", "Đàn guitar", "Nấu ăn"];
         assert_eq!(f.titles(None), expected);
 

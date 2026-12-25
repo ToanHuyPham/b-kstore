@@ -13,28 +13,30 @@ use tauri_plugin_dialog::DialogExt;
 pub use error::ApiError;
 
 use crate::files;
-use crate::platform::{Backdrop, Platform, WindowBackdrop};
+use crate::platform::{Backdrop, LinkOpener, Platform, WindowBackdrop};
 use crate::services::import::{self as import, Committed, ConvertFailure, Converted, ImportItem, ImportTarget, ItemState};
+use crate::services::reader::{self, OpenedDocument, Position};
 use crate::services::{
-    self, BookDetail, BookInput, BookSummary, Home, Library, LibrarySession, Settings, SettingsChange, Surroundings, Tag,
-    TagSummary,
+    self, BookDetail, BookInput, BookSummary, Home, Library, LibrarySession, ReadStatus, Settings, SettingsChange,
+    Surroundings, Tag, TagSummary, Theme,
 };
-use bookdoc::{Original, Resource};
+use bookdoc::{Found, Original, Resource};
 
 /// Dữ liệu dùng chung của mọi command.
 pub struct AppContext {
     backdrop: Box<dyn WindowBackdrop>,
+    links: Box<dyn LinkOpener>,
     /// Lỗi khi hệ điều hành không cho biết thư mục cấu hình.
     session: std::io::Result<Mutex<LibrarySession>>,
 }
 
 impl AppContext {
     pub fn new(platform: Platform) -> Self {
-        let Platform { backdrop, config, lock, cloud, disk, .. } = platform;
+        let Platform { backdrop, config, lock, cloud, disk, links, .. } = platform;
         let session = config.config_dir().map(|config_dir| {
             Mutex::new(LibrarySession::new(Surroundings { config_dir, home_dir: std::env::home_dir(), lock, cloud, disk }))
         });
-        AppContext { backdrop, session }
+        AppContext { backdrop, links, session }
     }
 
     pub fn apply_backdrop(&self, window: &tauri::WebviewWindow) {
@@ -55,18 +57,38 @@ impl AppContext {
     }
 
     /// File cho protocol `bookdoc://`. Không có, hay chưa mở Thư viện nào, thì `None`.
-    pub fn find_file(&self, resource: Resource) -> Option<Original> {
+    pub fn find_file(&self, resource: Resource) -> Option<Found> {
+        if let Resource::View(revision_id) = resource {
+            return match self.with_library(|lib| lib.view_html(revision_id)) {
+                Ok(html) => html.map(Found::Html),
+                Err(e) => Some(Found::Failed(e)),
+            };
+        }
         let found = match resource {
             Resource::Original(revision_id) => {
                 if let Some(test_pdf) = bookdoc::test_pdf(revision_id) {
-                    return Some(test_pdf);
+                    return Some(test_pdf.into());
                 }
                 self.with_library(|lib| lib.original_file(revision_id)).ok().flatten()
             }
             Resource::Cover(book_id) => self.with_library(|lib| lib.cover_file(book_id)).ok().flatten(),
+            Resource::View(_) => None, // đã trả ở trên
             Resource::Import(item_id) => self.with_library(|lib| Ok(lib.import_file(&item_id.to_string()))).ok().flatten(),
         };
-        found.map(|(path, mime)| Original { path, mime: mime.into() })
+        found.map(|(path, mime)| Original { path, mime: mime.into() }.into())
+    }
+
+    /// Đặt sáng hay tối cho cửa sổ: thanh tiêu đề, Mica và `prefers-color-scheme` của WebView2 đổi theo.
+    /// Chưa mở Thư viện nào thì theo Windows. Không đặt được thì chỉ lệch màu, app vẫn chạy.
+    fn apply_theme(&self, window: &tauri::WebviewWindow) {
+        let theme = match self.with_library(|lib| lib.settings()).map(|s| s.theme) {
+            Ok(Theme::Light) => Some(tauri::Theme::Light),
+            Ok(Theme::Dark) => Some(tauri::Theme::Dark),
+            Ok(Theme::System) | Err(_) => None,
+        };
+        if let Err(e) = window.set_theme(theme) {
+            eprintln!("Không đổi được sáng tối của cửa sổ: {e}");
+        }
     }
 
     fn session(&self) -> Result<MutexGuard<'_, LibrarySession>, ApiError> {
@@ -107,8 +129,10 @@ pub struct PathCheckDto {
 /// Màn hình mở ra lúc khởi động: Bắt đầu, lỗi Thư viện hay màn hình chính.
 /// Lần gọi đầu tự mở Thư viện đã dùng gần nhất; gọi lại khi đang lỗi là thử mở lại.
 #[tauri::command(async)]
-pub fn app_state(ctx: State<'_, AppContext>) -> Result<AppStateDto, ApiError> {
-    Ok(ctx.session()?.state()?.into())
+pub fn app_state(ctx: State<'_, AppContext>, window: tauri::WebviewWindow) -> Result<AppStateDto, ApiError> {
+    let state = ctx.session()?.state()?;
+    ctx.apply_theme(&window);
+    Ok(state.into())
 }
 
 /// Kiểm thư mục định đặt Thư viện mới.
@@ -120,14 +144,26 @@ pub fn library_check_path(ctx: State<'_, AppContext>, path: PathBuf) -> Result<P
 
 /// Tạo Thư viện mới rồi mở luôn.
 #[tauri::command(async)]
-pub fn library_create(ctx: State<'_, AppContext>, path: PathBuf) -> Result<AppStateDto, ApiError> {
-    Ok(ctx.session()?.create(&path)?.into())
+pub fn library_create(
+    ctx: State<'_, AppContext>,
+    window: tauri::WebviewWindow,
+    path: PathBuf,
+) -> Result<AppStateDto, ApiError> {
+    let state = ctx.session()?.create(&path)?;
+    ctx.apply_theme(&window);
+    Ok(state.into())
 }
 
 /// Mở Thư viện có sẵn và nhớ cho lần sau.
 #[tauri::command(async)]
-pub fn library_open(ctx: State<'_, AppContext>, path: PathBuf) -> Result<AppStateDto, ApiError> {
-    Ok(ctx.session()?.open(&path)?.into())
+pub fn library_open(
+    ctx: State<'_, AppContext>,
+    window: tauri::WebviewWindow,
+    path: PathBuf,
+) -> Result<AppStateDto, ApiError> {
+    let state = ctx.session()?.open(&path)?;
+    ctx.apply_theme(&window);
+    Ok(state.into())
 }
 
 /// Hộp thoại chọn thư mục của Windows, mở sẵn ở `start`. `None` là người dùng bấm Hủy.
@@ -258,8 +294,50 @@ pub fn settings_get(ctx: State<'_, AppContext>) -> Result<Settings, ApiError> {
 
 /// Đổi những cài đặt có trong `changes`. Key lạ hay giá trị sai thì Tauri báo lỗi, không lưu gì.
 #[tauri::command(async)]
-pub fn settings_update(ctx: State<'_, AppContext>, changes: SettingsChange) -> Result<Settings, ApiError> {
-    ctx.with_library(|lib| lib.update_settings(changes))
+pub fn settings_update(
+    ctx: State<'_, AppContext>,
+    window: tauri::WebviewWindow,
+    changes: SettingsChange,
+) -> Result<Settings, ApiError> {
+    let settings = ctx.with_library(|lib| lib.update_settings(changes))?;
+    ctx.apply_theme(&window);
+    Ok(settings)
+}
+
+// Đọc (US-14 tới US-23).
+
+/// Mở Tài liệu để đọc: thông tin, Chỗ đang đọc, Trước và Tiếp. Trạng thái đọc thành Đang đọc.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn document_open(ctx: State<'_, AppContext>, document_id: i64) -> Result<OpenedDocument, ApiError> {
+    ctx.with_library(|lib| lib.open_document(document_id))
+}
+
+/// Ghi Chỗ đang đọc. `finished` là đã ở cuối Tài liệu đủ lâu. Trả về Trạng thái đọc sau khi ghi.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn reading_save(
+    ctx: State<'_, AppContext>,
+    document_id: i64,
+    position: Option<Position>,
+    finished: bool,
+) -> Result<ReadStatus, ApiError> {
+    ctx.with_library(|lib| lib.save_reading(document_id, position, finished))
+}
+
+/// Đổi Trạng thái đọc bằng tay.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn reading_set_status(
+    ctx: State<'_, AppContext>,
+    document_id: i64,
+    status: ReadStatus,
+) -> Result<ReadStatus, ApiError> {
+    ctx.with_library(|lib| lib.set_read_status(document_id, status))
+}
+
+/// Mở link người dùng vừa bấm trong Tài liệu bằng trình duyệt hay app mail của Windows.
+#[tauri::command(async)]
+pub fn link_open(ctx: State<'_, AppContext>, url: String) -> Result<(), ApiError> {
+    let url = reader::check_link(&url)?;
+    ctx.links.open(&url).map_err(|e| ApiError::link_failed(&e))
 }
 
 // Thêm file (US-09 tới US-13). Giao diện gửi từng file một, để hiện tiến độ và dừng được giữa hai file.

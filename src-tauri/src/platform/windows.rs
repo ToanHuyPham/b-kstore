@@ -8,7 +8,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use tauri::window::{Effect, EffectsBuilder};
 
-use super::{Backdrop, CloudFolders, ConfigDir, DiskSpace, LibraryLock, LibraryLockGuard, Platform, WindowBackdrop};
+use super::{
+    Backdrop, CloudFolders, ConfigDir, DiskSpace, LibraryLock, LibraryLockGuard, LinkOpener, Platform, WindowBackdrop,
+};
 
 pub fn platform() -> Platform {
     Platform {
@@ -18,6 +20,39 @@ pub fn platform() -> Platform {
         lock: Box::new(ExclusiveFile),
         cloud: Box::new(OneDrive),
         disk: std::sync::Arc::new(Volume),
+        links: Box::new(DefaultApp),
+    }
+}
+
+/// App mặc định của Windows cho từng loại địa chỉ: trình duyệt, app mail.
+struct DefaultApp;
+
+impl LinkOpener for DefaultApp {
+    fn open(&self, url: &str) -> std::io::Result<()> {
+        use windows::Win32::System::Com::{
+            COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize,
+        };
+        use windows::Win32::UI::Shell::ShellExecuteW;
+        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+        use windows::core::{HSTRING, PCWSTR, w};
+
+        let url = HSTRING::from(url);
+        // ShellExecute cần COM kiểu STA, nên chạy ở luồng riêng để không đụng luồng của Tauri.
+        let code = std::thread::spawn(move || {
+            // SAFETY: `url` sống tới hết lời gọi; CoUninitialize chỉ chạy khi CoInitializeEx thành công.
+            unsafe {
+                let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+                let r = ShellExecuteW(None, w!("open"), &url, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL);
+                if com.is_ok() {
+                    CoUninitialize();
+                }
+                r.0 as isize
+            }
+        })
+        .join()
+        .map_err(|_| std::io::Error::other("ShellExecute dừng đột ngột"))?;
+        // Lớn hơn 32 là thành công, theo tài liệu của ShellExecute.
+        if code > 32 { Ok(()) } else { Err(std::io::Error::other(format!("ShellExecute trả về {code}"))) }
     }
 }
 

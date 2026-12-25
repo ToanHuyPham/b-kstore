@@ -61,8 +61,8 @@ pub enum Error {
     FileTypeUnsupported { ext: String },
     #[error("không thêm được thư mục")]
     FolderNotAccepted,
-    /// File chữ không dùng mã UTF-8.
-    #[error("file chữ không dùng mã UTF-8")]
+    /// File SVG không dùng mã UTF-8.
+    #[error("file SVG không dùng mã UTF-8")]
     TextNotUtf8,
     /// Nội dung không khớp đuôi. `expected` là tên loại theo đuôi, ví dụ "PDF".
     #[error("file này không phải {expected}")]
@@ -87,6 +87,23 @@ pub enum Error {
     /// `item_id` lạ, đã hủy, hoặc của lần mở app trước.
     #[error("không có file đang thêm {0}")]
     ImportItemInvalid(String),
+    // Đọc (US-14 tới US-23).
+    #[error("không thấy Tài liệu {0}")]
+    DocumentNotFound(i64),
+    /// Tài liệu, hoặc Mục hay Sách chứa nó, đang ở trong Thùng rác.
+    #[error("Tài liệu đang ở trong Thùng rác")]
+    DocumentInTrash,
+    /// File gốc của bản này không còn trên đĩa, hoặc nội dung sai mã băm.
+    #[error("File gốc của bản {0} mất hoặc hỏng")]
+    OriginalDamaged(i64),
+    #[error("Chỗ đang đọc không hợp lệ")]
+    PositionInvalid,
+    /// Link không phải http, https hay mailto.
+    #[error("link không được phép mở")]
+    LinkBlocked,
+    /// Cỡ chữ không nằm trong 5 mức.
+    #[error("cỡ chữ không hợp lệ")]
+    FontSizeInvalid,
     /// Kết quả đổi sang Bản đọc gửi lên không hợp lệ, ví dụ PDF không có số Trang.
     #[error("kết quả đọc file không hợp lệ: {0}")]
     ConvertedInvalid(&'static str),

@@ -46,6 +46,7 @@ pub enum ErrorCode {
     DiskLow,
     DuplicateFile,
     ImportItemInvalid,
+    LinkBlocked,
 }
 
 impl ApiError {
@@ -118,6 +119,15 @@ fn not_found(message: &str, key: &str, id: i64) -> ApiError {
 }
 
 impl ApiError {
+    /// Link được phép mở nhưng Windows không mở được, ví dụ chưa có app mail.
+    pub fn link_failed(e: &std::io::Error) -> Self {
+        ApiError {
+            code: ErrorCode::IoError,
+            message: "Windows không mở được link này.".into(),
+            details: Some(json!({ "reason": e.to_string() })),
+        }
+    }
+
     /// Sách `book_id` có ảnh bìa nhưng file ảnh không còn trên đĩa.
     pub fn cover_missing(book_id: i64) -> Self {
         ApiError {
@@ -224,7 +234,7 @@ impl From<services::Error> for ApiError {
             }
             E::TextNotUtf8 => plain(
                 C::FileTypeUnsupported,
-                "BookStore chưa đọc được file chữ không dùng mã UTF-8. Hãy lưu lại bằng UTF-8 rồi thêm lại.",
+                "BookStore chưa đọc được file SVG không dùng mã UTF-8. Hãy lưu lại bằng UTF-8 rồi thêm lại.",
             ),
             E::FileTypeMismatch { expected } => plain(C::FileTypeMismatch, &format!("File này không phải {expected}.")),
             E::FileTooLarge { size_mb, max_mb } => ApiError {
@@ -251,6 +261,16 @@ impl From<services::Error> for ApiError {
                 message: "File này không còn trong danh sách đang thêm. Hãy thêm lại.".into(),
                 details: Some(json!({ "item_id": item_id })),
             },
+            E::DocumentNotFound(id) => not_found("Không tìm thấy Tài liệu này.", "document_id", id),
+            E::DocumentInTrash => plain(C::ItemInTrash, "Tài liệu này đang ở trong Thùng rác."),
+            E::OriginalDamaged(revision_id) => ApiError {
+                code: C::OriginalDamaged,
+                message: "File gốc của Tài liệu này không còn hoặc đã hỏng. Hãy lấy lại từ backup.".into(),
+                details: Some(json!({ "revision_id": revision_id })),
+            },
+            E::PositionInvalid => plain(C::ValidationError, "Chỗ đang đọc không hợp lệ."),
+            E::LinkBlocked => plain(C::LinkBlocked, "Link này không mở được."),
+            E::FontSizeInvalid => plain(C::ValidationError, "Cỡ chữ phải là 14, 16, 18, 20 hoặc 24."),
             E::ConvertedInvalid(reason) => ApiError {
                 code: C::ValidationError,
                 message: "Không đọc được nội dung file. Hãy thử lại.".into(),
@@ -376,6 +396,27 @@ mod tests {
             assert_eq!(json["message"], message);
         }
         assert_eq!(to_json(E::TooManyFiles { max: 100, count: 140 })["details"], json!({ "max": 100, "count": 140 }));
+    }
+
+    /// Câu báo của màn hình Đọc (US-22, US-23).
+    #[test]
+    fn cau_bao_khi_doc() {
+        use services::Error as E;
+        for (error, code, message) in [
+            (E::LinkBlocked, "LINK_BLOCKED", "Link này không mở được."),
+            (E::DocumentNotFound(4), "NOT_FOUND", "Không tìm thấy Tài liệu này."),
+            (E::DocumentInTrash, "ITEM_IN_TRASH", "Tài liệu này đang ở trong Thùng rác."),
+            (
+                E::OriginalDamaged(88),
+                "ORIGINAL_DAMAGED",
+                "File gốc của Tài liệu này không còn hoặc đã hỏng. Hãy lấy lại từ backup.",
+            ),
+            (E::FontSizeInvalid, "VALIDATION_ERROR", "Cỡ chữ phải là 14, 16, 18, 20 hoặc 24."),
+        ] {
+            let json = to_json(error);
+            assert_eq!(json["code"], code);
+            assert_eq!(json["message"], message);
+        }
     }
 
     #[test]

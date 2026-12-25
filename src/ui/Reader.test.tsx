@@ -1,0 +1,307 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { invoke } from '@tauri-apps/api/core';
+import { App } from './App';
+import type { BookDetail, DocKind, Position, ReadStatus, Settings } from './commands';
+
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: vi.fn(),
+  convertFileSrc: (_path: string, protocol: string) => `http://${protocol}.localhost/`,
+}));
+const invokeMock = vi.mocked(invoke);
+
+const win = vi.hoisted(() => ({ close: null as null | (() => void), closed: 0 }));
+vi.mock('./windowEvents', () => ({
+  onFileDrop: () => () => {},
+  onCloseRequested: (h: () => void) => {
+    win.close = h;
+    return () => (win.close = null);
+  },
+  closeWindow: async () => void win.closed++,
+}));
+
+// Khung đọc thật cần trình duyệt thật: scripts/thu-man-hinh-doc.mjs kiểm trên Edge. Ở đây chỉ giữ lại các sự kiện.
+type FrameProps = { html: string; title: string; fontSize: number; theme: string; onLink: (h: string) => void; onHover: (h: string | null) => void };
+const frame = vi.hoisted(() => ({ props: null as unknown }));
+vi.mock('./ReadingFrame', () => ({
+  ReadingFrame: (p: FrameProps) => {
+    frame.props = p;
+    return <div data-testid="frame">{p.html}</div>;
+  },
+}));
+const frameProps = () => frame.props as FrameProps;
+
+type Doc = { id: number; title: string; kind: DocKind; status: ReadStatus; position: Position; damaged?: boolean };
+type Args = Record<string, unknown>;
+
+/** Rust giả: một Sách, hai Mục có Tài liệu và một Mục trống ở giữa. */
+function fakeRust() {
+  const doc = (id: number, title: string, kind: DocKind): Doc => ({ id, title, kind, status: 'unread', position: {} });
+  const st = {
+    sections: [
+      { id: 10, title: 'Cơ bản', docs: [doc(1, 'Tóm tắt', 'md'), doc(2, 'Sơ đồ', 'image')] },
+      { id: 11, title: 'Trống', docs: [] as Doc[] },
+      { id: 12, title: 'Nâng cao', docs: [doc(3, 'Handbook', 'pdf')] },
+    ],
+    settings: { books_sort: 'recent', theme: 'system', font_size: 18 } as Settings,
+    last: null as number | null,
+  };
+  const docs = () => st.sections.flatMap((s) => s.docs);
+  const find = (id: unknown) => docs().find((d) => d.id === id)!;
+  const detail = (): BookDetail => ({
+    id: 1,
+    title: 'Học Docker',
+    description: '',
+    cover_hash: null,
+    cover_color: '#1F4E79',
+    tags: [],
+    document_count: docs().length,
+    done_count: docs().filter((d) => d.status === 'done').length,
+    created_at: '2026-12-25T00:00:00.000Z',
+    last_read_at: null,
+    last_document_id: st.last,
+    sections: st.sections.map((s) => ({
+      id: s.id,
+      title: s.title,
+      documents: s.docs.map((d) => ({ id: d.id, title: d.title, status: d.status, kind: d.kind, page_count: null })),
+    })),
+  });
+  const handlers: Record<string, (a: Args) => unknown> = {
+    app_state: () => ({ screen: 'home', library_path: 'C:\\BookStore' }),
+    window_backdrop: () => 'mica',
+    home_get: () => ({
+      continue_reading: st.last && {
+        document_id: st.last,
+        document_title: find(st.last).title,
+        book_id: 1,
+        book_title: 'Học Docker',
+        kind: find(st.last).kind,
+        page_no: null,
+        page_count: null,
+      },
+    }),
+    settings_get: () => st.settings,
+    settings_update: (a) => (st.settings = { ...st.settings, ...(a.changes as Partial<Settings>) }),
+    books_list: () => [detail()],
+    book_get: detail,
+    tags_list: () => [],
+    document_open: (a) => {
+      const all = docs();
+      const i = all.findIndex((d) => d.id === a.document_id);
+      const d = all[i];
+      if (!d.damaged) {
+        st.last = d.id;
+        if (d.status === 'unread') d.status = 'reading';
+      }
+      const near = (x?: Doc) => (x ? { id: x.id, title: x.title } : null);
+      return {
+        ...d,
+        book_id: 1,
+        book_title: 'Học Docker',
+        section_title: 'Cơ bản',
+        revision_id: d.id + 80,
+        file_name: `${d.title}.${d.kind}`,
+        page_count: null,
+        size_bytes: 1536,
+        added_at: '2026-12-25T00:00:00.000Z',
+        previous: near(all[i - 1]),
+        next: near(all[i + 1]),
+        damaged: d.damaged ?? false,
+      };
+    },
+    reading_save: (a) => {
+      const d = find(a.document_id);
+      if (a.position) d.position = a.position as Position;
+      if (a.finished) d.status = 'done';
+      return d.status;
+    },
+    reading_set_status: (a) => (find(a.document_id).status = a.status as ReadStatus),
+    link_open: (a) => {
+      if (!/^(https?|mailto):/.test(a.url as string)) {
+        throw { code: 'LINK_BLOCKED', message: 'Link này không mở được.', details: null };
+      }
+      return null;
+    },
+  };
+  invokeMock.mockImplementation(async (command, args) => {
+    const h = handlers[command];
+    if (!h) throw new Error(`thiếu command giả ${command}`);
+    return h((args ?? {}) as Args);
+  });
+  vi.stubGlobal('fetch', async () => new Response('Bản đọc', { status: 200 }));
+  return { st, find };
+}
+
+const calls = (command: string) => invokeMock.mock.calls.filter(([c]) => c === command).map(([, a]) => a as Args);
+const side = () => screen.getByRole('navigation', { name: 'Thư viện' });
+const crumb = () => screen.getByRole('navigation', { name: 'Đang ở' }).textContent;
+const ends = async () => within(await screen.findByRole('navigation', { name: 'Tài liệu trước và sau' }));
+const key = (k: string) => act(async () => void fireEvent.keyDown(document.body, { key: k, ctrlKey: true }));
+
+/** Mở Sách rồi mở Tài liệu `title` từ Mục lục. */
+async function read(title: string) {
+  render(<App />);
+  fireEvent.click(await within(await screen.findByRole('list', { name: 'Sách' })).findByRole('button', { name: /Học Docker/ }));
+  const main = screen.getByRole('main');
+  fireEvent.click(await within(main).findByRole('button', { name: new RegExp(`^(Chưa đọc|Đang đọc|Đã đọc) ?${title}`) }));
+  await vi.waitFor(() => expect(crumb()).toContain(title));
+  await ends();
+}
+
+/** Đặt vùng cuộn cao `height`, đang ở `top`, thấy được 500 px. */
+function scrollTo(top: number, height: number) {
+  const box = document.querySelector<HTMLElement>('.scroll.read')!;
+  Object.defineProperties(box, {
+    scrollHeight: { value: height, configurable: true },
+    clientHeight: { value: 500, configurable: true },
+  });
+  box.scrollTop = top;
+  fireEvent.scroll(box);
+}
+
+describe('Đọc', () => {
+  beforeEach(() => {
+    invokeMock.mockReset();
+    win.close = null;
+    win.closed = 0;
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+  });
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    delete document.documentElement.dataset.theme;
+  });
+
+  it('mở từ Mục lục: thành Đang đọc, cột trái tô đậm Tài liệu đang đọc, cột phải có thông tin', async () => {
+    fakeRust();
+    await read('Tóm tắt');
+    expect(screen.getByTestId('frame').textContent).toBe('Bản đọc');
+    await vi.waitFor(() => {
+      const row = within(side()).getByRole('button', { current: 'page' });
+      expect(row.textContent).toContain('Tóm tắt');
+      expect(within(row).getByRole('img', { name: 'Đang đọc' })).toBeTruthy();
+    });
+    const info = screen.getByRole('complementary', { name: 'Thông tin Tài liệu' });
+    expect(info.textContent).toContain('Markdown');
+    expect(info.textContent).toContain('1,5 KB');
+  });
+
+  it('Tiếp và Trước qua ranh giới Mục, bỏ qua Mục trống; đầu Sách tắt Trước, cuối Sách là Hết Sách (US-14)', async () => {
+    const { find } = fakeRust();
+    await read('Tóm tắt');
+    expect(((await ends()).getByRole('button', { name: /Trước/ }) as HTMLButtonElement).disabled).toBe(true);
+    await key('ArrowLeft');
+    expect(crumb()).toContain('Tóm tắt');
+
+    await key('ArrowRight');
+    await vi.waitFor(() => expect(crumb()).toContain('Sơ đồ'));
+    fireEvent.click(await (await ends()).findByRole('button', { name: /Tiếp ?Handbook/ }));
+    await vi.waitFor(() => expect(crumb()).toContain('Handbook'));
+    expect(await screen.findByText('Bản này chưa đọc được PDF.')).toBeTruthy();
+    vi.useFakeTimers();
+    scrollTo(1500, 2000);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    vi.useRealTimers();
+    expect(find(3).status).toBe('reading');
+
+    fireEvent.click(await (await ends()).findByRole('button', { name: /Hết Sách/ }));
+    expect(await screen.findByRole('region', { name: 'Mục Cơ bản' })).toBeTruthy();
+  });
+
+  it('đang mở hộp Cài đặt thì Ctrl + → không đổi Tài liệu', async () => {
+    fakeRust();
+    await read('Tóm tắt');
+    fireEvent.click(screen.getByRole('button', { name: 'Cỡ chữ, sáng tối' }));
+    await key('ArrowRight');
+    expect(crumb()).toContain('Tóm tắt');
+  });
+
+  it('ở cuối đủ 3 giây thì thành Đã đọc, rời ra trước đó thì không (US-20)', async () => {
+    const { find } = fakeRust();
+    await read('Tóm tắt');
+    vi.useFakeTimers();
+    scrollTo(1500, 2000);
+    await act(() => vi.advanceTimersByTimeAsync(2900));
+    scrollTo(100, 2000);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(find(1).status).toBe('reading');
+    scrollTo(1500, 2000);
+    await act(() => vi.advanceTimersByTimeAsync(3000));
+    expect(find(1).status).toBe('done');
+    expect(screen.getByRole('radio', { name: /Đã đọc/ }).getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('đổi trạng thái bằng tay thì lần mở này không tự đổi lại nữa', async () => {
+    const { find } = fakeRust();
+    await read('Tóm tắt');
+    fireEvent.click(screen.getByRole('radio', { name: /Chưa đọc/ }));
+    await vi.waitFor(() => expect(find(1).status).toBe('unread'));
+    vi.useFakeTimers();
+    scrollTo(1500, 2000);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(find(1).status).toBe('unread');
+  });
+
+  it('File gốc hỏng thì báo, không có Trạng thái đọc, vẫn sang được Tài liệu khác', async () => {
+    const { find } = fakeRust();
+    find(1).damaged = true;
+    await read('Tóm tắt');
+    expect(screen.getByRole('main').textContent).toContain('File gốc của Tài liệu này không còn hoặc đã hỏng.');
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    await key('ArrowRight');
+    await vi.waitFor(() => expect(crumb()).toContain('Sơ đồ'));
+  });
+
+  it('ảnh hỏng thì báo thay cho khung ảnh trống (US-18)', async () => {
+    fakeRust();
+    await read('Sơ đồ');
+    const img = screen.getByRole('main').querySelector('.image-pane img')!;
+    expect(img.getAttribute('src')).toBe('http://bookdoc.localhost/original/82');
+    fireEvent.error(img);
+    expect(await screen.findByText('Không hiện được ảnh này. File có thể đã hỏng.')).toBeTruthy();
+  });
+
+  it('link: hiện địa chỉ khi rê chuột, bấm thì nhờ Windows mở, loại lạ thì báo (US-23)', async () => {
+    fakeRust();
+    await read('Tóm tắt');
+    act(() => frameProps().onHover('https://docs.docker.com'));
+    expect(screen.getByText('https://docs.docker.com')).toBeTruthy();
+    await act(async () => frameProps().onLink('https://docs.docker.com'));
+    expect(calls('link_open')).toEqual([{ url: 'https://docs.docker.com' }]);
+    expect(screen.queryByRole('alert')).toBeNull();
+    await act(async () => frameProps().onLink('file:///C:/a.exe'));
+    expect(screen.getByRole('alert').textContent).toContain('Link này không mở được.');
+  });
+
+  it('sáng tối và cỡ chữ đổi ngay (US-22)', async () => {
+    fakeRust();
+    await read('Tóm tắt');
+    fireEvent.click(within(side()).getByRole('button', { name: 'Cài đặt' }));
+    fireEvent.click(await screen.findByRole('radio', { name: 'Tối' }));
+    fireEvent.click(screen.getByRole('radio', { name: '24' }));
+    await vi.waitFor(() => expect(frameProps()).toMatchObject({ theme: 'dark', fontSize: 24 }));
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    fireEvent.click(screen.getByRole('radio', { name: 'Theo Windows' }));
+    await vi.waitFor(() => expect(document.documentElement.dataset.theme).toBeUndefined());
+  });
+
+  it('Đọc tiếp ở màn hình chính và ở Sách mở đúng Tài liệu', async () => {
+    const { st } = fakeRust();
+    st.last = 2;
+    render(<App />);
+    const now = await screen.findByRole('region', { name: 'Đọc tiếp' });
+    fireEvent.click(within(now).getByRole('button', { name: /Đọc tiếp/ }));
+    await vi.waitFor(() => expect(crumb()).toContain('Sơ đồ'));
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Đang ở' })).getByRole('button', { name: 'Học Docker' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Đọc tiếp: Sơ đồ' }));
+    await vi.waitFor(() => expect(crumb()).toContain('Sơ đồ'));
+  });
+
+  it('bấm đóng cửa sổ lúc đang đọc thì đóng được', async () => {
+    fakeRust();
+    await read('Tóm tắt');
+    await act(async () => win.close!());
+    await vi.waitFor(() => expect(win.closed).toBe(1));
+  });
+});

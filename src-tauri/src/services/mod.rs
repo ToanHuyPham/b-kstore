@@ -4,10 +4,12 @@ mod books;
 mod error;
 pub mod import;
 mod library;
+pub mod reader;
 mod settings;
 mod text;
+mod view;
 
-pub use books::{BookDetail, BookInput, BookSummary, Home, Tag, TagSummary};
+pub use books::{BookDetail, BookInput, BookSummary, Home, ReadStatus, Tag, TagSummary};
 pub use error::Error;
 pub use library::{AppState, Library, LibrarySession, Surroundings};
-pub use settings::{Settings, SettingsChange};
+pub use settings::{Settings, SettingsChange, Theme};

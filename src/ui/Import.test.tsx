@@ -71,6 +71,7 @@ function fakeRust(sectionTitles = ['Nội dung']) {
     done_count: 0,
     created_at: '2026-12-25T00:00:00.000Z',
     last_read_at: null,
+    last_document_id: null,
     sections: st.sections.map((s) => ({
       id: s.id,
       title: s.title,
@@ -81,7 +82,7 @@ function fakeRust(sectionTitles = ['Nội dung']) {
     app_state: () => ({ screen: 'home', library_path: 'C:\\Users\\u\\BookStore' }),
     window_backdrop: () => 'mica',
     home_get: () => ({ continue_reading: null }),
-    settings_get: () => ({ books_sort: 'recent' }),
+    settings_get: () => ({ books_sort: 'recent', theme: 'system', font_size: 18 }),
     books_list: () => {
       const { sections: _, ...summary } = detail();
       return [summary];

@@ -1,0 +1,382 @@
+import { useCallback, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
+import { Alert } from './Alert';
+import type { ApiError } from './api';
+import { originalUrl, viewHtml } from './bookdoc';
+import { kindLabel } from './BookPage';
+import { documentOpen, linkOpen, type OpenedDocument, type ReadStatus, type Settings } from './commands';
+import { Icon, STATUS_LABEL, StatusIcon } from './icons';
+import { ImageView } from './ImageView';
+import { ReadingFrame } from './ReadingFrame';
+import { ReadingSession } from './read/session';
+import { TextPositions } from './read/textPositions';
+
+type Props = {
+  documentId: number;
+  settings: Settings;
+  crumb: ReactNode;
+  /** Mở Tài liệu khác trong cùng Sách. */
+  onOpen: (documentId: number) => void;
+  /** Về Mục lục của Sách. */
+  onBook: () => void;
+  onSettings: () => void;
+  /** Trạng thái đọc hay Chỗ đang đọc vừa đổi: đọc lại Mục lục và danh sách Sách. */
+  onChanged: () => void;
+  /** Ghi ngay Chỗ đang đọc, để gọi trước khi đóng cửa sổ. */
+  flush: MutableRefObject<() => Promise<void>>;
+  /** Khung tiến độ Thêm file, nếu đang thêm. */
+  children?: ReactNode;
+};
+
+type Heading = { el: HTMLElement; text: string; level: number };
+type Content = { kind: 'text'; html: string } | { kind: 'image' } | { kind: 'none'; message: string };
+
+/** Màn hình Đọc: cột giữa và cột phải (US-14, US-16, US-18, US-19, US-20, US-23). Mỗi Tài liệu dựng lại từ đầu. */
+export function Reader({ documentId, settings, crumb, onOpen, onBook, onSettings, onChanged, flush, children }: Props) {
+  const [doc, setDoc] = useState<OpenedDocument | null>(null);
+  const [content, setContent] = useState<Content | null>(null);
+  const [status, setStatus] = useState<ReadStatus>('unread');
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [hovered, setHovered] = useState<string | null>(null);
+  const [headings, setHeadings] = useState<Heading[]>([]);
+  const session = useRef<ReadingSession | null>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const wide = useWide();
+  const changed = useRef(onChanged);
+  changed.current = onChanged;
+
+  useEffect(() => {
+    let alive = true;
+    const fail = (e: ApiError) => alive && setError(e.message);
+    documentOpen(documentId).then(async (d) => {
+      if (!alive) return;
+      setDoc(d);
+      setStatus(d.status);
+      changed.current();
+      if (d.damaged) {
+        setContent({ kind: 'none', message: 'File gốc của Tài liệu này không còn hoặc đã hỏng. Hãy lấy lại từ backup.' });
+        return;
+      }
+      const s = new ReadingSession(documentId, d.status, {
+        onStatus: (next) => {
+          if (alive) setStatus(next);
+          changed.current();
+        },
+        onError: fail,
+      });
+      session.current = s;
+      flush.current = () => s.flush();
+      try {
+        const next = await loadContent(d);
+        if (alive) setContent(next);
+      } catch (e) {
+        fail(e as ApiError);
+      }
+    }, fail);
+    return () => {
+      alive = false;
+      flush.current = () => Promise.resolve();
+      // Ghi xong mới đọc lại Mục lục và nút Đọc tiếp.
+      void session.current?.close().then(() => changed.current());
+      session.current = null;
+    };
+  }, [documentId, flush]);
+
+  // Cho phím mũi tên, Page Down cuộn được ngay, không phải bấm vào nội dung trước.
+  useEffect(() => scroller.current?.focus({ preventScroll: true }), []);
+
+  const checkEnd = useCallback(() => {
+    const box = scroller.current;
+    if (box) session.current?.atEnd(box.scrollTop + box.clientHeight >= box.scrollHeight - 4);
+  }, []);
+
+  const go = useRef<(e: KeyboardEvent) => void>(() => {});
+  go.current = (e) => {
+    if (!e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return;
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    // Đang gõ chữ hay đang mở hộp thoại thì phím này là của chỗ đó.
+    if (document.querySelector('[role="dialog"]') || (e.target as Element | null)?.closest?.('input, textarea')) return;
+    e.preventDefault();
+    if (!doc) return;
+    if (e.key === 'ArrowLeft') doc.previous && onOpen(doc.previous.id);
+    else if (doc.next) onOpen(doc.next.id);
+    else onBook();
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => go.current(e);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const statusPicker = doc && !doc.damaged && (
+    <div className="status-pick" role="radiogroup" aria-label="Trạng thái đọc">
+      {(['unread', 'reading', 'done'] as const).map((s) => (
+        <button
+          key={s}
+          type="button"
+          role="radio"
+          aria-checked={status === s}
+          onClick={() => void session.current?.setStatus(s)}
+        >
+          <StatusIcon status={s} />
+          <span>{STATUS_LABEL[s]}</span>
+        </button>
+      ))}
+    </div>
+  );
+
+  return (
+    <>
+      <main className="center lib">
+        <div className="top">
+          <nav className="crumb" aria-label="Đang ở">
+            {crumb}
+          </nav>
+          <span className="gap" />
+          {!wide && statusPicker}
+          <button type="button" className="ib" aria-label="Cỡ chữ, sáng tối" title="Cỡ chữ, sáng tối" onClick={onSettings}>
+            <Icon name="text" />
+          </button>
+        </div>
+        <div className="scroll read" ref={scroller} tabIndex={-1} onScroll={content && content.kind !== 'none' ? checkEnd : undefined}>
+          {error && <Alert message={error} />}
+          {doc && content?.kind === 'text' && (
+            <TextContent
+              doc={doc}
+              html={content.html}
+              settings={settings}
+              scroller={scroller}
+              onMoved={(offset) => session.current?.moved({ char_offset: offset })}
+              onSettled={checkEnd}
+              onHeadings={setHeadings}
+              onHover={setHovered}
+              onLink={(href) => linkOpen(href).catch((e: ApiError) => setNotice(e.message))}
+              onKeyDown={(e) => go.current(e)}
+            />
+          )}
+          {doc && content?.kind === 'image' && (
+            <ImageView
+              src={originalUrl(doc.revision_id)}
+              size={doc.size_bytes}
+              title={doc.title}
+              onReady={checkEnd}
+              onError={(message) => setContent({ kind: 'none', message })}
+            />
+          )}
+          {content?.kind === 'none' && <Alert message={content.message} />}
+          {doc && (content || error) && (
+            <nav className="doc-ends" aria-label="Tài liệu trước và sau">
+              <button
+                type="button"
+                disabled={!doc.previous}
+                title="Ctrl + ←"
+                onClick={() => doc.previous && onOpen(doc.previous.id)}
+              >
+                <small>Trước</small>
+                <span>{doc.previous?.title ?? 'Đầu Sách'}</span>
+              </button>
+              {doc.next ? (
+                <button type="button" title="Ctrl + →" onClick={() => onOpen(doc.next!.id)}>
+                  <small>Tiếp</small>
+                  <span>{doc.next.title}</span>
+                </button>
+              ) : (
+                <button type="button" title="Ctrl + →" onClick={onBook}>
+                  <small>Hết Sách</small>
+                  <span>Về Mục lục</span>
+                </button>
+              )}
+            </nav>
+          )}
+        </div>
+        {hovered && <div className="link-at">{hovered}</div>}
+        {notice && (
+          <div className="toast" role="alert">
+            <span>{notice}</span>
+            <button type="button" className="ib" aria-label="Đóng câu báo" onClick={() => setNotice(null)}>
+              <Icon name="x" />
+            </button>
+          </div>
+        )}
+        {children}
+      </main>
+      {wide && (
+        <aside className="info" aria-label="Thông tin Tài liệu">
+          {headings.length > 1 && (
+            <section>
+              <h3>Trong bài</h3>
+              <ul className="toc">
+                {headings.map((h, i) => (
+                  <li key={i} style={{ paddingLeft: (h.level - 1) * 12 }}>
+                    <button type="button" onClick={() => scroller.current && scrollToElement(scroller.current, h.el)}>
+                      {h.text}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {statusPicker && (
+            <section>
+              <h3>Trạng thái đọc</h3>
+              {statusPicker}
+            </section>
+          )}
+          {doc && (
+            <section>
+              <h3>Thông tin</h3>
+              <dl>
+                <dt>Loại</dt>
+                <dd>{kindLabel(doc)}</dd>
+                <dt>Mục</dt>
+                <dd>{doc.section_title}</dd>
+                <dt>File</dt>
+                <dd>{doc.file_name}</dd>
+                <dt>Cỡ</dt>
+                <dd>{fileSize(doc.size_bytes)}</dd>
+                <dt>Thêm ngày</dt>
+                <dd>{new Date(doc.added_at).toLocaleDateString('vi-VN')}</dd>
+              </dl>
+            </section>
+          )}
+        </aside>
+      )}
+    </>
+  );
+}
+
+async function loadContent(d: OpenedDocument): Promise<Content> {
+  if (d.kind === 'md' || d.kind === 'txt') return { kind: 'text', html: await viewHtml(d.revision_id) };
+  if (d.kind === 'image') return { kind: 'image' };
+  return { kind: 'none', message: `Bản này chưa đọc được ${kindLabel({ kind: d.kind, page_count: null })}.` };
+}
+
+type TextProps = {
+  doc: OpenedDocument;
+  html: string;
+  settings: Settings;
+  scroller: { readonly current: HTMLDivElement | null };
+  /** Người dùng cuộn tới ký tự này. */
+  onMoved: (offset: number) => void;
+  /** Đã đặt đúng chỗ sau khi nạp hay sau khi đổi cỡ. */
+  onSettled: () => void;
+  onHeadings: (h: Heading[]) => void;
+  onHover: (href: string | null) => void;
+  onLink: (href: string) => void;
+  onKeyDown: (e: KeyboardEvent) => void;
+};
+
+/** Tài liệu chữ (.md, .txt): Khung đọc, và giữ đúng đoạn đang đọc khi chữ đổi cỡ hay cửa sổ đổi bề rộng. */
+function TextContent(p: TextProps) {
+  const { scroller, onMoved, onSettled, onHeadings } = p;
+  const frame = useRef<HTMLIFrameElement | null>(null);
+  const positions = useRef<{ doc: Document; map: TextPositions } | null>(null);
+  /** Ký tự đang ở đầu màn hình. */
+  const offset = useRef(p.doc.position.char_offset ?? 0);
+  /** `scrollTop` app vừa tự đặt: event cuộn đi kèm không phải của người dùng. */
+  const placed = useRef<number | null>(null);
+
+  /** Đầu Khung đọc cách mép trên vùng cuộn bao nhiêu, âm khi đã cuộn qua. */
+  const frameTop = () =>
+    frame.current!.getBoundingClientRect().top - scroller.current!.getBoundingClientRect().top;
+
+  const place = () => {
+    const box = scroller.current;
+    const map = positions.current?.map;
+    if (!box || !map || !frame.current) return;
+    box.scrollTop = offset.current > 0 ? box.scrollTop + frameTop() + map.topOf(offset.current) : 0;
+    placed.current = box.scrollTop;
+  };
+
+  const layout = (el: HTMLIFrameElement) => {
+    const inner = el.contentDocument!;
+    frame.current = el;
+    if (positions.current?.doc !== inner) {
+      positions.current = { doc: inner, map: new TextPositions(inner) };
+      onHeadings(
+        [...inner.querySelectorAll<HTMLElement>('h1, h2, h3')].map((h) => ({
+          el: h,
+          text: h.textContent?.trim() ?? '',
+          level: Number(h.tagName[1]),
+        })),
+      );
+    }
+    place();
+    el.style.visibility = 'visible';
+    onSettled();
+  };
+
+  useEffect(() => {
+    const box = scroller.current!;
+    const onScroll = () => {
+      if (!positions.current || !frame.current) return;
+      if (placed.current !== null && Math.abs(box.scrollTop - placed.current) < 2) return;
+      placed.current = null;
+      offset.current = positions.current.map.offsetAt(-frameTop());
+      onMoved(offset.current);
+    };
+    box.addEventListener('scroll', onScroll);
+    return () => box.removeEventListener('scroll', onScroll);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const link = (href: string) => {
+    if (!href.startsWith('#')) return p.onLink(href);
+    const inner = frame.current?.contentDocument;
+    const target = inner && anchor(inner, href.slice(1));
+    if (target && scroller.current) scrollToElement(scroller.current, target);
+  };
+
+  return (
+    <div className="paper">
+      <ReadingFrame
+        html={p.html}
+        title={p.doc.title}
+        theme={p.settings.theme}
+        fontSize={p.settings.font_size}
+        onLayout={layout}
+        onLink={link}
+        onHover={p.onHover}
+        onKeyDown={p.onKeyDown}
+      />
+    </div>
+  );
+}
+
+/** Chỗ mà link `#ten` trỏ tới. `#` trống là đầu Tài liệu. */
+function anchor(doc: Document, raw: string): Element | null {
+  let id = raw;
+  try {
+    id = decodeURIComponent(raw);
+  } catch {
+    // Dấu % lẻ: dùng nguyên văn.
+  }
+  if (!id) return doc.body;
+  return doc.getElementById(id) ?? [...doc.querySelectorAll('a[name]')].find((a) => a.getAttribute('name') === id) ?? null;
+}
+
+/** Cuộn để `el` (nằm trong Khung đọc) lên đầu màn hình. */
+function scrollToElement(box: HTMLElement, el: Element) {
+  const frame = el.ownerDocument.defaultView?.frameElement;
+  if (!frame) return;
+  const top = frame.getBoundingClientRect().top + el.getBoundingClientRect().top - box.getBoundingClientRect().top;
+  box.scrollTop += top - 12;
+}
+
+function fileSize(bytes: number): string {
+  const [n, unit] =
+    bytes >= 1024 ** 2 ? [bytes / 1024 ** 2, 'MB'] : bytes >= 1024 ? [bytes / 1024, 'KB'] : [bytes, 'byte'];
+  return `${n.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} ${unit}`;
+}
+
+/** Đủ rộng để hiện cột phải, theo docs/giao-dien.md. */
+function useWide(): boolean {
+  const [query] = useState(() => window.matchMedia('(min-width: 1180px)'));
+  const [wide, setWide] = useState(query.matches);
+  useEffect(() => {
+    const on = () => setWide(query.matches);
+    query.addEventListener('change', on);
+    return () => query.removeEventListener('change', on);
+  }, [query]);
+  return wide;
+}

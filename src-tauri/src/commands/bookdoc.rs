@@ -1,4 +1,4 @@
-//! Protocol `bookdoc://`: giao diện nạp File gốc và ảnh bìa qua địa chỉ nội bộ, đọc từng đoạn theo Range.
+//! Protocol `bookdoc://`: giao diện nạp File gốc, Bản đọc và ảnh bìa qua địa chỉ nội bộ. File đọc từng đoạn theo Range.
 //! Trên Windows, WebView2 thấy địa chỉ này dưới dạng `http://bookdoc.localhost/original/{revision_id}`
 //! và `http://bookdoc.localhost/cover/{book_id}`.
 
@@ -18,6 +18,21 @@ pub enum Resource {
     Cover(i64),
     /// `/import/{item_id}`: file đang thêm, nằm trong `tmp/`, để giao diện tạo Bản đọc.
     Import(uuid::Uuid),
+    /// `/view/{revision_id}/index.html`: Bản đọc của .md, .txt, là HTML đã lọc.
+    View(i64),
+}
+
+/// Thứ tìm được cho một `Resource`.
+pub enum Found {
+    File(Original),
+    Html(String),
+    Failed(ApiError),
+}
+
+impl From<Original> for Found {
+    fn from(o: Original) -> Self {
+        Found::File(o)
+    }
 }
 
 /// File trên đĩa mà `find` tìm ra cho một `Resource`.
@@ -47,10 +62,10 @@ pub const MAX_RANGE: u64 = 8 * 1024 * 1024;
 pub const MAX_WHOLE: u64 = 32 * 1024 * 1024;
 
 /// Trả lời một request tới `bookdoc://`.
-pub fn respond(
+pub fn respond<F: Into<Found>>(
     req: &Request<Vec<u8>>,
     app_origin: &str,
-    find: impl Fn(Resource) -> Option<Original>,
+    find: impl Fn(Resource) -> Option<F>,
 ) -> Response<Vec<u8>> {
     let mut res = match *req.method() {
         Method::GET => serve(req, &find).unwrap_or_else(Failure::into_response),
@@ -89,10 +104,25 @@ fn allow_app_origin(res: &mut Response<Vec<u8>>, req: &Request<Vec<u8>>, app_ori
     }
 }
 
-fn serve(req: &Request<Vec<u8>>, find: &impl Fn(Resource) -> Option<Original>) -> Result<Response<Vec<u8>>, Failure> {
+fn serve<F: Into<Found>>(
+    req: &Request<Vec<u8>>,
+    find: &impl Fn(Resource) -> Option<F>,
+) -> Result<Response<Vec<u8>>, Failure> {
     let not_found = || Failure::new(StatusCode::NOT_FOUND, ApiError::bookdoc_not_found(req.uri().path()));
     let resource = resource(req.uri().path()).ok_or_else(not_found)?;
-    let original = find(resource).ok_or_else(not_found)?;
+    let original = match find(resource).ok_or_else(not_found)?.into() {
+        Found::File(original) => original,
+        // Bản đọc chỉ có chữ, luôn trả cả bản.
+        Found::Html(html) => {
+            return Ok(Response::builder()
+                .status(StatusCode::OK)
+                .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
+                .header(header::CONTENT_LENGTH, html.len())
+                .body(html.into_bytes())
+                .expect("header hợp lệ"));
+        }
+        Found::Failed(error) => return Err(Failure::new(StatusCode::INTERNAL_SERVER_ERROR, error)),
+    };
     let read_failed = |e| Failure::from_read_error(resource, e);
     let total = files::len(&original.path).map_err(read_failed)?;
     let headers = Response::builder()
@@ -120,11 +150,14 @@ fn serve(req: &Request<Vec<u8>>, find: &impl Fn(Resource) -> Option<Original>) -
         .expect("header hợp lệ"))
 }
 
-/// Thứ được xin, từ đường dẫn `/original/{revision_id}`, `/cover/{book_id}` hoặc `/import/{item_id}`.
+/// Thứ được xin, từ đường dẫn `/original/{revision_id}`, `/view/{revision_id}/index.html`, `/cover/{book_id}`
+/// hoặc `/import/{item_id}`.
 fn resource(path: &str) -> Option<Resource> {
     let id = |rest: &str| digits(rest).and_then(|n| i64::try_from(n).ok());
     if let Some(rest) = path.strip_prefix("/original/") {
         id(rest).map(Resource::Original)
+    } else if let Some(rest) = path.strip_prefix("/view/") {
+        id(rest.strip_suffix("/index.html")?).map(Resource::View)
     } else if let Some(rest) = path.strip_prefix("/import/") {
         // Chỉ nhận dạng có gạch nối, đúng như `item_id` app cấp ra.
         uuid::Uuid::try_parse(rest).ok().filter(|u| u.hyphenated().to_string() == rest).map(Resource::Import)
@@ -160,6 +193,7 @@ impl Failure {
                 Resource::Original(revision_id) => ApiError::original_missing(revision_id),
                 Resource::Cover(book_id) => ApiError::cover_missing(book_id),
                 Resource::Import(_) => ApiError::bookdoc_not_found("/import/"),
+                Resource::View(revision_id) => ApiError::original_missing(revision_id),
             };
             Failure::new(StatusCode::NOT_FOUND, error)
         } else {
@@ -404,6 +438,29 @@ mod tests {
 
         for uri in ["http://bookdoc.localhost/cover/4", "http://bookdoc.localhost/cover/", "http://bookdoc.localhost/cover/x"] {
             assert_eq!(respond(&get(uri, None), APP, find).status(), StatusCode::NOT_FOUND, "{uri}");
+        }
+    }
+
+    #[test]
+    fn ban_doc_tra_ca_html_va_bao_loi_khi_file_goc_hong() {
+        let find = |r| match r {
+            Resource::View(7) => Some(Found::Html("<p>Học</p>".into())),
+            Resource::View(8) => Some(Found::Failed(services::Error::OriginalDamaged(8).into())),
+            _ => None,
+        };
+        let res = respond(&get("http://bookdoc.localhost/view/7/index.html", None), APP, find);
+        assert_eq!(res.status(), StatusCode::OK);
+        assert_eq!(header_of(&res, header::CONTENT_TYPE), "text/html; charset=utf-8");
+        assert_eq!(header_of(&res, header::CONTENT_SECURITY_POLICY), "sandbox");
+        assert_eq!(res.body(), "<p>Học</p>".as_bytes());
+
+        let res = respond(&get("http://bookdoc.localhost/view/8/index.html", None), APP, find);
+        assert_eq!(res.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert!(String::from_utf8_lossy(res.body()).contains("ORIGINAL_DAMAGED"));
+
+        for path in ["/view/7", "/view/7/", "/view/7/../8/index.html", "/view/x/index.html", "/view/9/index.html"] {
+            let res = respond(&get(&format!("http://bookdoc.localhost{path}"), None), APP, find);
+            assert_eq!(res.status(), StatusCode::NOT_FOUND, "{path}");
         }
     }
 

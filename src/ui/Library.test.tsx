@@ -62,6 +62,7 @@ function fakeRust() {
   };
   const detail = (b: FakeBook): BookDetail => ({
     ...summary(b),
+    last_document_id: null,
     sections: b.sections.map((s) => ({
       id: s.id,
       title: s.title,
@@ -85,10 +86,10 @@ function fakeRust() {
     app_state: () => ({ screen: 'home', library_path: 'C:\\Users\\u\\BookStore' }),
     window_backdrop: () => 'mica',
     home_get: () => ({ continue_reading: st.continueReading }),
-    settings_get: () => ({ books_sort: st.sort }),
+    settings_get: () => ({ books_sort: st.sort, theme: 'system', font_size: 18 }),
     settings_update: (a) => {
       st.sort = (a.changes as { books_sort: BooksSort }).books_sort;
-      return { books_sort: st.sort };
+      return { books_sort: st.sort, theme: 'system', font_size: 18 };
     },
     books_list: (a) => {
       const list = st.books.filter((b) => a.tag_id === null || b.tags.includes(a.tag_id as number)).map(summary);
@@ -260,11 +261,20 @@ describe('Thư viện đang mở', () => {
       expect(screen.queryByRole('region', { name: 'Đọc tiếp' })).toBeNull();
       cleanup();
 
-      st.continueReading = { document_id: 3, document_title: 'Docker Handbook', book_id: 1, book_title: 'Học Docker' };
+      st.continueReading = {
+        document_id: 3,
+        document_title: 'Docker Handbook',
+        book_id: 1,
+        book_title: 'Học Docker',
+        kind: 'pdf',
+        page_no: 23,
+        page_count: 60,
+      };
       render(<App />);
       const card = await screen.findByRole('region', { name: 'Đọc tiếp' });
       expect(card.textContent).toContain('Docker Handbook');
       expect(card.textContent).toContain('Học Docker');
+      expect(card.textContent).toContain('Trang 23/60');
       expect(within(card).getByRole('button', { name: /Đọc tiếp/ })).toBeTruthy();
     });
 

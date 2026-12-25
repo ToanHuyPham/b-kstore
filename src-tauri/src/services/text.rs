@@ -1,5 +1,8 @@
 //! Chuẩn hóa chữ người dùng gõ vào: tên Sách, tên Mục, Nhãn.
 
+use std::borrow::Cow;
+
+use encoding_rs::{Encoding, WINDOWS_1258};
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 
@@ -12,6 +15,24 @@ pub fn clean_name(s: &str) -> String {
 /// Dạng NFC, bỏ khoảng trắng ở hai đầu, giữ nguyên xuống dòng bên trong. Dùng cho mô tả.
 pub fn clean_text(s: &str) -> String {
     s.nfc().collect::<String>().trim().to_owned()
+}
+
+/// Chữ trong file .md, .txt (US-16). Tự nhận bảng mã: có BOM thì theo BOM (UTF-8, UTF-16), không thì UTF-8,
+/// không phải UTF-8 thì Windows-1258. `None` khi nội dung không phải chữ.
+/// Mọi chỗ đếm vị trí ký tự trong file đều đi qua hàm này.
+pub fn decode(bytes: &[u8]) -> Option<Cow<'_, str>> {
+    let text = if let Some((encoding, bom)) = Encoding::for_bom(bytes) {
+        encoding.decode_without_bom_handling_and_without_replacement(&bytes[bom..])?
+    } else if let Ok(s) = std::str::from_utf8(bytes) {
+        Cow::Borrowed(s)
+    } else {
+        // Windows-1258 viết dấu thanh thành ký tự riêng đứng sau, NFC ghép lại thành một chữ.
+        let s = WINDOWS_1258.decode_without_bom_handling_and_without_replacement(bytes)?;
+        Cow::Owned(s.nfc().collect())
+    };
+    // File nhị phân đổi đuôi thành .txt thường có byte 0 và ký tự điều khiển khác.
+    let is_text = |c: char| !c.is_ascii_control() || matches!(c, '\t' | '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{1b}' | '\u{7f}');
+    text.chars().all(is_text).then_some(text)
 }
 
 /// Số ký tự, đếm giống `length()` của SQLite.

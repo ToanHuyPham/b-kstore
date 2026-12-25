@@ -16,6 +16,8 @@ export default defineConfig({
   },
   build: {
     target: 'es2022',
+    // light-dark() giữ nguyên trong CSS: WebView2 có sẵn từ bản 123.
+    cssTarget: 'chrome123',
     // Không nhét font hay ảnh vào CSS dạng data:, vì CSP chỉ cho nạp từ chính app ('self').
     assetsInlineLimit: 0,
   },

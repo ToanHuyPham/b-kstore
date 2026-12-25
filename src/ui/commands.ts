@@ -58,11 +58,28 @@ export type DocumentItem = {
 };
 export type Section = { id: number; title: string; documents: DocumentItem[] };
 /** Thông tin Sách và Mục lục. */
-export type BookDetail = BookSummary & { sections: Section[] };
-export type ContinueReading = { document_id: number; document_title: string; book_id: number; book_title: string };
+export type BookDetail = BookSummary & {
+  sections: Section[];
+  /** Tài liệu đọc gần nhất trong Sách. */
+  last_document_id: number | null;
+};
+export type ContinueReading = {
+  document_id: number;
+  document_title: string;
+  book_id: number;
+  book_title: string;
+  kind: DocKind | null;
+  /** Trang đang đọc của PDF, slide. */
+  page_no: number | null;
+  page_count: number | null;
+};
 export type HomeInfo = { continue_reading: ContinueReading | null };
 export type BooksSort = 'recent' | 'title';
-export type Settings = { books_sort: BooksSort };
+/** `system` là theo Windows. */
+export type Theme = 'light' | 'dark' | 'system';
+/** 5 mức cỡ chữ khi đọc (US-22). */
+export const FONT_SIZES = [14, 16, 18, 20, 24] as const;
+export type Settings = { books_sort: BooksSort; theme: Theme; font_size: number };
 /** Tên, mô tả, Nhãn như trong hộp Tạo Sách hay Sửa Sách. */
 export type BookInput = { title: string; description: string; tags: string[] };
 
@@ -140,3 +157,44 @@ export const importCommit = (
 export const importCancel = (itemIds: string[]) => call<null>('import_cancel', { item_ids: itemIds });
 /** Hộp thoại chọn file của Windows, chỉ hiện các loại app đọc được. Bấm Hủy thì trả về danh sách trống. */
 export const importPick = () => call<string[]>('import_pick');
+
+// Đọc (US-14 tới US-23)
+
+/** Chỗ đang đọc: PDF, slide dùng `page_no` và `ratio`; âm thanh, video dùng `time_ms`; loại khác dùng `char_offset`. */
+export type Position = {
+  page_no?: number | null;
+  ratio?: number | null;
+  time_ms?: number | null;
+  char_offset?: number | null;
+};
+export type Neighbor = { id: number; title: string };
+export type OpenedDocument = {
+  id: number;
+  title: string;
+  book_id: number;
+  book_title: string;
+  section_title: string;
+  revision_id: number;
+  kind: DocKind;
+  file_name: string;
+  page_count: number | null;
+  size_bytes: number;
+  added_at: string;
+  status: ReadStatus;
+  position: Position;
+  /** Theo thứ tự Mục lục, qua cả ranh giới Mục. */
+  previous: Neighbor | null;
+  next: Neighbor | null;
+  /** File gốc mất hoặc hỏng: không đọc được. */
+  damaged: boolean;
+};
+
+/** Mở Tài liệu: Trạng thái đọc thành Đang đọc, trừ khi đã là Đã đọc. */
+export const documentOpen = (documentId: number) => call<OpenedDocument>('document_open', { document_id: documentId });
+/** Ghi Chỗ đang đọc. `finished` là đã ở cuối đủ lâu. Trả về Trạng thái đọc sau khi ghi. */
+export const readingSave = (documentId: number, position: Position | null, finished: boolean) =>
+  call<ReadStatus>('reading_save', { document_id: documentId, position, finished });
+export const readingSetStatus = (documentId: number, status: ReadStatus) =>
+  call<ReadStatus>('reading_set_status', { document_id: documentId, status });
+/** Mở link bằng app của Windows. Chỉ http, https, mailto; loại khác báo `LINK_BLOCKED`. */
+export const linkOpen = (url: string) => call<null>('link_open', { url });

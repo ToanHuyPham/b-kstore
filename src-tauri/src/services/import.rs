@@ -266,7 +266,7 @@ impl Library {
             Kind::Pdf => pdf_texts(converted)?,
             Kind::Md | Kind::Txt => {
                 let bytes = std::fs::read(&p.tmp).map_err(|e| Error::Io { path: p.tmp.clone(), reason: e.to_string() })?;
-                (None, text_parts(decode_text(&bytes).ok_or(Error::TextNotUtf8)?))
+                (None, text_parts(&text::decode(&bytes).ok_or(Error::FileTypeMismatch { expected: "file chữ" })?))
             }
             Kind::Image => (None, Vec::new()),
         };
@@ -425,18 +425,21 @@ fn check_head(kind: Kind, ext: &str, head: &[u8]) -> Result<(), Error> {
     if ok { Ok(()) } else { Err(Error::FileTypeMismatch { expected: expected_name(kind, ext) }) }
 }
 
-/// Kiểm cả file chữ (.md, .txt, .svg): phải là chữ UTF-8. SVG còn phải có thẻ `<svg`.
+/// Kiểm cả file chữ. .md, .txt nhận mọi bảng mã mà `text::decode` đọc được (US-16).
+/// .svg đưa thẳng cho WebView2 nên phải là UTF-8, và có thẻ `<svg`.
 fn check_text(kind: Kind, ext: &str, bytes: &[u8]) -> Result<(), Error> {
     let mismatch = || Error::FileTypeMismatch { expected: expected_name(kind, ext) };
+    if ext != "svg" {
+        return text::decode(bytes).map(|_| ()).ok_or_else(mismatch);
+    }
     if bytes.starts_with(&[0xFF, 0xFE]) || bytes.starts_with(&[0xFE, 0xFF]) {
-        // UTF-16 của Notepad: là chữ, nhưng app chỉ đọc UTF-8.
         return Err(Error::TextNotUtf8);
     }
     if bytes.contains(&0) {
         return Err(mismatch());
     }
     let text = decode_text(bytes).ok_or(Error::TextNotUtf8)?;
-    if ext == "svg" && !is_svg(text) {
+    if !is_svg(text) {
         return Err(mismatch());
     }
     Ok(())

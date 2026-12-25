@@ -122,6 +122,11 @@ pub trait CloudFolders: Send + Sync {
     fn onedrive_roots(&self) -> Vec<PathBuf>;
 }
 
+pub trait LinkOpener: Send + Sync {
+    /// Mở `url` bằng app mặc định của hệ điều hành. Bên gọi đã kiểm loại địa chỉ.
+    fn open(&self, url: &str) -> std::io::Result<()>;
+}
+
 pub trait DiskSpace: Send + Sync {
     /// Số byte còn trống mà tài khoản này dùng được trên ổ đĩa chứa `path`.
     fn free_bytes(&self, path: &Path) -> std::io::Result<u64>;
@@ -135,6 +140,7 @@ pub struct Platform {
     pub lock: Box<dyn LibraryLock>,
     pub cloud: Box<dyn CloudFolders>,
     pub disk: std::sync::Arc<dyn DiskSpace>,
+    pub links: Box<dyn LinkOpener>,
 }
 
 #[cfg(windows)]

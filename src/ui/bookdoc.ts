@@ -1,4 +1,5 @@
 import { convertFileSrc } from '@tauri-apps/api/core';
+import { ApiError, type ErrorShape } from './api';
 
 /**
  * Địa chỉ File gốc của một bản, qua protocol `bookdoc://` của Rust.
@@ -16,4 +17,17 @@ export function coverUrl(bookId: number, hash: string): string {
 /** File đang thêm, còn nằm trong `tmp/`, để pdf.js đọc số Trang và chữ trước khi ghi. */
 export function importUrl(itemId: string): string {
   return `${convertFileSrc('', 'bookdoc')}import/${itemId}`;
+}
+
+/** Bản đọc của .md, .txt: HTML Rust đã lọc. Lỗi nào cũng là `ApiError`. */
+export async function viewHtml(revisionId: number): Promise<string> {
+  let error: ErrorShape | null = null;
+  try {
+    const res = await fetch(`${convertFileSrc('', 'bookdoc')}view/${revisionId}/index.html`, { cache: 'no-store' });
+    if (res.ok) return await res.text();
+    error = (await res.json()) as ErrorShape;
+  } catch {
+    // Không đọc được trả lời: báo câu chung ở dưới.
+  }
+  throw new ApiError(error?.code ?? 'INTERNAL_ERROR', error?.message ?? 'Không đọc được Tài liệu này. Hãy thử lại.');
 }

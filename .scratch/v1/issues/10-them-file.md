@@ -40,7 +40,7 @@ Spec: `docs/ban-nhap/index.html`. US-09, US-10, US-11, US-13; mô-đun `import`
 
 Cần người dùng chốt:
 
-- .md, .txt, .svg chỉ nhận UTF-8 (có hay không có BOM). File UTF-16 hay mã cũ như Windows-1258 bị từ chối: "BookStore chưa đọc được file chữ không dùng mã UTF-8. Hãy lưu lại bằng UTF-8 rồi thêm lại." Đề xuất: giữ, vì đoán mã cũ dễ ra chữ sai.
+- .md, .txt, .svg chỉ nhận UTF-8 (có hay không có BOM). File UTF-16 hay mã cũ như Windows-1258 bị từ chối: "BookStore chưa đọc được file chữ không dùng mã UTF-8. Hãy lưu lại bằng UTF-8 rồi thêm lại." Đề xuất: giữ, vì đoán mã cũ dễ ra chữ sai. **Đính chính 2026-12-26 (ticket 11):** điểm này trái US-16, spec đã ghi .txt đọc được cả Windows-1258. Giờ .md, .txt nhận UTF-8, UTF-16 có BOM và Windows-1258; chỉ .svg còn bắt buộc UTF-8. Không cần chốt nữa.
 - Kéo cả thư mục vào thì từ chối: "Không thêm được thư mục. Hãy chọn các file bên trong." Đề xuất: giữ cho bản đầu.
 - Nút Thêm file ở đầu Sách thêm vào Mục đầu tiên; mỗi Mục có nút Thêm file riêng ở cuối.
 - Thả file ra ngoài các Mục: Sách chỉ có một Mục thì vào Mục đó, nhiều Mục thì nhắc "Hãy thả file vào một Mục."

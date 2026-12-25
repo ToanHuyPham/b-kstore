@@ -18,6 +18,7 @@ const PATHS = {
   ok: 'M5 12l4 4 10-10',
   alert: 'M12 4l9 16H3zM12 10v4M12 17h.01',
   dup: 'M8 8h12v12H8zM4 16V4h12',
+  text: 'M3 18l5-12 5 12M4.7 14h6.6M14.5 18l3-7 3 7M15.6 15.5h3.8',
 } as const;
 
 export type IconName = keyof typeof PATHS;
@@ -30,7 +31,7 @@ export function Icon({ name }: { name: IconName }) {
   );
 }
 
-const STATUS_LABEL = { unread: 'Chưa đọc', reading: 'Đang đọc', done: 'Đã đọc' } as const;
+export const STATUS_LABEL = { unread: 'Chưa đọc', reading: 'Đang đọc', done: 'Đã đọc' } as const;
 
 /** Trạng thái đọc luôn có hình: vòng rỗng, nửa vòng, dấu tích. */
 export function StatusIcon({ status }: { status: keyof typeof STATUS_LABEL }) {

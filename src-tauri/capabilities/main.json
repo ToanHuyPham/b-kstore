@@ -30,6 +30,10 @@
     "allow-import-pick",
     "allow-settings-get",
     "allow-settings-update",
+    "allow-document-open",
+    "allow-reading-save",
+    "allow-reading-set-status",
+    "allow-link-open",
     "core:event:allow-listen",
     "core:event:allow-unlisten",
     "core:window:allow-destroy"
