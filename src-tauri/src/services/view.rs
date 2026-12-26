@@ -115,6 +115,8 @@ pub struct Attached {
     /// Ảnh của .docx theo mã CRC-32 và cỡ.
     contents: HashMap<(u32, u64), String>,
     missing: Mutex<Vec<String>>,
+    /// Ảnh trong gói mà bài có dùng.
+    used: Mutex<HashSet<String>>,
 }
 
 enum Target {
@@ -176,7 +178,11 @@ impl Attached {
         }
         match self.resolve(&self.dir, address) {
             Target::Remote => format!("blocked:{address}"),
-            Target::File(name) => format!("view:{}", utf8_percent_encode(&name, PATH)),
+            Target::File(name) => {
+                let address = format!("view:{}", utf8_percent_encode(&name, PATH));
+                self.used.lock().expect("không ai panic khi giữ khóa này").insert(name);
+                address
+            }
             Target::Missing(name) => {
                 let mut all = self.missing.lock().expect("không ai panic khi giữ khóa này");
                 if !all.contains(&name) {
@@ -262,6 +268,48 @@ pub fn text_html(text: &str) -> String {
     }
     out.push_str("</div>");
     out
+}
+
+/// Đường dẫn của các ảnh trong gói mà bài Markdown `text` có dùng.
+pub fn used_images(text: &str, attached: Attached) -> HashSet<String> {
+    let attached = Arc::new(attached);
+    markdown_view(text, &attached);
+    std::mem::take(&mut attached.used.lock().expect("không ai panic khi giữ khóa này"))
+}
+
+/// Dòng chữ đầu tiên của bài Markdown, không tính front matter, HTML và ảnh. `None` khi bài không có chữ.
+pub fn first_line(text: &str) -> Option<String> {
+    use comrak::nodes::NodeValue as V;
+    let mut o = comrak::Options::default();
+    o.extension.table = true;
+    o.extension.tasklist = true;
+    o.extension.strikethrough = true;
+    o.extension.footnotes = true;
+    o.extension.front_matter_delimiter = Some("---".into());
+    let arena = comrak::Arena::new();
+    let root = comrak::parse_document(&arena, text, &o);
+    root.descendants().find_map(|block| {
+        let line = match &block.data.borrow().value {
+            V::CodeBlock(code) => code.literal.lines().find(|l| !l.trim().is_empty())?.to_owned(),
+            V::Paragraph | V::Heading(_) | V::TableCell => {
+                let mut line = String::new();
+                for node in block.descendants() {
+                    match &node.data.borrow().value {
+                        V::Text(t) => {
+                            let in_image = node.ancestors().any(|a| matches!(a.data.borrow().value, V::Image(_)));
+                            line.push_str(if in_image { "" } else { t });
+                        }
+                        V::Code(c) => line.push_str(&c.literal),
+                        V::SoftBreak | V::LineBreak if !line.trim().is_empty() => break,
+                        _ => {}
+                    }
+                }
+                line
+            }
+            _ => return None,
+        };
+        (!line.trim().is_empty()).then_some(line)
+    })
 }
 
 /// Đổi Markdown sang HTML đã lọc.

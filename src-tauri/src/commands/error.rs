@@ -54,6 +54,8 @@ pub enum ErrorCode {
     DuplicateFile,
     ImportItemInvalid,
     LinkBlocked,
+    NotEditable,
+    EditSessionInvalid,
 }
 
 /// Tên app Office trong câu báo.
@@ -301,6 +303,8 @@ impl From<services::Error> for ApiError {
                 message: "File gốc của Tài liệu này không còn hoặc đã hỏng. Hãy lấy lại từ backup.".into(),
                 details: Some(json!({ "revision_id": revision_id })),
             },
+            E::NotEditable => plain(C::NotEditable, "Loại Tài liệu này không sửa được trong app."),
+            E::EditSessionInvalid => plain(C::EditSessionInvalid, "Lần sửa này đã đóng. Hãy bấm Sửa lại."),
             E::PositionInvalid => plain(C::ValidationError, "Chỗ đang đọc không hợp lệ."),
             E::LinkBlocked => plain(C::LinkBlocked, "Link này không mở được."),
             E::FontSizeInvalid => plain(C::ValidationError, "Cỡ chữ phải là 14, 16, 18, 20 hoặc 24."),

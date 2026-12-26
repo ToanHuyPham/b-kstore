@@ -121,6 +121,13 @@ pub enum Error {
     /// File gốc của bản này không còn trên đĩa, hoặc nội dung sai mã băm.
     #[error("File gốc của bản {0} mất hoặc hỏng")]
     OriginalDamaged(i64),
+    // Viết và sửa (US-37 tới US-39).
+    /// Chỉ Bài viết, .md và .txt sửa được trong app; ảnh chỉ chèn được vào bài Markdown.
+    #[error("loại này không sửa được trong app")]
+    NotEditable,
+    /// Lần sửa đã Xong, đã bỏ, hoặc của Thư viện khác.
+    #[error("lần sửa này đã đóng")]
+    EditSessionInvalid,
     #[error("Chỗ đang đọc không hợp lệ")]
     PositionInvalid,
     /// Link không phải http, https hay mailto.

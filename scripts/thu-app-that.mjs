@@ -389,6 +389,52 @@ try {
   await w.js(() => [...document.querySelector('iframe').contentDocument.querySelectorAll('p')].forEach((x) => x.click()));
   check('EPUB: có danh sách chương, script không chạy', await w.js(() => JSON.parse(document.querySelector('iframe').contentDocument.body.dataset.toc).map((c) => c.text).join() === 'Một,Hai' && !window.__hacked));
 
+  // Viết mới, chèn ảnh, app tắt ngang, rồi viết tiếp (US-37, US-39).
+  const press = (name) => w.js((n) => [...document.querySelectorAll('main button, aside button')].find((b) => b.textContent.trim() === n).click(), name);
+  const type = (text) => w.send('Input.insertText', { text });
+  await press('Viết mới');
+  await w.until('màn hình Viết', () => document.activeElement?.className === 'w-title');
+  await type('Bài tự viết');
+  await w.js(() => document.querySelector('.ProseMirror').focus());
+  await type('Chữ mới viết ');
+  await w.js((svg) => {
+    const data = new DataTransfer();
+    data.items.add(new File([svg], 'cham.svg', { type: 'image/svg+xml' }));
+    const input = document.querySelector('main input[type=file]');
+    input.files = data.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }, DOT_SVG);
+  await w.until('ảnh vừa chèn', () => document.querySelector('.pad-img img')?.naturalWidth === 40);
+  check('chèn ảnh: byte tới Rust, ảnh hiện qua bookdoc:// thật', true);
+  await sleep(2500);
+  await w.until('đã lưu', () => /^Đã lưu lúc/.test(document.querySelector('.saved').textContent));
+  const died = new Promise((r) => w.app.once('exit', r));
+  w.app.kill();
+  await died;
+  await sleep(1500);
+  w = await open();
+  await w.until('nhắc bài viết dở', () => document.querySelector('[aria-label="Bài viết dở"]')?.textContent.includes('Bài tự viết'));
+  check('tắt ngang khi đang viết: mở lại thì màn hình chính nhắc', true);
+  await w.js(() => document.querySelector('[aria-label="Bài viết dở"] .primary').click());
+  await w.until('bản nháp', () => document.querySelector('.ProseMirror')?.textContent.includes('Chữ mới viết') && document.querySelector('.pad-img img')?.naturalWidth === 40);
+  await press('Xong');
+  await w.until('đọc bài vừa viết', () => document.querySelector('iframe')?.contentDocument?.querySelector('img')?.naturalWidth === 40);
+  check('viết tiếp rồi Xong: đọc được chữ và ảnh', await w.js(() => document.querySelector('iframe').contentDocument.body.textContent.includes('Chữ mới viết')));
+
+  // Đóng app khi đang sửa: coi như bấm Xong, bản trước thành Bản cũ (US-38).
+  const originals = () => readdirSync(join(library, 'originals'), { recursive: true }).length;
+  const count = originals();
+  await openRow('Cũ');
+  await w.until('Cũ.txt', () => document.querySelector('iframe')?.contentDocument?.body?.textContent.includes('Tiếng Việt'));
+  await press('Sửa');
+  await w.until('khung chữ', () => document.activeElement?.classList.contains('plain-pad'));
+  await type('Thêm. ');
+  check('đóng app khi đang sửa', await w.close());
+  w = await open();
+  await openDoc(w, 'Cũ');
+  await w.until('chữ vừa sửa', () => document.querySelector('iframe')?.contentDocument?.body?.textContent.includes('Thêm. Tiếng Việt'));
+  check('mở lại thì có chữ vừa sửa, File gốc cũ vẫn còn', originals() > count, [count, originals()]);
+
   await w.invoke('settings_update', { changes: { theme: 'dark' } });
   await sleep(300);
   check('chọn Tối thì WebView2 cũng theo Tối', await w.js(() => matchMedia('(prefers-color-scheme: dark)').matches));

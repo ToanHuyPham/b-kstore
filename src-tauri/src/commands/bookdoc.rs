@@ -24,6 +24,8 @@ pub enum Resource {
     Layout(i64),
     /// `/view/{revision_id}/index.html`: Bản đọc của .md, .txt, .html, .docx, .epub, là HTML đã lọc.
     View(i64),
+    /// `/draft/{session_id}/{địa chỉ}`: ảnh của bài đang viết. Địa chỉ như viết trong bài, mã hóa thành một đoạn.
+    Draft(uuid::Uuid, String),
     /// `/view/{revision_id}/{path}`: ảnh nằm trong .zip, .docx, .epub của Tài liệu.
     Attached(i64, String),
 }
@@ -146,7 +148,7 @@ fn serve<F: Into<Found>>(
 
 /// Thứ được xin, từ đường dẫn `/original/{revision_id}`, `/view/{revision_id}/index.html`,
 /// `/view/{revision_id}/{path}`, `/cover/{book_id}`,
-/// `/layout/{revision_id}`, `/import/{item_id}` hoặc `/import/{item_id}/layout`.
+/// `/draft/{session_id}/{địa chỉ}`, `/layout/{revision_id}`, `/import/{item_id}` hoặc `/import/{item_id}/layout`.
 fn resource(path: &str) -> Option<Resource> {
     let id = |rest: &str| digits(rest).and_then(|n| i64::try_from(n).ok());
     if let Some(rest) = path.strip_prefix("/original/") {
@@ -159,16 +161,24 @@ fn resource(path: &str) -> Option<Resource> {
         }
         let path = percent_encoding::percent_decode_str(path).decode_utf8().ok()?;
         Some(Resource::Attached(revision_id, path.into_owned()))
+    } else if let Some(rest) = path.strip_prefix("/draft/") {
+        let (id, address) = rest.split_once('/')?;
+        let address = percent_encoding::percent_decode_str(address).decode_utf8().ok()?;
+        Some(Resource::Draft(app_uuid(id)?, address.into_owned()))
     } else if let Some(rest) = path.strip_prefix("/import/") {
-        // Chỉ nhận dạng có gạch nối, đúng như `item_id` app cấp ra.
         let (id, layout) = rest.strip_suffix("/layout").map_or((rest, false), |id| (id, true));
-        let id = uuid::Uuid::try_parse(id).ok().filter(|u| u.hyphenated().to_string() == id)?;
+        let id = app_uuid(id)?;
         Some(if layout { Resource::ImportLayout(id) } else { Resource::Import(id) })
     } else if let Some(rest) = path.strip_prefix("/layout/") {
         id(rest).map(Resource::Layout)
     } else {
         id(path.strip_prefix("/cover/")?).map(Resource::Cover)
     }
+}
+
+/// Mã app cấp ra. Chỉ nhận dạng có gạch nối, chữ thường.
+fn app_uuid(id: &str) -> Option<uuid::Uuid> {
+    uuid::Uuid::try_parse(id).ok().filter(|u| u.hyphenated().to_string() == id)
 }
 
 /// Số viết bằng chữ số thập phân, không dấu, không khoảng trắng.
@@ -198,6 +208,7 @@ impl Failure {
                 Resource::Original(revision_id) => ApiError::original_missing(revision_id),
                 Resource::Cover(book_id) => ApiError::cover_missing(book_id),
                 Resource::Layout(revision_id) => ApiError::original_missing(revision_id),
+                Resource::Draft(..) => ApiError::bookdoc_not_found("/draft/"),
                 Resource::Import(_) | Resource::ImportLayout(_) => ApiError::bookdoc_not_found("/import/"),
                 Resource::View(revision_id) | Resource::Attached(revision_id, _) => ApiError::original_missing(revision_id),
             };
@@ -485,6 +496,20 @@ mod tests {
         let simple = id.simple().to_string();
         for uri in [format!("http://bookdoc.localhost/import/{other}"), format!("http://bookdoc.localhost/import/{simple}"), "http://bookdoc.localhost/import/../original/7".into()] {
             assert_eq!(respond(&get(&uri, None), APP, find).status(), StatusCode::NOT_FOUND, "{uri}");
+        }
+    }
+
+    #[test]
+    fn anh_cua_bai_dang_viet_theo_ma_lan_sua() {
+        let id = uuid::Uuid::new_v4();
+        let find = |r| (r == Resource::Draft(id, "ảnh/a b.png".into())).then(|| Found::Bytes("image/png", vec![1, 2]));
+        let res = respond(&get(&format!("http://bookdoc.localhost/draft/{id}/%E1%BA%A3nh%2Fa%20b.png"), None), APP, find);
+        assert_eq!((res.status(), header_of(&res, header::CONTENT_TYPE)), (StatusCode::OK, "image/png"));
+        assert_eq!(res.body(), &[1, 2]);
+
+        for path in [format!("{id}"), format!("{id}/"), format!("{id}/khac.png"), "x/a.png".into(), "../original/7".into()] {
+            let res = respond(&get(&format!("http://bookdoc.localhost/draft/{path}"), None), APP, find);
+            assert_eq!(res.status(), StatusCode::NOT_FOUND, "{path}");
         }
     }
 

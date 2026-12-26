@@ -177,6 +177,48 @@ pub fn promote_view(library_dir: &Path, tmp: &Path, revision_id: i64) -> Result<
     std::fs::rename(tmp, &target).map_err(io(&target))
 }
 
+/// Thư mục ảnh nháp của lần sửa `session_id`: `drafts/5b7e…`.
+pub fn draft_dir(library_dir: &Path, session_id: &str) -> PathBuf {
+    library_dir.join("drafts").join(session_id)
+}
+
+/// Tên mọi thư mục trong `drafts/`.
+pub fn draft_ids(library_dir: &Path) -> Vec<String> {
+    let Ok(dirs) = std::fs::read_dir(library_dir.join("drafts")) else {
+        return Vec::new();
+    };
+    dirs.flatten().filter_map(|d| d.file_name().into_string().ok()).collect()
+}
+
+/// Tên các file nằm ngay trong `dir`. Không có thư mục này thì trống.
+pub fn file_names(dir: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    entries.flatten().filter(|e| e.path().is_file()).filter_map(|e| e.file_name().into_string().ok()).collect()
+}
+
+/// Đường dẫn chưa có file nào trong `tmp/`.
+pub fn new_tmp_path(library_dir: &Path) -> Result<PathBuf, FileError> {
+    let tmp = tmp_dir(library_dir);
+    create_dir(&tmp)?;
+    Ok(tmp.join(uuid::Uuid::new_v4().to_string()))
+}
+
+/// SHA-256 của một file, đọc từng đoạn.
+pub fn sha256_file(path: &Path) -> Result<String, FileError> {
+    let mut file = std::fs::File::open(path).map_err(io(path))?;
+    let mut hasher = Sha256::new();
+    let mut buf = vec![0; 256 * 1024];
+    loop {
+        match std::io::Read::read(&mut file, &mut buf).map_err(io(path))? {
+            0 => break,
+            n => hasher.update(&buf[..n]),
+        }
+    }
+    Ok(hasher.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+
 /// Xóa cả thư mục. Không có thì thôi.
 pub fn remove_dir(dir: &Path) -> Result<(), FileError> {
     match std::fs::remove_dir_all(dir) {

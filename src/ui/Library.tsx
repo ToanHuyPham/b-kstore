@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Alert } from './Alert';
 import type { ApiError } from './api';
 import { Arrange } from './Arrange';
@@ -7,12 +7,15 @@ import { BookPage } from './BookPage';
 import {
   bookGet,
   booksList,
+  editBegin,
   importPick,
   MAX_FILES_PER_IMPORT,
+  noteCreate,
   tagsList,
   settingsGet,
   type BookDetail,
   type BookSummary,
+  type EditSession,
   type Settings,
   type TagSummary,
 } from './commands';
@@ -26,12 +29,17 @@ import { SettingsDialog } from './SettingsDialog';
 import { TagsDialog } from './TagsDialog';
 import { closeWindow, onCloseRequested, onFileDrop } from './windowEvents';
 
+// Khung soạn khá nặng, chỉ nạp khi bắt đầu viết.
+const Writer = lazy(() => import('./Writer'));
+
 /** Màn hình đang mở ở cột giữa. */
 type View =
   | { screen: 'home' }
   | { screen: 'book'; bookId: number }
   | { screen: 'arrange'; bookId: number }
-  | { screen: 'read'; bookId: number; documentId: number };
+  | { screen: 'read'; bookId: number; documentId: number }
+  /** `back` là màn hình trước khi viết, để về khi không có gì để đọc. */
+  | { screen: 'write'; bookId: number; session: EditSession; back: View };
 type Open =
   | null
   | { kind: 'create'; tags: TagSummary[] }
@@ -42,7 +50,7 @@ type Open =
 /** Dùng khi chưa đọc được cài đặt, giống mặc định của Rust. */
 const DEFAULT_SETTINGS: Settings = { books_sort: 'recent', theme: 'system', font_size: 18, pdf_zoom: 'fit-page', play_rate: 1 };
 
-/** Thư viện đang mở: cột trái có danh sách Sách, cột giữa là màn hình chính, Sách, Sắp xếp Mục lục hoặc Đọc. */
+/** Thư viện đang mở: cột trái có danh sách Sách, cột giữa là màn hình chính, Sách, Sắp xếp Mục lục, Đọc hoặc Viết. */
 export function Library() {
   const [view, setView] = useState<View>({ screen: 'home' });
   // Tăng mỗi khi Sách, Mục hay Nhãn đổi, để mọi nơi đọc lại.
@@ -56,7 +64,9 @@ export function Library() {
   const files = useImport(refresh);
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const flushReading = useRef<() => Promise<void>>(() => Promise.resolve());
-  useCloseGuard(view.screen === 'read', files.running, flushReading, files.askToClose);
+  const leaveWriting = useRef<(closing: boolean) => Promise<boolean>>(() => Promise.resolve(true));
+  const leaving = useRef(false);
+  const close = useCloseGuard(view.screen, files.running, flushReading, leaveWriting, files.askToClose);
 
   useEffect(() => {
     settingsGet().then(setSettings, setError);
@@ -84,10 +94,31 @@ export function Library() {
     };
   }, [bookId, version]);
 
-  const go = (next: View) => {
+  const show = (next: View) => {
     setError(null);
     files.clearNotice();
     setView(next);
+  };
+
+  /** Mở màn hình khác. Đang viết thì coi như bấm Xong trước; không ghi được thì ở lại, màn hình Viết báo lý do. */
+  const go = async (next: View) => {
+    if (view.screen !== 'write') return show(next);
+    if (leaving.current) return;
+    leaving.current = true;
+    try {
+      if (!(await leaveWriting.current(false))) return;
+      show(next);
+      refresh();
+    } finally {
+      leaving.current = false;
+    }
+  };
+
+  /** Mở màn hình Viết. Lỗi thì ném ra cho màn hình đang mở báo. */
+  const write = async (begin: Promise<EditSession>) => {
+    const session = await begin;
+    show({ screen: 'write', bookId: session.book_id, session, back: view });
+    if (session.is_new) refresh();
   };
 
   const current = book && book.id === bookId ? book : null;
@@ -115,6 +146,8 @@ export function Library() {
       version={version}
       onOpenBook={(id) => go({ screen: 'book', bookId: id })}
       onRead={(bookId, documentId) => go({ screen: 'read', bookId, documentId })}
+      onResume={(documentId) => void write(editBegin(documentId)).catch(setError)}
+      onChanged={refresh}
       onCreateBook={() => openDialog('create')}
       onManageTags={() => setOpen({ kind: 'tags' })}
     />
@@ -139,13 +172,18 @@ export function Library() {
           <b>
             {view.screen === 'arrange'
               ? 'Sắp xếp Mục lục'
-              : (current?.sections.flatMap((s) => s.documents).find((d) => d.id === view.documentId)?.title ?? '')}
+              : view.screen === 'write'
+                ? view.session.is_new
+                  ? 'Bài viết mới'
+                  : 'Đang sửa'
+                : (current?.sections.flatMap((s) => s.documents).find((d) => d.id === view.documentId)?.title ?? '')}
           </b>
         </>
       );
     content =
       current &&
       view.screen !== 'read' &&
+      view.screen !== 'write' &&
       (view.screen === 'book' ? (
         <BookPage
           book={current}
@@ -153,6 +191,7 @@ export function Library() {
           onEdit={() => openDialog('edit')}
           onArrange={() => go({ screen: 'arrange', bookId: view.bookId })}
           onAddFiles={(sectionId) => files.pick(current, sectionId)}
+          onNote={(sectionId) => void write(noteCreate({ section_id: sectionId })).catch(setError)}
           importing={files.running}
           dropSectionId={dropSectionId}
         />
@@ -160,6 +199,9 @@ export function Library() {
         <Arrange book={current} onChanged={changed} onDone={() => go({ screen: 'book', bookId: view.bookId })} />
       ));
   }
+
+  const openDocumentId =
+    view.screen === 'read' ? view.documentId : view.screen === 'write' ? view.session.document_id : null;
 
   const tray = files.state && (
     <ImportTray state={files.state} onStop={files.stop} onDecide={files.decide} onClose={files.close} />
@@ -196,7 +238,7 @@ export function Library() {
               book={b}
               detail={current?.id === b.id ? current : null}
               onOpen={() => go({ screen: 'book', bookId: b.id })}
-              openDocumentId={view.screen === 'read' ? view.documentId : null}
+              openDocumentId={openDocumentId}
               onRead={(documentId) => go({ screen: 'read', bookId: b.id, documentId })}
             />
           ))}
@@ -224,6 +266,8 @@ export function Library() {
           crumb={crumb}
           onOpen={(documentId) => go({ screen: 'read', bookId: view.bookId, documentId })}
           onBook={() => go({ screen: 'book', bookId: view.bookId })}
+          onEdit={() => write(editBegin(view.documentId))}
+          onNote={() => write(noteCreate({ after_document_id: view.documentId }))}
           onSettings={() => setOpen({ kind: 'settings' })}
           onSettingsChanged={setSettings}
           onChanged={refresh}
@@ -231,6 +275,26 @@ export function Library() {
         >
           {tray}
         </Reader>
+      ) : view.screen === 'write' ? (
+        <Suspense fallback={<main className="center lib" />}>
+          <Writer
+            key={view.session.session_id}
+            session={view.session}
+            fontSize={settings.font_size}
+            crumb={crumb}
+            onFinished={({ document: d }) => {
+              show(d ? { screen: 'read', bookId: view.bookId, documentId: d.id } : view.back);
+              refresh();
+            }}
+            onDiscarded={() => {
+              show(view.back);
+              refresh();
+            }}
+            leave={leaveWriting}
+          >
+            {tray}
+          </Writer>
+        </Suspense>
       ) : (
         <main className="center lib">
           <div className="top">
@@ -259,7 +323,7 @@ export function Library() {
               <button type="button" onClick={files.keepOpen}>
                 Chờ xong
               </button>
-              <button type="button" className="primary danger" onClick={() => void closeWindow()}>
+              <button type="button" className="primary danger" onClick={close}>
                 Đóng
               </button>
             </>
@@ -413,30 +477,43 @@ function useImport(onAdded: () => void) {
   };
 }
 
+/** Bấm đóng mà ghi mãi không xong thì chờ tối đa bấy lâu. */
+const CLOSE_READING_MS = 1000;
+const CLOSE_WRITING_MS = 10_000;
+
 /**
- * Bấm đóng cửa sổ: đang đọc thì ghi Chỗ đang đọc trước (US-19), đang thêm file thì hỏi lại (US-13).
- * Không đọc, không thêm file thì không nghe, cửa sổ đóng như thường.
+ * Bấm đóng cửa sổ: đang thêm file thì hỏi lại (US-13), đang đọc thì ghi Chỗ đang đọc trước (US-19),
+ * đang viết thì coi như bấm Xong (US-39), không ghi được cả bản nháp thì không đóng.
+ * Không làm gì trong ba việc đó thì không nghe, cửa sổ đóng như thường. Trả về hàm đóng, không hỏi việc thêm file.
  */
 function useCloseGuard(
-  reading: boolean,
+  screen: View['screen'],
   importing: boolean,
   flush: { readonly current: () => Promise<void> },
+  leave: { readonly current: (closing: boolean) => Promise<boolean> },
   ask: () => void,
-) {
-  const latest = useRef({ importing, ask });
-  latest.current = { importing, ask };
-  const active = reading || importing;
+): () => void {
+  const active = screen === 'read' || screen === 'write' || importing;
+  const finish = async () => {
+    const after = (ms: number) => new Promise<true>((r) => setTimeout(() => r(true), ms));
+    if (screen === 'write') {
+      if (!(await Promise.race([leave.current(true), after(CLOSE_WRITING_MS)]))) return;
+    } else await Promise.race([flush.current(), after(CLOSE_READING_MS)]);
+    await closeWindow();
+  };
+  const latest = useRef({ importing, ask, finish });
+  latest.current = { importing, ask, finish };
 
   useEffect(() => {
     if (!active) return;
-    const close = async () => {
-      // Ghi không xong trong 1 giây thì vẫn cho đóng.
-      await Promise.race([flush.current(), new Promise((r) => setTimeout(r, 1000))]);
-      if (latest.current.importing) latest.current.ask();
-      else await closeWindow();
-    };
-    return onCloseRequested(() => void close());
-  }, [active, flush]);
+    return onCloseRequested(() => {
+      const { importing, ask, finish } = latest.current;
+      if (importing) ask();
+      else void finish();
+    });
+  }, [active]);
+
+  return () => void finish();
 }
 
 /**

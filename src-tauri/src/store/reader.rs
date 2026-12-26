@@ -28,6 +28,8 @@ pub struct OpenRow {
     pub file_name: String,
     pub page_count: Option<i64>,
     pub blob_hash: String,
+    /// Tài liệu là .zip gồm bài và ảnh.
+    pub is_zip: bool,
     pub size_bytes: u64,
     pub added_at: String,
     pub had_script: bool,
@@ -43,7 +45,7 @@ pub fn open_row(c: &Connection, id: i64) -> rusqlite::Result<Option<OpenRow>> {
     c.query_row(
         "SELECT d.title, d.trash_id IS NOT NULL OR s.trash_id IS NOT NULL OR b.trash_id IS NOT NULL,
                 s.title, b.id, b.title, v.id, v.kind, v.file_name, v.page_count, v.blob_hash, f.size_bytes,
-                d.created_at, r.page_no, r.ratio, r.time_ms, r.char_offset, v.had_script, v.has_layout, r.view_mode
+                d.created_at, r.page_no, r.ratio, r.time_ms, r.char_offset, v.had_script, v.has_layout, r.view_mode, v.is_zip
          FROM documents d JOIN sections s ON s.id = d.section_id JOIN books b ON b.id = s.book_id
          JOIN revisions v ON v.document_id = d.id AND v.trash_id IS NULL
          JOIN blobs f ON f.hash = v.blob_hash
@@ -67,6 +69,7 @@ pub fn open_row(c: &Connection, id: i64) -> rusqlite::Result<Option<OpenRow>> {
                 had_script: r.get(16)?,
                 has_layout: r.get(17)?,
                 view_mode: r.get(18)?,
+                is_zip: r.get(19)?,
                 position: Position {
                     page_no: r.get(12)?,
                     ratio: r.get(13)?,

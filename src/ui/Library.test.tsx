@@ -85,7 +85,7 @@ function fakeRust() {
   const handlers: Record<string, (a: Args) => unknown> = {
     app_state: () => ({ screen: 'home', library_path: 'C:\\Users\\u\\BookStore' }),
     window_backdrop: () => 'mica',
-    home_get: () => ({ continue_reading: st.continueReading }),
+    home_get: () => ({ continue_reading: st.continueReading, drafts: [] }),
     settings_get: () => ({ books_sort: st.sort, theme: 'system', font_size: 18, pdf_zoom: 'fit-page', play_rate: 1 }),
     settings_update: (a) => {
       st.sort = (a.changes as { books_sort: BooksSort }).books_sort;

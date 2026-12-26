@@ -1,7 +1,7 @@
 /**
  * Mở app trên Edge chạy ẩn, cùng nhân với WebView2, để kiểm giao diện bằng trình duyệt thật.
  * Không mở cửa sổ, không cần Rust: command và `bookdoc://` là giả. Trang chạy với đúng CSP của bản phát hành.
- * Dùng ở các script thu-man-hinh-doc, thu-doc-pdf, thu-html, thu-bang-tinh-epub. Cần `dist/`, tức chạy `npm run build` trước.
+ * Dùng ở các script thu-man-hinh-doc, thu-doc-pdf, thu-html, thu-bang-tinh-epub, thu-viet. Cần `dist/`, tức chạy `npm run build` trước.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -30,7 +30,7 @@ function fakeTauri(docs) {
   const handlers = {
     app_state: () => ({ screen: 'home', library_path: 'C:\\BookStore' }),
     window_backdrop: () => 'solid',
-    home_get: () => ({ continue_reading: null }),
+    home_get: () => ({ continue_reading: null, drafts: [] }),
     settings_get: (st) => st.settings,
     settings_update: (st, a) => (st.settings = { ...st.settings, ...a.changes }),
     books_list: (st) => [book(st)],
@@ -61,13 +61,41 @@ function fakeTauri(docs) {
     },
     reading_set_view: (st, a) => void ((st.view ??= {})[a.document_id] = a.mode),
     link_open: () => null,
+    // Viết: `body` nằm sẵn trong `docs`, bấm Xong thì chỉ ghi lại lời gọi.
+    note_create: () => {
+      docs.push({ id: 900, title: 'Chưa đặt tên', kind: 'md', body: '' });
+      return session(docs.at(-1), null, true);
+    },
+    edit_begin: (st, a) => session(docs.find((d) => d.id === a.document_id), st.pos[a.document_id]?.char_offset ?? null, false),
+    edit_save_draft: () => ({ saved_at: new Date().toISOString() }),
+    edit_add_image: () => ({ src: `images/${++images}.svg` }),
+    edit_finish: (st, a) => {
+      const d = docs.find((x) => `s${x.id}` === a.session_id);
+      if (a.title) d.title = a.title;
+      if (a.char_offset !== null) st.pos[d.id] = { char_offset: a.char_offset };
+      return { document: { id: d.id, title: d.title, kind: d.kind, status: 'reading' }, old_revision: null, lost_bookmarks: 0 };
+    },
+    edit_discard: () => null,
   };
+  let images = 0;
+  const session = (d, char_offset, is_new) => ({
+    session_id: `s${d.id}`, document_id: d.id, book_id: 1, book_title: 'Học Docker', section_title: 'Cơ bản', kind: d.kind, is_new, title: is_new ? '' : d.title,
+    body: d.body ?? '', changed: false, saved_at: null, char_offset, draft_save_seconds: 2,
+  });
+  /** Hàm nghe event của Tauri. `__emit` giả event từ Rust, ví dụ thả file. */
+  const callbacks = [];
+  const listeners = {};
+  window.__emit = (event, payload) => listeners[event]?.forEach((id) => callbacks[id]({ event, payload }));
+  // CSP chặn gì thì ghi lại, để script kiểm.
+  window.__blocked = [];
+  addEventListener('securitypolicyviolation', (e) => window.__blocked.push(`${e.violatedDirective} ${e.blockedURI} ${e.sourceFile}:${e.lineNumber}`));
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
   window.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: 'main' }, currentWebview: { windowLabel: 'main', label: 'main' } },
-    transformCallback: () => 0,
+    transformCallback: (f) => callbacks.push(f) - 1,
     convertFileSrc: (path, protocol) => `http://${protocol}.localhost/${path}`,
     invoke: async (command, args) => {
+      if (command === 'plugin:event|listen') (listeners[args.event] ??= []).push(args.handler);
       if (command.startsWith('plugin:')) return 0;
       const st = load();
       const result = handlers[command](st, args ?? {});

@@ -1,12 +1,12 @@
 //! File .zip gồm đúng một .md hay .html, kèm ảnh và CSS (US-12).
 //! Đọc thẳng từng file bên trong, không bao giờ giải nén ra đĩa, nên tên file lạ như `../../x` không ghi được đi đâu.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
-use std::io::{BufReader, Read};
+use std::io::{BufReader, Read, Seek, Write};
 use std::path::Path;
 
-use zip::ZipArchive;
+use zip::{ZipArchive, ZipWriter};
 
 use super::Error;
 use super::archive::{Limits, key, zip_error};
@@ -21,6 +21,8 @@ pub struct Bundle {
     kind: Kind,
     /// Thư mục chứa file chính trong .zip, rỗng khi nằm ở ngoài cùng. Địa chỉ ảnh tính từ đây.
     dir: String,
+    /// Đường dẫn của file chính trong .zip.
+    main_name: String,
     /// Ảnh và CSS, theo `key` của đường dẫn.
     files: HashMap<String, (usize, String)>,
 }
@@ -67,8 +69,8 @@ impl Bundle {
             return Err(Error::FilePassword);
         }
         let dir = name.rsplit_once('/').map(|(d, _)| d.to_owned()).unwrap_or_default();
-        let (main, kind) = (*main, *kind);
-        let mut bundle = Bundle { archive, main, kind, dir, files };
+        let (main, kind, main_name) = (*main, *kind, name.clone());
+        let mut bundle = Bundle { archive, main, kind, dir, main_name, files };
         if let Some(l) = limits {
             // Cỡ ghi trong .zip có thể là số giả: giải nén thử, đếm cỡ thật. Việc này cũng kiểm luôn mã CRC.
             let mut left = l.max_bytes;
@@ -88,6 +90,23 @@ impl Bundle {
 
     pub fn dir(&self) -> &str {
         &self.dir
+    }
+
+    pub fn main_name(&self) -> &str {
+        &self.main_name
+    }
+
+    /// Chép mọi file trừ file chính sang .zip khác, không giải nén. `keep` nhận đường dẫn, trả `false` là bỏ file đó.
+    pub fn copy_files<W: Write + Seek>(&mut self, out: &mut ZipWriter<W>, keep: impl Fn(&str) -> bool) -> Result<(), Error> {
+        let mut seen = HashSet::from([key(&self.main_name)]);
+        for i in 0..self.archive.len() {
+            let entry = self.archive.by_index_raw(i).map_err(zip_error)?;
+            let Some(name) = clean_path(&entry.name().map_err(zip_error)?).filter(|_| !entry.is_dir()) else { continue };
+            if keep(&name) && seen.insert(key(&name)) {
+                out.raw_copy_file_rename(entry, name).map_err(zip_error)?;
+            }
+        }
+        Ok(())
     }
 
     /// Đường dẫn thật của ảnh và CSS, theo `key`.

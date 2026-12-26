@@ -13,3 +13,6 @@ Thêm, sửa, xóa có Hoàn tác, nhảy tới đúng chỗ, "Không còn đún
 - Mọi tiêu chí của US-21 có test.
 
 ## Comments
+
+**2026-12-26, từ ticket 17.**
+- `edit_finish` đang luôn trả `lost_bookmarks: 0`. Khi có Bookmark thì phải dò lại trong `services/edit.rs`, cùng giao dịch tạo bản mới (US-38), và giao diện báo số Bookmark không còn đúng vị trí.

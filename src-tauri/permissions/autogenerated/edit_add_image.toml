@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-edit-add-image"
+description = "Enables the edit_add_image command without any pre-configured scope."
+commands.allow = ["edit_add_image"]
+
+[[permission]]
+identifier = "deny-edit-add-image"
+description = "Denies the edit_add_image command without any pre-configured scope."
+commands.deny = ["edit_add_image"]

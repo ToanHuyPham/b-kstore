@@ -14,6 +14,7 @@ pub use error::ApiError;
 
 use crate::files;
 use crate::platform::{Backdrop, LinkOpener, OfficeError, OfficePdf, Platform, WindowBackdrop};
+use crate::services::edit::{DraftImage, EditSession, Finished, NoteTarget};
 use crate::services::import::{self as import, Committed, ConvertFailure, Converted, ImportItem, ImportTarget, ItemState};
 use crate::services::layout::{Layout, ViewMode};
 use crate::services::reader::{self, OpenedDocument, Position};
@@ -76,6 +77,13 @@ impl AppContext {
                 // Giải nén khi đã nhả khóa, để ảnh lớn không làm đứng các việc khác.
                 let image = self.with_library(|lib| lib.attached_image(revision_id, &path)).ok().flatten()?;
                 return match image.read() {
+                    Ok(found) => found.map(|(mime, bytes)| Found::Bytes(mime, bytes)),
+                    Err(e) => Some(Found::Failed(e.into())),
+                };
+            }
+            Resource::Draft(session_id, address) => {
+                let image = self.with_library(|lib| lib.draft_image(&session_id.to_string(), &address)).ok().flatten()?;
+                return match DraftImage::read(&image) {
                     Ok(found) => found.map(|(mime, bytes)| Found::Bytes(mime, bytes)),
                     Err(e) => Some(Found::Failed(e.into())),
                 };
@@ -517,4 +525,88 @@ pub fn import_pick(window: tauri::WebviewWindow) -> Vec<PathBuf> {
         .add_filter("File BookStore đọc được", import::ACCEPTED_EXTENSIONS);
     let picked = dialog.blocking_pick_files().unwrap_or_default();
     picked.into_iter().filter_map(|f| f.into_path().ok()).collect()
+}
+
+// Viết và sửa (US-37 tới US-39).
+
+/// Viết mới: Bài viết trống ở cuối một Mục, hoặc ngay sau một Tài liệu, và lần sửa đầu tiên của nó.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn note_create(ctx: State<'_, AppContext>, target: NoteTarget) -> Result<EditSession, ApiError> {
+    ctx.with_library(|lib| lib.create_note(target))
+}
+
+/// Sửa Bài viết, .md, .txt trong app. Còn bản nháp của lần viết dở thì mở lại bản nháp đó.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn edit_begin(ctx: State<'_, AppContext>, document_id: i64) -> Result<EditSession, ApiError> {
+    ctx.with_library(|lib| lib.begin_edit(document_id))
+}
+
+#[derive(Debug, Serialize)]
+pub struct SavedDraft {
+    saved_at: String,
+}
+
+/// Ghi bản nháp. `body` là `null` khi chữ đang giống hệt bản trước.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn edit_save_draft(
+    ctx: State<'_, AppContext>,
+    session_id: String,
+    title: String,
+    body: Option<String>,
+) -> Result<SavedDraft, ApiError> {
+    let saved_at = ctx.with_library(|lib| lib.save_draft(&session_id, &title, body.as_deref()))?;
+    Ok(SavedDraft { saved_at })
+}
+
+#[derive(Debug, Serialize)]
+pub struct AddedImage {
+    /// Địa chỉ để viết trong bài.
+    src: String,
+}
+
+/// Header mang mã lần sửa, khi ảnh được gửi thẳng thành byte.
+const SESSION_HEADER: &str = "x-session-id";
+
+#[derive(Debug, serde::Deserialize)]
+struct ImageFromFile {
+    session_id: String,
+    path: PathBuf,
+}
+
+/// Chèn ảnh vào bài đang viết. Ảnh kéo từ File Explorer gửi `{session_id, path}`; ảnh dán hay chọn bằng nút
+/// thì gửi thẳng byte của ảnh, mã lần sửa nằm trong header `x-session-id`.
+#[tauri::command(async)]
+pub fn edit_add_image(ctx: State<'_, AppContext>, request: tauri::ipc::Request<'_>) -> Result<AddedImage, ApiError> {
+    let src = match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) => {
+            let id = request.headers().get(SESSION_HEADER).and_then(|v| v.to_str().ok()).unwrap_or_default();
+            ctx.with_library(|lib| lib.add_edit_image(id, bytes))?
+        }
+        tauri::ipc::InvokeBody::Json(value) => {
+            let from: ImageFromFile =
+                serde_json::from_value(value.clone()).map_err(|_| services::Error::EditSessionInvalid)?;
+            let max = ctx.with_library(|lib| lib.edit_image_limit())?;
+            let bytes = services::edit::read_image(&from.path, max)?;
+            ctx.with_library(|lib| lib.add_edit_image(&from.session_id, &bytes))?
+        }
+    };
+    Ok(AddedImage { src })
+}
+
+/// Bấm Xong: tạo bản mới, bản trước thành Bản cũ. `body` là `null` khi không đổi chữ nào.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn edit_finish(
+    ctx: State<'_, AppContext>,
+    session_id: String,
+    title: String,
+    body: Option<String>,
+    char_offset: Option<u64>,
+) -> Result<Finished, ApiError> {
+    ctx.with_library(|lib| lib.finish_edit(&session_id, &title, body.as_deref(), char_offset))
+}
+
+/// Bỏ thay đổi của lần sửa. Bài viết chưa bấm Xong lần nào thì mất hẳn.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn edit_discard(ctx: State<'_, AppContext>, session_id: String) -> Result<(), ApiError> {
+    ctx.with_library(|lib| lib.discard_edit(&session_id))
 }

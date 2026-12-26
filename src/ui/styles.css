@@ -1771,6 +1771,332 @@ input.inline.h {
   display: none;
 }
 
+/* Màn hình Viết (US-37, US-38, US-39): tờ giấy ở giữa, thanh công cụ dính trên đầu */
+.write .scroll {
+  padding: 16px 24px 40px;
+}
+.saved {
+  margin-right: 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.not-saved {
+  position: sticky;
+  top: -16px;
+  z-index: 3;
+  max-width: 920px;
+  margin: 0 auto 12px;
+}
+.sheet-paper {
+  max-width: 920px;
+  min-height: 100%;
+  margin: 0 auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.w-tools {
+  position: sticky;
+  top: -16px;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 0;
+  margin: 0;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 12px 12px 0 0;
+  background: var(--paper);
+}
+.w-tools.plain {
+  min-height: 52px;
+  padding: 8px 16px;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+.w-group {
+  display: flex;
+  gap: 2px;
+}
+.w-group + .w-group {
+  margin-left: 6px;
+  padding-left: 6px;
+  border-left: 1px solid var(--line);
+}
+.w-group.table-tools {
+  width: 100%;
+  margin: 4px 0 0;
+  padding: 4px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.w-tools button {
+  height: 34px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink);
+}
+.w-tools button.ib {
+  width: 34px;
+}
+.w-tools button.wt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 9px;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.w-tools button:hover:enabled {
+  background: var(--hover);
+}
+.w-tools button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.w-in {
+  max-width: 68ch;
+  margin: 0 auto;
+  padding: 40px 32px 40vh;
+  box-sizing: content-box;
+  font-family: var(--font-read);
+  line-height: 1.65;
+  overflow-wrap: break-word;
+}
+.w-title {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0 0 0.5em;
+  padding: 0 0 0.12em;
+  border: 0;
+  outline: 0;
+  resize: none;
+  overflow: hidden;
+  field-sizing: content;
+  background: none;
+  color: var(--ink);
+  font: 700 1.75em/1.35 var(--font-read);
+}
+.w-title::placeholder,
+.plain-pad::placeholder {
+  color: var(--muted);
+  opacity: 0.8;
+}
+.pad {
+  min-height: 240px;
+  outline: 0;
+}
+.plain-pad {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  resize: none;
+  overflow: hidden;
+  field-sizing: content;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+/* Bản soi để đo độ cao của chữ trong khung chữ thường. */
+.plain-pad.mirror {
+  position: absolute;
+  visibility: hidden;
+  min-height: 0;
+}
+.w-in > div {
+  position: relative;
+}
+/* Những dòng ProseMirror cần, vì CSP không cho nó tự thêm <style>. */
+.ProseMirror {
+  position: relative;
+  white-space: break-spaces;
+  font-variant-ligatures: none;
+}
+.ProseMirror [contenteditable='false'] {
+  white-space: normal;
+}
+.ProseMirror [contenteditable='false'] [contenteditable='true'],
+.ProseMirror pre {
+  white-space: pre-wrap;
+}
+img.ProseMirror-separator {
+  display: inline !important;
+  width: 0 !important;
+  height: 0 !important;
+  margin: 0 !important;
+  border: 0 !important;
+}
+.ProseMirror-gapcursor {
+  display: none;
+  position: absolute;
+  pointer-events: none;
+}
+.ProseMirror-gapcursor::after {
+  content: '';
+  display: block;
+  position: absolute;
+  top: -2px;
+  width: 20px;
+  border-top: 1px solid var(--ink);
+}
+.ProseMirror-focused .ProseMirror-gapcursor {
+  display: block;
+}
+.ProseMirror-selectednode {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.ProseMirror .selectedCell {
+  background: var(--soft);
+}
+.ProseMirror > p:only-child:has(> br.ProseMirror-trailingBreak:only-child)::before {
+  content: 'Viết ở đây. Kéo ảnh vào, hoặc dán bằng Ctrl + V.';
+  float: left;
+  height: 0;
+  color: var(--muted);
+  opacity: 0.8;
+  pointer-events: none;
+}
+/* Chữ trong khung soạn, giống Khung đọc (read/reader.css). */
+.ProseMirror :is(h1, h2, h3, h4, h5, h6) {
+  margin: 1.6em 0 0.5em;
+  font-size: 1em;
+  line-height: 1.25;
+}
+.ProseMirror h1 {
+  font-size: 1.75em;
+}
+.ProseMirror h2 {
+  font-size: 1.4em;
+}
+.ProseMirror h3 {
+  font-size: 1.15em;
+}
+.ProseMirror > :first-child {
+  margin-top: 0;
+}
+.ProseMirror :is(p, ul, ol, blockquote, pre, table) {
+  margin: 0 0 1em;
+}
+.ProseMirror :is(li, th, td) p {
+  margin-bottom: 0.4em;
+}
+.ProseMirror :is(th, td) p:last-child {
+  margin-bottom: 0;
+}
+.ProseMirror a {
+  color: var(--accent);
+}
+.ProseMirror blockquote {
+  padding-left: 1em;
+  border-left: 3px solid var(--line);
+  color: var(--muted);
+}
+.ProseMirror hr {
+  margin: 2em 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.ProseMirror code,
+.ProseMirror .raw {
+  padding: 0.1em 0.3em;
+  border-radius: 4px;
+  background: var(--soft);
+  font: 0.86em/1.5 Consolas, 'Cascadia Mono', monospace;
+}
+.ProseMirror div.raw {
+  margin: 0 0 1em;
+  padding: 0.8em 1em;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  color: var(--muted);
+  white-space: pre-wrap;
+}
+.ProseMirror pre {
+  padding: 0.8em 1em;
+  border-radius: 8px;
+  background: var(--soft);
+}
+.ProseMirror pre code {
+  padding: 0;
+  background: none;
+}
+.ProseMirror .tableWrapper {
+  overflow-x: auto;
+}
+.ProseMirror table {
+  border-collapse: collapse;
+}
+.ProseMirror :is(th, td) {
+  min-width: 60px;
+  padding: 0.35em 0.7em;
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.ProseMirror ul[data-type='taskList'] {
+  padding-left: 0.2em;
+  list-style: none;
+}
+.ProseMirror ul[data-type='taskList'] li {
+  display: flex;
+  gap: 0.5em;
+}
+.ProseMirror ul[data-type='taskList'] li > div {
+  flex: 1;
+  min-width: 0;
+}
+.ProseMirror img {
+  max-width: 100%;
+  height: auto;
+}
+.pad-img {
+  display: inline-block;
+  max-width: 100%;
+}
+.pad-img .no-image {
+  display: inline-block;
+  padding: 0.8em 1em;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
+.pad-img .no-image b {
+  display: block;
+}
+/* Nút Sửa và Viết mới ở màn hình Đọc */
+.write-acts {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+.info .write-acts button {
+  flex: 1;
+}
+.top .write-acts {
+  gap: 0;
+}
+.top .write-acts button {
+  padding: 8px;
+  border: 0;
+  background: none;
+}
+.top .write-acts span {
+  display: none;
+}
+
 .choices {
   display: flex;
   flex-wrap: wrap;
@@ -1822,6 +2148,10 @@ input.inline.h {
     margin-right: 0;
   }
   .modes button {
+    padding: 4px;
+  }
+  .top .write-acts button,
+  .top .status-pick button {
     padding: 4px;
   }
 }

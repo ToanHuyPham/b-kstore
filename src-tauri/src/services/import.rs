@@ -782,7 +782,7 @@ fn kind_mime(kind: Kind) -> &'static str {
 }
 
 /// Mục đang dùng: không có thì `SectionNotFound`, nằm trong Thùng rác (kể cả theo Sách) thì `ItemInTrash`.
-fn live_section(c: &crate::store::Conn, id: i64) -> Result<(), Error> {
+pub(super) fn live_section(c: &crate::store::Conn, id: i64) -> Result<(), Error> {
     match sql::section_in_trash(c, id)? {
         None => Err(Error::SectionNotFound(id)),
         Some(true) => Err(Error::ItemInTrash),
@@ -819,11 +819,42 @@ fn title_from_file_name(file_name: &str) -> String {
 
 /// Những gì đọc được từ file, để ghi vào database.
 #[derive(Debug, Default)]
-struct Content {
+pub(super) struct Content {
     page_count: Option<u32>,
     texts: Vec<TextPart>,
     had_script: bool,
     missing_images: Vec<String>,
+}
+
+/// File của một bản mới, đã nằm trong `originals/`.
+pub(super) struct NewFile {
+    pub hash: String,
+    pub size: u64,
+    pub name: String,
+    pub kind: Kind,
+    pub is_zip: bool,
+    /// Có bản PDF do Office tạo.
+    pub layout: bool,
+}
+
+/// Ghi bản file và chữ của nó. `origin` như cột `revisions.origin`. Trả về `id` của bản.
+pub(super) fn insert_revision(tx: &Tx<'_>, document_id: i64, file: &NewFile, origin: &str, content: &Content) -> Result<i64, Error> {
+    let revision = NewRevision {
+        document_id,
+        blob_hash: &file.hash,
+        file_name: &file.name,
+        kind: file.kind.as_str(),
+        origin,
+        is_zip: file.is_zip,
+        page_count: content.page_count,
+        has_text: content.texts.iter().any(|t| !t.body.trim().is_empty()),
+        has_layout: file.layout,
+        had_script: content.had_script,
+        missing_images: &serde_json::to_string(&content.missing_images).expect("danh sách chữ luôn đổi được ra JSON"),
+    };
+    let revision_id = sql::insert_revision(tx, &revision)?;
+    sql::insert_texts(tx, revision_id, &content.texts)?;
+    Ok(revision_id)
 }
 
 /// Ghi Tài liệu, trả kèm `id` của bản file.
@@ -833,21 +864,15 @@ fn insert_document(tx: &Tx<'_>, p: &Pending, content: &Content) -> Result<(Impor
     let title = title_from_file_name(&p.file_name);
     books_sql::insert_blob(tx, &p.hash, p.size)?;
     let (id, position) = sql::insert_document(tx, p.section_id, &title, &text::fold(&title))?;
-    let has_text = content.texts.iter().any(|t| !t.body.trim().is_empty());
-    let revision = NewRevision {
-        document_id: id,
-        blob_hash: &p.hash,
-        file_name: &p.file_name,
-        kind: p.kind.as_str(),
+    let file = NewFile {
+        hash: p.hash.clone(),
+        size: p.size,
+        name: p.file_name.clone(),
+        kind: p.kind,
         is_zip: p.is_zip,
-        page_count: content.page_count,
-        has_text,
-        has_layout: p.layout,
-        had_script: content.had_script,
-        missing_images: &serde_json::to_string(&content.missing_images).expect("danh sách chữ luôn đổi được ra JSON"),
+        layout: p.layout,
     };
-    let revision_id = sql::insert_revision(tx, &revision)?;
-    sql::insert_texts(tx, revision_id, &content.texts)?;
+    let revision_id = insert_revision(tx, id, &file, "import", content)?;
     let document = ImportedDocument {
         id,
         title,

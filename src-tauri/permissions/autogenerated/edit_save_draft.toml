@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-edit-save-draft"
+description = "Enables the edit_save_draft command without any pre-configured scope."
+commands.allow = ["edit_save_draft"]
+
+[[permission]]
+identifier = "deny-edit-save-draft"
+description = "Denies the edit_save_draft command without any pre-configured scope."
+commands.deny = ["edit_save_draft"]

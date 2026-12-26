@@ -1,6 +1,7 @@
 //! Câu SQL và migration.
 
 pub mod books;
+pub mod edit;
 pub mod import;
 pub mod reader;
 pub mod settings;
@@ -33,6 +34,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0001-settings.sql"),
     include_str!("migrations/0002-books.sql"),
     include_str!("migrations/0003-import.sql"),
+    include_str!("migrations/0004-edit.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]

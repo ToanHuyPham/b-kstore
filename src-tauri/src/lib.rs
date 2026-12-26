@@ -72,7 +72,13 @@ pub fn run() {
             commands::reading_save,
             commands::reading_set_status,
             commands::reading_set_view,
-            commands::link_open
+            commands::link_open,
+            commands::note_create,
+            commands::edit_begin,
+            commands::edit_save_draft,
+            commands::edit_add_image,
+            commands::edit_finish,
+            commands::edit_discard
         ])
         .build(tauri::generate_context!())
         .expect("không mở được app")

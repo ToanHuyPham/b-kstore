@@ -3,16 +3,19 @@ import { Alert } from './Alert';
 import type { ApiError } from './api';
 import {
   booksList,
+  editDiscard,
   homeGet,
   settingsGet,
   settingsUpdate,
   tagsList,
   type BookSummary,
   type BooksSort,
+  type Draft,
   type HomeInfo,
   type TagSummary,
 } from './commands';
 import { Cover } from './Cover';
+import { ConfirmDialog } from './Dialog';
 import { Icon } from './icons';
 import { clock } from './text';
 
@@ -22,21 +25,26 @@ type Props = {
   onOpenBook: (bookId: number) => void;
   /** Mở Tài liệu ở nút Đọc tiếp. */
   onRead: (bookId: number, documentId: number) => void;
+  /** Viết tiếp bài còn dở. */
+  onResume: (documentId: number) => void;
+  /** Vừa bỏ một bản nháp. */
+  onChanged: () => void;
   onCreateBook: () => void;
   onManageTags: () => void;
 };
 
 /**
- * Màn hình chính: Đọc tiếp, lưới Sách, lọc theo Nhãn, cách xếp (US-04, US-07).
+ * Màn hình chính: bài viết dở (US-39), Đọc tiếp, lưới Sách, lọc theo Nhãn, cách xếp (US-04, US-07).
  * Lời nhắc chọn thư mục backup làm thật ở ticket 25.
  */
-export function Home({ version, onOpenBook, onRead, onCreateBook, onManageTags }: Props) {
+export function Home({ version, onOpenBook, onRead, onResume, onChanged, onCreateBook, onManageTags }: Props) {
   const [info, setInfo] = useState<HomeInfo | null>(null);
   const [tags, setTags] = useState<TagSummary[]>([]);
   const [sort, setSort] = useState<BooksSort | null>(null);
   const [tagId, setTagId] = useState<number | null>(null);
   const [books, setBooks] = useState<BookSummary[] | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
+  const [dropping, setDropping] = useState<Draft | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -76,6 +84,16 @@ export function Home({ version, onOpenBook, onRead, onCreateBook, onManageTags }
     }
   }
 
+  async function drop(d: Draft) {
+    setDropping(null);
+    try {
+      await editDiscard(d.session_id);
+    } catch (e) {
+      setError(e as ApiError);
+    }
+    onChanged();
+  }
+
   const shownTags = tags.filter((t) => t.book_count > 0);
   const next = info?.continue_reading;
 
@@ -86,6 +104,30 @@ export function Home({ version, onOpenBook, onRead, onCreateBook, onManageTags }
         Bạn chưa chọn thư mục backup. Nên chọn ổ khác hoặc USB, để hỏng máy vẫn còn Sách.
       </p>
       {error && <Alert message={error.message} />}
+      {info?.drafts.map((d) => (
+        <section key={d.session_id} className="now" aria-label="Bài viết dở">
+          <div>
+            <small>Bạn đang viết dở</small>
+            <strong>{d.title}</strong>
+          </div>
+          <button type="button" onClick={() => setDropping(d)}>
+            Bỏ thay đổi
+          </button>
+          <button type="button" className="primary" onClick={() => onResume(d.document_id)}>
+            Viết tiếp
+            <Icon name="next" />
+          </button>
+        </section>
+      ))}
+      {dropping && (
+        <ConfirmDialog
+          title="Bỏ mọi thay đổi trong lần sửa này?"
+          message={`Bản nháp của "${dropping.title}" sẽ mất hẳn, không vào Thùng rác.`}
+          action="Bỏ thay đổi"
+          onConfirm={() => void drop(dropping)}
+          onClose={() => setDropping(null)}
+        />
+      )}
       {next && (
         <section className="now" aria-label="Đọc tiếp">
           <div>

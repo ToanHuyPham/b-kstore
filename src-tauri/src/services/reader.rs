@@ -217,7 +217,7 @@ impl Library {
         self.read_status(id)
     }
 
-    fn read_status(&self, id: i64) -> Result<ReadStatus, Error> {
+    pub(super) fn read_status(&self, id: i64) -> Result<ReadStatus, Error> {
         let (last_read_at, finished_at) = sql::read_times(self.db.conn(), id)?;
         Ok(ReadStatus::of(last_read_at.as_deref(), finished_at.as_deref()))
     }

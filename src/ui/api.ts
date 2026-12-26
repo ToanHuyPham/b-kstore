@@ -1,4 +1,4 @@
-import { invoke, type InvokeArgs } from '@tauri-apps/api/core';
+import { invoke, type InvokeArgs, type InvokeOptions } from '@tauri-apps/api/core';
 
 /** Dạng lỗi chung của spec: {code, message, details}. */
 export type ErrorShape = { code: string; message: string; details: Record<string, unknown> | null };
@@ -16,10 +16,11 @@ export class ApiError extends Error implements ErrorShape {
   }
 }
 
-/** Gọi một command. Lỗi nào cũng được đưa về ApiError. */
-export async function call<T>(command: string, args?: InvokeArgs): Promise<T> {
+/** Gọi một command. Lỗi nào cũng được đưa về ApiError. `args` là `Uint8Array` thì gửi thẳng byte, thông tin kèm theo nằm ở `headers`. */
+export async function call<T>(command: string, args?: InvokeArgs, headers?: Record<string, string>): Promise<T> {
+  const options: InvokeOptions | undefined = headers && { headers };
   try {
-    return await invoke<T>(command, args);
+    return await (options ? invoke<T>(command, args, options) : invoke<T>(command, args));
   } catch (raw) {
     throw toApiError(raw);
   }

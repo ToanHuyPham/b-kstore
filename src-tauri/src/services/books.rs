@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use super::edit::Draft;
 use super::settings::{self, BooksSort, MAX_COVER_MB, TRASH_DAYS};
 use super::{Error, Library, text};
 use crate::files;
@@ -121,6 +122,8 @@ pub struct ContinueReading {
 pub struct Home {
     /// `None` khi chưa từng đọc Tài liệu nào.
     pub continue_reading: Option<ContinueReading>,
+    /// Bài viết dở từ lần tắt app giữa chừng (US-39).
+    pub drafts: Vec<Draft>,
 }
 
 /// Tên, mô tả và Nhãn của Sách, như người dùng gõ trong hộp Tạo Sách hay Sửa Sách.
@@ -148,6 +151,7 @@ impl Library {
                 page_count: r.page_count,
                 time_ms: r.time_ms,
             }),
+            drafts: self.drafts()?,
         })
     }
 

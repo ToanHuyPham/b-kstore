@@ -31,6 +31,10 @@ type Props = {
   onOpen: (documentId: number) => void;
   /** Về Mục lục của Sách. */
   onBook: () => void;
+  /** Sửa Tài liệu đang đọc. Lỗi thì ném ra để hiện ở đây. */
+  onEdit: () => Promise<void>;
+  /** Viết một Bài viết mới ngay sau Tài liệu đang đọc. */
+  onNote: () => Promise<void>;
   onSettings: () => void;
   onSettingsChanged: (settings: Settings) => void;
   /** Trạng thái đọc hay Chỗ đang đọc vừa đổi: đọc lại Mục lục và danh sách Sách. */
@@ -46,7 +50,7 @@ type Content = { kind: 'text'; html: string } | { kind: 'pdf'; url: string } | {
 
 /** Màn hình Đọc: cột giữa và cột phải (US-14, US-16, US-17, US-18, US-19, US-20, US-23, US-42, US-43, US-44, US-45). Mỗi Tài liệu dựng lại từ đầu. */
 export function Reader(props: Props) {
-  const { documentId, settings, crumb, onOpen, onBook, onSettings, onSettingsChanged, onChanged, flush, children } = props;
+  const { documentId, settings, crumb, onOpen, onBook, onEdit, onNote, onSettings, onSettingsChanged, onChanged, flush, children } = props;
   const [doc, setDoc] = useState<OpenedDocument | null>(null);
   const [content, setContent] = useState<Content | null>(null);
   const [status, setStatus] = useState<ReadStatus>('unread');
@@ -155,6 +159,30 @@ export function Reader(props: Props) {
 
   const openLink = (url: string) => void linkOpen(url).catch((e: ApiError) => setNotice(e.message));
 
+  /** Ghi Chỗ đang đọc xong mới mở màn hình Viết, để mở đúng chỗ đó. */
+  const write = async (open: () => Promise<void>) => {
+    try {
+      await session.current?.flush();
+      await open();
+    } catch (e) {
+      setNotice((e as ApiError).message);
+    }
+  };
+  const writeButtons = doc && (
+    <div className="write-acts">
+      {!doc.damaged && (doc.kind === 'md' || doc.kind === 'txt') && (
+        <button type="button" title="Sửa Tài liệu này" onClick={() => void write(onEdit)}>
+          <Icon name="pen" />
+          <span>Sửa</span>
+        </button>
+      )}
+      <button type="button" title="Viết một bài mới, đặt ngay sau Tài liệu này" onClick={() => void write(onNote)}>
+        <Icon name="plus" />
+        <span>Viết mới</span>
+      </button>
+    </div>
+  );
+
   const statusPicker = doc && !doc.damaged && (
     <div className="status-pick" role="radiogroup" aria-label="Trạng thái đọc">
       {(['unread', 'reading', 'done'] as const).map((s) => (
@@ -200,6 +228,7 @@ export function Reader(props: Props) {
             </div>
           )}
           <div className="tools" ref={setBar} />
+          {!wide && writeButtons}
           {!wide && statusPicker}
           <button type="button" className="ib" aria-label="Cỡ chữ, sáng tối" title="Cỡ chữ, sáng tối" onClick={onSettings}>
             <Icon name="text" />
@@ -320,6 +349,7 @@ export function Reader(props: Props) {
       </main>
       {wide && (
         <aside className="info" aria-label="Thông tin Tài liệu">
+          {writeButtons}
           {headings.length > 1 && (
             <section>
               <h3>Trong bài</h3>

@@ -11,6 +11,8 @@ type Props = {
   onArrange: () => void;
   /** Bấm Thêm file của một Mục. */
   onAddFiles: (sectionId: number) => void;
+  /** Viết một Bài viết mới ở cuối Mục. */
+  onNote: (sectionId: number) => void;
   /** Đang có một lượt thêm file: các nút Thêm file tắt. */
   importing: boolean;
   /** Mục đang được kéo file vào, để tô đậm. */
@@ -41,9 +43,9 @@ export function kindLabel(d: Pick<DocumentItem, 'kind' | 'page_count'>): string 
 
 /**
  * Mở Sách: bìa, tên, mô tả, Nhãn, rồi Mục lục. Mục trống vẫn hiện, ghi "Chưa có Tài liệu" (US-08).
- * Kéo file từ File Explorer thả vào một Mục, hoặc bấm Thêm file (US-09).
+ * Kéo file từ File Explorer thả vào một Mục, hoặc bấm Thêm file (US-09). Mỗi Mục có nút Viết mới (US-37).
  */
-export function BookPage({ book, onOpen, onEdit, onArrange, onAddFiles, importing, dropSectionId }: Props) {
+export function BookPage({ book, onOpen, onEdit, onArrange, onAddFiles, onNote, importing, dropSectionId }: Props) {
   const busy = importing ? 'Đang thêm file. Hãy chờ xong rồi thêm tiếp.' : undefined;
   const docs = book.sections.flatMap((s) => s.documents);
   const last = docs.find((d) => d.id === book.last_document_id);
@@ -124,6 +126,7 @@ export function BookPage({ book, onOpen, onEdit, onArrange, onAddFiles, importin
                 <button type="button" disabled={importing} title={busy} onClick={() => onAddFiles(s.id)}>
                   Chọn file…
                 </button>
+                <NoteButton section={s.title} onClick={() => onNote(s.id)} />
               </div>
             ) : (
               <div className="part-adds">
@@ -137,11 +140,21 @@ export function BookPage({ book, onOpen, onEdit, onArrange, onAddFiles, importin
                   <Icon name="plus" />
                   Thêm file
                 </button>
+                <NoteButton section={s.title} onClick={() => onNote(s.id)} />
               </div>
             )}
           </section>
         );
       })}
     </>
+  );
+}
+
+function NoteButton({ section, onClick }: { section: string; onClick: () => void }) {
+  return (
+    <button type="button" aria-label={`Viết mới trong Mục ${section}`} onClick={onClick}>
+      <Icon name="pen" />
+      Viết mới
+    </button>
   );
 }

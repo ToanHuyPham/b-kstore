@@ -21,7 +21,7 @@ const click = async (name: string) => fireEvent.click(await button(name));
 
 /** Thư viện trống: các command của màn hình chính. */
 const EMPTY_LIBRARY: Record<string, unknown> = {
-  home_get: { continue_reading: null },
+  home_get: { continue_reading: null, drafts: [] },
   books_list: [],
   tags_list: [],
   settings_get: { books_sort: 'recent' },

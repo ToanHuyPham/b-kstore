@@ -23,3 +23,6 @@ Backup API của SQLite, manifest.json ghi sau cùng, giữ 7 bản, khôi phụ
 
 **2026-12-26, từ ticket 15.**
 - Backup phải gồm cả `views/`: `layout.pdf` do Office tạo và Bản đọc của Word không tạo lại được khi máy không còn Office.
+
+**2026-12-26, từ ticket 17.**
+- Backup phải gồm cả `drafts/`: ảnh của bài đang viết dở nằm ở đó, chữ của bản nháp thì nằm trong database.

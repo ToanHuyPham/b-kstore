@@ -37,6 +37,12 @@
     "allow-reading-set-status",
     "allow-reading-set-view",
     "allow-link-open",
+    "allow-note-create",
+    "allow-edit-begin",
+    "allow-edit-save-draft",
+    "allow-edit-add-image",
+    "allow-edit-finish",
+    "allow-edit-discard",
     "core:event:allow-listen",
     "core:event:allow-unlisten",
     "core:window:allow-destroy"

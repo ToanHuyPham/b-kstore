@@ -77,7 +77,9 @@ export type ContinueReading = {
   /** Mili giây đang dở của âm thanh, video. */
   time_ms: number | null;
 };
-export type HomeInfo = { continue_reading: ContinueReading | null };
+/** Bài đang viết dở từ lần app tắt giữa chừng. */
+export type Draft = { session_id: string; document_id: number; book_id: number; title: string };
+export type HomeInfo = { continue_reading: ContinueReading | null; drafts: Draft[] };
 export type BooksSort = 'recent' | 'title';
 /** Cỡ hiện PDF: Vừa khung, hoặc 50 tới 300 phần trăm (US-15). */
 export type PdfZoom = 'fit-page' | number;
@@ -231,5 +233,53 @@ export const readingSave = (documentId: number, position: Position | null, finis
   call<ReadStatus>('reading_save', { document_id: documentId, position, finished });
 export const readingSetStatus = (documentId: number, status: ReadStatus) =>
   call<ReadStatus>('reading_set_status', { document_id: documentId, status });
+// Viết và sửa trong app (US-37, US-38, US-39)
+
+/** Một lần viết hay sửa đang mở. `kind` là `md` hoặc `txt`. */
+export type EditSession = {
+  session_id: string;
+  document_id: number;
+  book_id: number;
+  book_title: string;
+  section_title: string;
+  kind: 'md' | 'txt';
+  /** Bài viết chưa bấm Xong lần nào. */
+  is_new: boolean;
+  title: string;
+  /** Chữ của bài, luôn xuống dòng bằng `\n`. */
+  body: string;
+  /** Đang mở lại bản nháp: `body` hay `title` đã khác bản trước. */
+  changed: boolean;
+  saved_at: string | null;
+  /** Chỗ đang đọc, đếm theo code point trong `body`. */
+  char_offset: number | null;
+  draft_save_seconds: number;
+};
+/** Kết quả bấm Xong. `document` là `null` khi Bài viết mới không có gì; `old_revision` là `null` khi không đổi chữ nào. */
+export type Finished = {
+  document: { id: number; title: string; kind: DocKind; status: ReadStatus } | null;
+  old_revision: { id: number; expires_at: string } | null;
+  lost_bookmarks: number;
+};
+/** Chỗ đặt Bài viết mới: cuối một Mục, hoặc ngay sau một Tài liệu. */
+export type NoteTarget = { section_id: number } | { after_document_id: number };
+
+export const noteCreate = (target: NoteTarget) => call<EditSession>('note_create', { target });
+/** Bắt đầu sửa, hoặc mở lại lần sửa còn dở. */
+export const editBegin = (documentId: number) => call<EditSession>('edit_begin', { document_id: documentId });
+/** `body` là `null` khi chữ giống hệt bản trước. */
+export const editSaveDraft = (sessionId: string, title: string, body: string | null) =>
+  call<{ saved_at: string }>('edit_save_draft', { session_id: sessionId, title, body });
+/** Chèn ảnh dán hay chọn bằng nút. Trả về địa chỉ để viết trong bài. */
+export const editAddImage = async (sessionId: string, file: File) =>
+  (await call<{ src: string }>('edit_add_image', new Uint8Array(await file.arrayBuffer()), { 'x-session-id': sessionId })).src;
+/** Chèn ảnh kéo từ File Explorer, Rust tự đọc file. */
+export const editAddImageFile = async (sessionId: string, path: string) =>
+  (await call<{ src: string }>('edit_add_image', { session_id: sessionId, path })).src;
+/** `charOffset` là chỗ đang xem trong `body`, để màn hình Đọc mở đúng chỗ đó. */
+export const editFinish = (sessionId: string, title: string, body: string | null, charOffset: number | null) =>
+  call<Finished>('edit_finish', { session_id: sessionId, title, body, char_offset: charOffset });
+export const editDiscard = (sessionId: string) => call<null>('edit_discard', { session_id: sessionId });
+
 /** Mở link bằng app của Windows. Chỉ http, https, mailto; loại khác báo `LINK_BLOCKED`. */
 export const linkOpen = (url: string) => call<null>('link_open', { url });

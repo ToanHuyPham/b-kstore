@@ -64,7 +64,7 @@ pub struct Library {
 impl Library {
     /// Mở xong thì dọn phần dở của lần tắt app giữa chừng (US-13).
     fn new(path: &Path, db: Db, lock: LibraryLockGuard, disk: Arc<dyn DiskSpace>, region: Arc<dyn RegionFormat>) -> Self {
-        let library = Library {
+        let mut library = Library {
             path: path.to_owned(),
             db,
             created_books: HashMap::new(),
@@ -73,6 +73,9 @@ impl Library {
             region,
             _lock: lock,
         };
+        if let Err(e) = library.clean_drafts() {
+            eprintln!("Chưa dọn được drafts/: {e}");
+        }
         library.clean_leftovers();
         library
     }

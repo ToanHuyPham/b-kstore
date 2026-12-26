@@ -96,6 +96,8 @@ pub(super) const MAX_SHEET_ROWS: (&str, u32) = ("max_sheet_rows", 50_000);
 pub(super) const OFFICE_TIMEOUT_SECONDS: (&str, u64) = ("office_timeout_seconds", 60);
 /// Thêm file xong phải còn ít nhất bấy nhiêu GB trống (US-13).
 pub(super) const MIN_FREE_GB: (&str, u64) = ("min_free_gb", 2);
+/// Ngừng gõ bao nhiêu giây thì ghi bản nháp (US-39).
+pub(super) const DRAFT_SAVE_SECONDS: (&str, u64) = ("draft_save_seconds", 2);
 const BOOKS_SORT: &str = "books_sort";
 const THEME: &str = "theme";
 const FONT_SIZE: (&str, u8) = ("font_size", 18);

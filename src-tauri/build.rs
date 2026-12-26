@@ -34,6 +34,12 @@ const COMMANDS: &[&str] = &[
     "reading_set_status",
     "reading_set_view",
     "link_open",
+    "note_create",
+    "edit_begin",
+    "edit_save_draft",
+    "edit_add_image",
+    "edit_finish",
+    "edit_discard",
 ];
 
 fn main() {

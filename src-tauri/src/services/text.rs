@@ -17,6 +17,14 @@ pub fn clean_text(s: &str) -> String {
     s.nfc().collect::<String>().trim().to_owned()
 }
 
+/// Tên file (chưa có đuôi) từ tên Tài liệu: bỏ ký tự Windows không cho dùng, tối đa 100 ký tự.
+pub fn file_stem(title: &str) -> String {
+    let kept: String = title.chars().map(|c| if c.is_control() || r#"<>:"/\|?*"#.contains(c) { ' ' } else { c }).collect();
+    let stem: String = clean_name(&kept).trim_start_matches(['.', ' ']).chars().take(100).collect();
+    let stem = stem.trim_end_matches(['.', ' ']);
+    if stem.is_empty() { "Bài viết".to_owned() } else { stem.to_owned() }
+}
+
 /// Chữ trong file .md, .txt (US-16). Tự nhận bảng mã: có BOM thì theo BOM (UTF-8, UTF-16), không thì UTF-8,
 /// không phải UTF-8 thì Windows-1258. `None` khi nội dung không phải chữ.
 /// Mọi chỗ đếm vị trí ký tự trong file đều đi qua hàm này.

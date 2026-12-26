@@ -10,7 +10,7 @@ Cửa sổ chia ba cột:
 | --- | --- |
 | Trái | Ô Tìm, thẻ Đọc tiếp, danh sách Sách. Bấm vào một Sách thì mở ra các Mục và Tài liệu bên trong. Dưới cùng là Tạo Sách, Thùng rác, Cài đặt và giờ backup gần nhất |
 | Giữa | Nội dung của màn hình đang mở |
-| Phải | Thông tin và thao tác của Tài liệu đang mở. Chỉ có ở màn hình Đọc và Viết |
+| Phải | Thông tin và thao tác của Tài liệu đang mở. Chỉ có ở màn hình Đọc |
 
 ## Màn hình
 
@@ -19,7 +19,7 @@ Cửa sổ chia ba cột:
 | Màn hình chính | Thẻ lớn "Đang đọc dở" có nút Đọc tiếp, các Tài liệu đọc dở khác, lưới Sách có bìa, Nhãn và số đã đọc |
 | Mở Sách | Bìa, tên, mô tả, nút Đọc tiếp. Mỗi Mục là một khung, liệt kê Tài liệu kèm loại file và Trạng thái đọc. Cuối mỗi Mục có nút Viết mới |
 | Đọc | Một cột chữ ở giữa, cuộn dọc. Cuối Tài liệu có hai nút Trước và Tiếp kèm tên Tài liệu. Cột phải có mục lục trong bài, Bookmark, thông tin và các nút Sửa, Viết mới, Bản cũ, Thay file, Lưu file gốc, Xóa |
-| Viết | Một tờ giấy ở giữa, thanh công cụ dính trên đầu tờ giấy. Trên cùng có dòng "Đã lưu lúc …", nút Bỏ thay đổi và nút Xong |
+| Viết | Một tờ giấy ở giữa, thanh công cụ dính trên đầu tờ giấy. Trên cùng có dòng "Đã lưu lúc …", nút Bỏ thay đổi và nút Xong. Con trỏ ở trong bảng thì thanh công cụ có thêm hàng nút thêm, xóa dòng và cột. Không có cột phải |
 
 Mọi loại file đều cuộn dọc: PDF và slide nối Trang theo chiều dọc. Bảng tính hiện dạng bảng, cuộn được cả hai chiều.
 

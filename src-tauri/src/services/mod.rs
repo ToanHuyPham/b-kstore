@@ -3,6 +3,7 @@
 mod archive;
 mod books;
 mod bundle;
+pub mod edit;
 mod epub;
 mod error;
 mod html;

@@ -34,6 +34,11 @@ export function viewBase(revisionId: number): string {
   return `${convertFileSrc('', 'bookdoc')}view/${revisionId}/`;
 }
 
+/** Ảnh của bài đang viết. `src` là địa chỉ như viết trong bài. */
+export function draftImageUrl(sessionId: string, src: string): string {
+  return `${convertFileSrc('', 'bookdoc')}draft/${sessionId}/${encodeURIComponent(src)}`;
+}
+
 /** Bản đọc của .md, .txt, .html, .docx, .epub: HTML Rust đã lọc. Lỗi nào cũng là `ApiError`. */
 export async function viewHtml(revisionId: number): Promise<string> {
   let error: ErrorShape | null = null;

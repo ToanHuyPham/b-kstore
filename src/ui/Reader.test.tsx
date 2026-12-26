@@ -96,6 +96,7 @@ function fakeRust() {
     app_state: () => ({ screen: 'home', library_path: 'C:\\BookStore' }),
     window_backdrop: () => 'mica',
     home_get: () => ({
+      drafts: [],
       continue_reading: st.last && {
         document_id: st.last,
         document_title: find(st.last).title,
