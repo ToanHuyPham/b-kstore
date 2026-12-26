@@ -40,18 +40,18 @@ pub struct OpenRow {
     pub position: Position,
 }
 
-/// Tài liệu `id` và bản đang dùng. `None` khi không có Tài liệu này.
-pub fn open_row(c: &Connection, id: i64) -> rusqlite::Result<Option<OpenRow>> {
+/// Tài liệu `id` và bản đang dùng, hoặc bản `revision` của nó khi có, kể cả Bản cũ. `None` khi không có.
+pub fn open_row(c: &Connection, id: i64, revision: Option<i64>) -> rusqlite::Result<Option<OpenRow>> {
     c.query_row(
         "SELECT d.title, d.trash_id IS NOT NULL OR s.trash_id IS NOT NULL OR b.trash_id IS NOT NULL,
                 s.title, b.id, b.title, v.id, v.kind, v.file_name, v.page_count, v.blob_hash, f.size_bytes,
                 d.created_at, r.page_no, r.ratio, r.time_ms, r.char_offset, v.had_script, v.has_layout, r.view_mode, v.is_zip
          FROM documents d JOIN sections s ON s.id = d.section_id JOIN books b ON b.id = s.book_id
-         JOIN revisions v ON v.document_id = d.id AND v.trash_id IS NULL
+         JOIN revisions v ON v.document_id = d.id AND iif(?2 IS NULL, v.trash_id IS NULL, v.id = ?2)
          JOIN blobs f ON f.hash = v.blob_hash
          LEFT JOIN reading_states r ON r.document_id = d.id
          WHERE d.id = ?1",
-        [id],
+        params![id, revision],
         |r| {
             Ok(OpenRow {
                 title: r.get(0)?,
@@ -126,6 +126,15 @@ pub fn save_position(c: &Connection, id: i64, position: Option<Position>, finish
             [id],
         )?;
     }
+    Ok(())
+}
+
+/// Đặt lại cả bốn cột của Chỗ đang đọc, sau khi đổi bản đang dùng. Trạng thái đọc không đổi.
+pub fn set_place(c: &Connection, id: i64, p: Position) -> rusqlite::Result<()> {
+    c.execute(
+        "UPDATE reading_states SET page_no = ?2, ratio = ?3, time_ms = ?4, char_offset = ?5 WHERE document_id = ?1",
+        params![id, p.page_no, p.ratio, p.time_ms, p.char_offset],
+    )?;
     Ok(())
 }
 

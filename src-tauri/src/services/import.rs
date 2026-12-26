@@ -1,4 +1,4 @@
-//! Thêm file vào Mục (US-09, US-10, US-11, US-12, US-13).
+//! Thêm file vào Mục (US-09, US-10, US-11, US-12, US-13) và Thay file của một Tài liệu (US-27).
 //!
 //! Mỗi file đi ba bước. `stage`: kiểm loại theo nội dung, cỡ, chỗ trống, rồi chép vào `tmp/` và tính SHA-256;
 //! bước này không cần khóa Thư viện nên chạy được trong lúc người dùng đọc. `import_accept`: tìm file trùng
@@ -14,12 +14,13 @@ use serde::{Deserialize, Serialize};
 use super::books::{MAX_TITLE, ReadStatus};
 use super::archive::{Archive, Limits};
 use super::bundle::Bundle;
-use super::settings::{self, MAX_FILE_MB, MAX_FILES_PER_IMPORT, MAX_MEDIA_MB, MAX_SHEET_ROWS, MAX_ZIP_ENTRIES, MIN_FREE_GB};
+use super::settings::{self, MAX_FILE_MB, MAX_FILES_PER_IMPORT, MAX_MEDIA_MB, MAX_SHEET_ROWS, MAX_ZIP_ENTRIES, MIN_FREE_GB, TRASH_DAYS};
+use super::revisions::{self, Reason};
 use super::{Error, Library, epub, layout, media, sheet, text, view};
 use crate::files::{self, CopyError};
 use crate::platform::{DiskSpace, OfficeFormat, Region};
 use crate::store::import::{self as sql, FoundIn, NewRevision, TextPart};
-use crate::store::{Tx, books as books_sql};
+use crate::store::{Tx, books as books_sql, edit as edit_sql, reader as reader_sql};
 
 /// Đuôi file Thêm file nhận ở bản này. Loại khác thêm ở ticket đọc của loại đó.
 pub const ACCEPTED_EXTENSIONS: &[&str] = &[
@@ -82,16 +83,18 @@ impl Kind {
     }
 }
 
-/// Nơi thêm file vào. Thay file (đích là một Tài liệu) thêm ở ticket 27.
-#[derive(Debug, Clone, Copy, Deserialize)]
-pub struct ImportTarget {
-    pub section_id: i64,
+/// Nơi nhận file: `{section_id}` là thêm vào cuối Mục, `{document_id}` là Thay file của Tài liệu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ImportTarget {
+    SectionId(i64),
+    DocumentId(i64),
 }
 
 /// Những gì `stage` cần biết về Thư viện, lấy ra lúc còn khóa để chép file khi đã nhả khóa.
 pub struct StagePlan {
     library_dir: PathBuf,
-    section_id: i64,
+    target: ImportTarget,
     max_bytes: u64,
     max_zip_entries: usize,
     max_media_bytes: u64,
@@ -158,7 +161,7 @@ pub enum ItemState {
 /// File đã nhận, chưa ghi vào Thư viện.
 #[derive(Debug)]
 pub(super) struct Pending {
-    section_id: i64,
+    target: ImportTarget,
     pub(super) tmp: PathBuf,
     hash: String,
     size: u64,
@@ -180,6 +183,17 @@ impl Pending {
             self.ready.view = Some(files::new_view_dir(library_dir)?);
         }
         Ok(self.ready.view.clone().expect("vừa tạo"))
+    }
+
+    fn new_file(&self) -> NewFile {
+        NewFile {
+            hash: self.hash.clone(),
+            size: self.size,
+            name: self.file_name.clone(),
+            kind: self.kind,
+            is_zip: self.is_zip,
+            layout: self.layout,
+        }
     }
 
     pub(super) fn ready_view(&self) -> Option<&Path> {
@@ -235,25 +249,31 @@ pub struct ImportedDocument {
 #[derive(Debug, Clone, Serialize)]
 pub struct Committed {
     pub document: ImportedDocument,
-    /// Số Bookmark không còn đúng vị trí. Luôn 0 khi thêm mới; Thay file (ticket 27) mới có.
+    /// Số Bookmark không còn đúng vị trí sau khi Thay file. Luôn 0 khi thêm mới, và tới khi có Bookmark (ticket 20).
     pub lost_bookmarks: u32,
     /// Ảnh Tài liệu nhắc tới mà không có trong file (US-12).
     pub missing_images: Vec<String>,
 }
 
 impl Library {
-    /// Bước đầu của `import_begin`, lúc còn khóa Thư viện: kiểm số file và Mục đích.
+    /// Bước đầu của `import_begin`, lúc còn khóa Thư viện: kiểm số file và nơi nhận. Thay file thì chỉ một file.
     pub fn import_plan(&self, target: ImportTarget, count: usize) -> Result<StagePlan, Error> {
         let c = self.db.conn();
-        let max = settings::read(c, MAX_FILES_PER_IMPORT)?;
+        let max = match target {
+            ImportTarget::SectionId(_) => settings::read(c, MAX_FILES_PER_IMPORT)?,
+            ImportTarget::DocumentId(_) => 1,
+        };
         if count > max {
             return Err(Error::TooManyFiles { max, count });
         }
-        live_section(c, target.section_id)?;
+        match target {
+            ImportTarget::SectionId(id) => live_section(c, id)?,
+            ImportTarget::DocumentId(id) => drop(revisions::replaceable(c, id)?),
+        }
         let min_free_gb = settings::read(c, MIN_FREE_GB)?;
         Ok(StagePlan {
             library_dir: self.path.clone(),
-            section_id: target.section_id,
+            target,
             max_bytes: settings::read(c, MAX_FILE_MB)? * MIB,
             max_media_bytes: settings::read(c, MAX_MEDIA_MB)? * MIB,
             max_zip_entries: settings::read(c, MAX_ZIP_ENTRIES)?,
@@ -278,6 +298,11 @@ impl Library {
             }
             return Err(Error::NoLibrary);
         }
+        // Bản đang dùng, khi là Thay file. Tài liệu có thể vừa vào Thùng rác trong lúc chép: `import_commit` sẽ báo.
+        let current = match plan.target {
+            ImportTarget::SectionId(_) => None,
+            ImportTarget::DocumentId(id) => reader_sql::open_row(self.db.conn(), id, None)?.map(|r| r.blob_hash),
+        };
         let mut items = Vec::with_capacity(staged.len());
         for Staged { file_name, result } in staged {
             let f = match result {
@@ -287,8 +312,16 @@ impl Library {
                     continue;
                 }
             };
+            if current.as_ref() == Some(&f.hash) {
+                let _ = files::remove(&f.tmp);
+                f.ready.discard();
+                items.push(ImportItem { item_id: None, file_name, kind: None, state: ItemState::Rejected(Error::SameFile) });
+                continue;
+            }
             let c = self.db.conn();
             let state = match sql::live_copy(c, &f.hash)? {
+                // Thay file thì người dùng đã chọn đúng file muốn có ở đây, nên không hỏi về bản trùng chỗ khác.
+                _ if current.is_some() => ItemState::Ready,
                 Some(found) => ItemState::Duplicate { found_in: Some(found) },
                 None if sql::any_revision(c, &f.hash)? => ItemState::Duplicate { found_in: None },
                 None => ItemState::Ready,
@@ -297,7 +330,7 @@ impl Library {
             self.imports.pending.insert(
                 item_id.clone(),
                 Pending {
-                    section_id: plan.section_id,
+                    target: plan.target,
                     tmp: f.tmp,
                     hash: f.hash,
                     size: f.size,
@@ -325,7 +358,7 @@ impl Library {
         self.import_accept(plan, staged)
     }
 
-    /// Ghi một file đã nhận thành Tài liệu ở cuối Mục. Gửi lại cùng `item_id` thì nhận lại Tài liệu đã ghi.
+    /// Ghi một file đã nhận: thành Tài liệu mới ở cuối Mục, hoặc thành bản đang dùng của Tài liệu được Thay file. Gửi lại cùng `item_id` thì nhận lại Tài liệu đã ghi.
     /// `failure` là giao diện không đọc được file (PDF có password, hỏng): bỏ file, báo lỗi tương ứng.
     pub fn import_commit(
         &mut self,
@@ -402,13 +435,22 @@ impl Library {
         self.imports.pending.get_mut(item_id).ok_or_else(|| Error::ImportItemInvalid(item_id.to_owned()))
     }
 
-    /// Chuyển file sang `originals/`, rồi ghi Tài liệu, bản file, chữ và Bản đọc trong một giao dịch.
+    /// Chuyển file sang `originals/`, rồi ghi Tài liệu (hoặc cho bản cũ vào Thùng rác), bản file, chữ và Bản đọc
+    /// trong một giao dịch. Lỗi ở bước nào thì Thư viện như trước.
     fn write_document(&mut self, p: &Pending, content: &Content) -> Result<ImportedDocument, Error> {
-        live_section(self.db.conn(), p.section_id)?;
+        let days = settings::read(self.db.conn(), TRASH_DAYS)?;
+        match p.target {
+            ImportTarget::SectionId(id) => live_section(self.db.conn(), id)?,
+            ImportTarget::DocumentId(id) => drop(revisions::replaceable(self.db.conn(), id)?),
+        }
         let created = files::promote_to_original(&self.path, &p.tmp, &p.hash)?;
         let tx = self.db.transaction()?;
         let mut new_view = None;
-        let committed = insert_document(&tx, p, content).and_then(|(doc, revision_id)| {
+        let written = match p.target {
+            ImportTarget::SectionId(id) => insert_document(&tx, id, p, content),
+            ImportTarget::DocumentId(id) => replace_file(&tx, id, p, content, days),
+        };
+        let committed = written.and_then(|(doc, revision_id)| {
             if let Some(dir) = &p.ready.view {
                 files::promote_view(&self.path, dir, revision_id)?;
                 new_view = Some(revision_id);
@@ -858,29 +900,51 @@ pub(super) fn insert_revision(tx: &Tx<'_>, document_id: i64, file: &NewFile, ori
 }
 
 /// Ghi Tài liệu, trả kèm `id` của bản file.
-fn insert_document(tx: &Tx<'_>, p: &Pending, content: &Content) -> Result<(ImportedDocument, i64), Error> {
+fn insert_document(tx: &Tx<'_>, section_id: i64, p: &Pending, content: &Content) -> Result<(ImportedDocument, i64), Error> {
     // Mục có thể vừa vào Thùng rác trong lúc chép file.
-    live_section(tx, p.section_id)?;
+    live_section(tx, section_id)?;
     let title = title_from_file_name(&p.file_name);
     books_sql::insert_blob(tx, &p.hash, p.size)?;
-    let (id, position) = sql::insert_document(tx, p.section_id, &title, &text::fold(&title))?;
-    let file = NewFile {
-        hash: p.hash.clone(),
-        size: p.size,
-        name: p.file_name.clone(),
-        kind: p.kind,
-        is_zip: p.is_zip,
-        layout: p.layout,
-    };
-    let revision_id = insert_revision(tx, id, &file, "import", content)?;
+    let (id, position) = sql::insert_document(tx, section_id, &title, &text::fold(&title))?;
+    let revision_id = insert_revision(tx, id, &p.new_file(), "import", content)?;
     let document = ImportedDocument {
         id,
         title,
-        section_id: p.section_id,
+        section_id,
         position,
         kind: p.kind,
         page_count: content.page_count,
         status: ReadStatus::Unread,
+    };
+    Ok((document, revision_id))
+}
+
+/// Thay file (US-27): bản đang dùng vào Thùng rác, file mới lên thay. Tên, vị trí và Trạng thái đọc giữ nguyên.
+fn replace_file(
+    tx: &Tx<'_>,
+    document_id: i64,
+    p: &Pending,
+    content: &Content,
+    days: u32,
+) -> Result<(ImportedDocument, i64), Error> {
+    let old = revisions::replaceable(tx, document_id)?;
+    if old.blob_hash == p.hash {
+        return Err(Error::SameFile);
+    }
+    books_sql::insert_blob(tx, &p.hash, p.size)?;
+    revisions::retire(tx, &old, Reason::Replaced, days)?;
+    let revision_id = insert_revision(tx, document_id, &p.new_file(), "import", content)?;
+    revisions::keep_place(tx, document_id, &old)?;
+    let (section_id, position) = edit_sql::place(tx, document_id)?.ok_or(Error::DocumentNotFound(document_id))?;
+    let (last_read_at, finished_at) = reader_sql::read_times(tx, document_id)?;
+    let document = ImportedDocument {
+        id: document_id,
+        title: old.title,
+        section_id,
+        position,
+        kind: p.kind,
+        page_count: content.page_count,
+        status: ReadStatus::of(last_read_at.as_deref(), finished_at.as_deref()),
     };
     Ok((document, revision_id))
 }

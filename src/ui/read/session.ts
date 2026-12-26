@@ -13,6 +13,7 @@ type Hooks = { onStatus: (s: ReadStatus) => void; onError: (e: ApiError) => void
 /** Một lần mở Tài liệu: ghi Chỗ đang đọc và tự đổi sang Đã đọc. */
 export class ReadingSession {
   private readonly documentId: number;
+  private readonly revisionId: number;
   private readonly hooks: Hooks;
   private status: ReadStatus;
   private pending: Position | null = null;
@@ -23,8 +24,9 @@ export class ReadingSession {
   /** Người dùng vừa tự đổi Trạng thái đọc: lần mở này thôi tự đổi. */
   private manual = false;
 
-  constructor(documentId: number, status: ReadStatus, hooks: Hooks) {
+  constructor(documentId: number, revisionId: number, status: ReadStatus, hooks: Hooks) {
     this.documentId = documentId;
+    this.revisionId = revisionId;
     this.status = status;
     this.hooks = hooks;
   }
@@ -74,7 +76,7 @@ export class ReadingSession {
     clearTimeout(this.saveTimer);
     const position = this.pending;
     this.pending = null;
-    return this.run(() => readingSave(this.documentId, position, finished));
+    return this.run(() => readingSave(this.documentId, this.revisionId, position, finished));
   }
 
   private async run(action: () => Promise<ReadStatus>) {

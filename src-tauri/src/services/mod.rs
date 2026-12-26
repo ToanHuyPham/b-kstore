@@ -13,6 +13,7 @@ mod library;
 mod media;
 mod numfmt;
 pub mod reader;
+pub mod revisions;
 mod settings;
 mod sheet;
 mod text;

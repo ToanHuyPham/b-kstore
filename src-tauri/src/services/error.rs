@@ -106,6 +106,9 @@ pub enum Error {
     /// File trùng mà chưa chọn Vẫn thêm.
     #[error("file đã có trong Thư viện")]
     DuplicateFile,
+    /// Thay file bằng đúng file đang dùng.
+    #[error("file giống hệt bản đang dùng")]
+    SameFile,
     /// `item_id` lạ, đã hủy, hoặc của lần mở app trước.
     #[error("không có file đang thêm {0}")]
     ImportItemInvalid(String),
@@ -115,7 +118,13 @@ pub enum Error {
     /// Tài liệu, hoặc Mục hay Sách chứa nó, đang ở trong Thùng rác.
     #[error("Tài liệu đang ở trong Thùng rác")]
     DocumentInTrash,
-    /// Không có bản file này, hoặc nó không phải bảng tính.
+    /// Đang có lần sửa mở, trong app hoặc bằng Office, nên chưa Thay file hay dùng lại Bản cũ được.
+    #[error("Tài liệu đang được sửa")]
+    DocumentEditing,
+    /// Không có dòng này trong Thùng rác, hoặc loại của nó chưa khôi phục được.
+    #[error("không thấy dòng {0} trong Thùng rác")]
+    TrashItemNotFound(i64),
+    /// Không có bản file này, hoặc nó không phải loại cần tìm (bảng tính, Bản cũ).
     #[error("không thấy bản {0}")]
     RevisionNotFound(i64),
     /// File gốc của bản này không còn trên đĩa, hoặc nội dung sai mã băm.

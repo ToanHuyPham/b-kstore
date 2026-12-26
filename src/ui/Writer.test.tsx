@@ -158,7 +158,7 @@ describe('Viết', () => {
     await click('Xong');
     await screen.findByTestId('frame');
     expect(calls('edit_finish')).toEqual([{ session_id: 's7', title: 'Ghi chú', body: 'Xin chào\n', char_offset: 0 }]);
-    expect(calls('document_open')).toEqual([{ document_id: 7 }]);
+    expect(calls('document_open')).toEqual([{ document_id: 7, revision_id: null }]);
   });
 
   it('Viết mới ở màn hình Đọc: đặt ngay sau Tài liệu đang đọc; loại không sửa được thì chỉ có Viết mới', async () => {

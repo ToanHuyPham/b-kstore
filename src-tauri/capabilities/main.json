@@ -43,6 +43,8 @@
     "allow-edit-add-image",
     "allow-edit-finish",
     "allow-edit-discard",
+    "allow-revisions-list",
+    "allow-trash-restore",
     "core:event:allow-listen",
     "core:event:allow-unlisten",
     "core:window:allow-destroy"

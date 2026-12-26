@@ -52,6 +52,8 @@ pub enum ErrorCode {
     FileUnreadable,
     DiskLow,
     DuplicateFile,
+    SameFile,
+    DocumentEditing,
     ImportItemInvalid,
     LinkBlocked,
     NotEditable,
@@ -289,6 +291,7 @@ impl From<services::Error> for ApiError {
                 message: format!("Ổ đĩa sắp đầy, còn {} GB. Cần chừa lại ít nhất {min_gb} GB.", gigabytes(free_bytes)),
                 details: Some(json!({ "free_bytes": free_bytes, "min_gb": min_gb })),
             },
+            E::SameFile => plain(C::SameFile, "File này giống hệt bản đang dùng."),
             E::DuplicateFile => plain(C::DuplicateFile, "File này đã có trong Thư viện. Hãy chọn Bỏ qua hoặc Vẫn thêm."),
             E::ImportItemInvalid(item_id) => ApiError {
                 code: C::ImportItemInvalid,
@@ -296,7 +299,9 @@ impl From<services::Error> for ApiError {
                 details: Some(json!({ "item_id": item_id })),
             },
             E::DocumentNotFound(id) => not_found("Không tìm thấy Tài liệu này.", "document_id", id),
-            E::RevisionNotFound(id) => not_found("Không tìm thấy bảng tính này.", "revision_id", id),
+            E::RevisionNotFound(id) => not_found("Không tìm thấy bản này. Có thể nó vừa được dùng lại hoặc đã bị xóa hẳn.", "revision_id", id),
+            E::TrashItemNotFound(id) => not_found("Không còn mục này trong Thùng rác.", "trash_id", id),
+            E::DocumentEditing => plain(C::DocumentEditing, "Tài liệu này đang được sửa. Hãy bấm Xong hoặc Bỏ thay đổi trước."),
             E::DocumentInTrash => plain(C::ItemInTrash, "Tài liệu này đang ở trong Thùng rác."),
             E::OriginalDamaged(revision_id) => ApiError {
                 code: C::OriginalDamaged,
@@ -439,6 +444,8 @@ mod tests {
                 "Ổ đĩa sắp đầy, còn 1,4 GB. Cần chừa lại ít nhất 2 GB.",
             ),
             (E::ItemInTrash, "ITEM_IN_TRASH", "Mục này đang ở trong Thùng rác."),
+            (E::SameFile, "SAME_FILE", "File này giống hệt bản đang dùng."),
+            (E::DocumentEditing, "DOCUMENT_EDITING", "Tài liệu này đang được sửa. Hãy bấm Xong hoặc Bỏ thay đổi trước."),
             (E::DuplicateFile, "DUPLICATE_FILE", "File này đã có trong Thư viện. Hãy chọn Bỏ qua hoặc Vẫn thêm."),
             (E::ImportItemInvalid("x".into()), "IMPORT_ITEM_INVALID", "File này không còn trong danh sách đang thêm. Hãy thêm lại."),
         ] {

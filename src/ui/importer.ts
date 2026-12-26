@@ -1,12 +1,13 @@
 /**
  * Một lượt Thêm file (US-09, US-10, US-11, US-13): chạy từng file một, file lỗi không kéo theo file khác.
+ * Thay file (US-27) là một lượt chỉ có một file, nơi nhận là một Tài liệu.
  * Mỗi file: `import_begin` (Rust kiểm, chép vào tmp/), PDF thì pdf.js đọc số Trang và chữ, Word thì mammoth.js đổi sang HTML,
  * MP3, MP4 thì thử mở bằng trình phát của WebView2, file Office thì nhờ Office tạo bản PDF (US-46), rồi `import_commit`.
  * Gặp file trùng thì dừng chờ người dùng chọn Vẫn thêm hay Bỏ qua, để thứ tự trong Mục giữ đúng thứ tự tên.
  */
 import type { ApiError } from './api';
 import { importLayoutUrl, importUrl } from './bookdoc';
-import { importBegin, importCancel, importCommit, importLayout, type ConvertFailure, type Converted, type DocKind } from './commands';
+import { importBegin, importCancel, importCommit, importLayout, type ConvertFailure, type Converted, type DocKind, type ImportTarget } from './commands';
 
 export type RowState = 'wait' | 'run' | 'ok' | 'dup' | 'skip' | 'bad';
 
@@ -14,8 +15,11 @@ export type RowState = 'wait' | 'run' | 'ok' | 'dup' | 'skip' | 'bad';
 export type ImportRow = { path: string; name: string; state: RowState; note: string; more: boolean };
 
 export type ImportState = {
-  sectionId: number;
-  sectionTitle: string;
+  target: ImportTarget;
+  /** Tên Mục nhận file, hoặc tên Tài liệu được Thay file. */
+  place: string;
+  /** Số Bookmark không còn đúng vị trí sau khi Thay file. */
+  lostBookmarks: number;
   rows: ImportRow[];
   /** Đang ở file thứ mấy, đếm từ 0. */
   index: number;
@@ -27,8 +31,8 @@ export type DupChoice = 'keep' | 'skip';
 
 type Hooks = {
   onChange: (s: ImportState) => void;
-  /** Vừa ghi xong một Tài liệu: đọc lại Mục lục. */
-  onAdded: () => void;
+  /** Vừa ghi xong Tài liệu này: đọc lại Mục lục. */
+  onAdded: (documentId: number) => void;
 };
 
 /** pdf.js chỉ nạp khi gặp file PDF đầu tiên, để mở app không phải chờ nó. */
@@ -69,10 +73,10 @@ export class ImportRun {
   private forAll: DupChoice | null = null;
   private readonly hooks: Hooks;
 
-  constructor(sectionId: number, sectionTitle: string, paths: string[], hooks: Hooks) {
+  constructor(target: ImportTarget, place: string, paths: string[], hooks: Hooks) {
     this.hooks = hooks;
     const rows = sortPaths(paths).map((path) => ({ path, name: baseName(path), state: 'wait' as RowState, note: '', more: false }));
-    this.state = { sectionId, sectionTitle, rows, index: 0, done: false, stopping: false };
+    this.state = { target, place, lostBookmarks: 0, rows, index: 0, done: false, stopping: false };
   }
 
   /** Chạy hết lượt. Không bao giờ ném lỗi: lỗi của từng file nằm ở `note`. */
@@ -84,7 +88,7 @@ export class ImportRun {
       if (stopAll) break;
     }
     for (const r of rows) {
-      if (r.state === 'wait') this.row(r, 'skip', 'Đã dừng, chưa thêm.');
+      if (r.state === 'wait') this.row(r, 'skip', this.stopped());
     }
     this.set({ done: true, stopping: false });
   }
@@ -106,9 +110,9 @@ export class ImportRun {
     this.row(r, 'run', 'Đang kiểm và chép…');
     let itemId: string | null = null;
     try {
-      const [item] = (await importBegin(this.state.sectionId, [r.path])).items;
+      const [item] = (await importBegin(this.state.target, [r.path])).items;
       if (item.state === 'rejected' || !item.item_id) {
-        this.row(r, 'bad', item.error?.message ?? 'Không thêm được file này.');
+        this.row(r, 'bad', item.error?.message ?? 'Không dùng được file này.');
         return false;
       }
       itemId = item.item_id;
@@ -120,7 +124,7 @@ export class ImportRun {
         const choice = this.forAll ?? (await this.ask(r, where));
         if (choice === 'skip' || this.state.stopping) {
           await importCancel([itemId]);
-          this.row(r, 'skip', this.state.stopping ? 'Đã dừng, chưa thêm.' : 'Bỏ qua. ' + where);
+          this.row(r, 'skip', this.state.stopping ? this.stopped() : 'Bỏ qua. ' + where);
           return false;
         }
         allow = true;
@@ -161,16 +165,20 @@ export class ImportRun {
       }
       if (this.state.stopping && !failure) {
         await importCancel([itemId]);
-        this.row(r, 'skip', 'Đã dừng, chưa thêm.');
+        this.row(r, 'skip', this.stopped());
         return false;
       }
-      const { missing_images } = await importCommit(itemId, allow, converted, failure);
-      this.row(r, 'ok', (allow ? 'Đã thêm. Trên đĩa vẫn một File gốc.' : 'Đã thêm.') + missingNote(missing_images) + note);
-      this.hooks.onAdded();
+      const { document, missing_images, lost_bookmarks } = await importCommit(itemId, allow, converted, failure);
+      const added = isReplace(this.state) ? 'Bản trước nằm trong Bản cũ 30 ngày.' : allow ? 'Đã thêm. Trên đĩa vẫn một File gốc.' : 'Đã thêm.';
+      this.set({ lostBookmarks: lost_bookmarks });
+      this.row(r, 'ok', added + missingNote(missing_images) + note);
+      this.hooks.onAdded(document.id);
       return false;
     } catch (e) {
       const err = e as ApiError;
       this.row(r, 'bad', err.message);
+      // Ghi lỗi thì Rust đã bỏ file; lỗi trước đó thì file còn trong tmp/.
+      if (itemId) void importCancel([itemId]).catch(() => {});
       // Mục không còn thì các file sau cũng không thêm được.
       if (err.code === 'ITEM_IN_TRASH' || err.code === 'NOT_FOUND') {
         for (const rest of this.state.rows) if (rest.state === 'wait') this.row(rest, 'bad', err.message);
@@ -192,6 +200,10 @@ export class ImportRun {
     });
   }
 
+  private stopped() {
+    return isReplace(this.state) ? 'Đã dừng, chưa thay.' : 'Đã dừng, chưa thêm.';
+  }
+
   private row(r: ImportRow, state: RowState, note: string) {
     r.state = state;
     r.note = note;
@@ -210,8 +222,15 @@ function missingNote(images: string[]): string {
   return ` Thiếu ${images.length} ảnh: ${images[0]}${images.length > 1 ? ', …' : ''}`;
 }
 
-/** Câu tóm tắt cuối lượt, ví dụ "Đã thêm 11 file. 1 file không thêm được." */
+/** Lượt này là Thay file chứ không phải Thêm file. */
+export const isReplace = (s: ImportState) => 'document_id' in s.target;
+
+/** Câu tóm tắt cuối lượt, ví dụ "Đã thêm 11 file. 1 file không thêm được.", "Đã thay file. 1 Bookmark không còn đúng vị trí." */
 export function summary(s: ImportState): string {
+  if (isReplace(s)) {
+    if (!s.rows.some((r) => r.state === 'ok')) return 'Chưa thay file. Bản cũ vẫn đang dùng.';
+    return 'Đã thay file.' + (s.lostBookmarks ? ` ${s.lostBookmarks} Bookmark không còn đúng vị trí.` : '');
+  }
   const ok = s.rows.filter((r) => r.state === 'ok').length;
   const bad = s.rows.filter((r) => r.state === 'bad').length;
   return `Đã thêm ${ok} file.` + (bad ? ` ${bad} file không thêm được.` : '');

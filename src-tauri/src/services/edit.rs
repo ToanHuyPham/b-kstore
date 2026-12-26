@@ -20,6 +20,7 @@ use super::books::{MAX_TITLE, ReadStatus};
 use super::bundle::Bundle;
 use super::import::{self, Kind, NewFile};
 use super::reader::live_document;
+use super::revisions::{self, Reason};
 use super::settings::{self, DRAFT_SAVE_SECONDS, MAX_FILE_MB, MIN_FREE_GB, TRASH_DAYS};
 use super::view::{self, Attached};
 use super::{Error, Library, text};
@@ -385,8 +386,7 @@ impl Library {
                 if s.is_new {
                     sql::delete_revision(&tx, s.base_revision_id)?;
                 } else {
-                    let place = format!("{} › {}", row.book_title, row.section_title);
-                    let expires_at = sql::retire_revision(&tx, s.base_revision_id, &row.title, &place, days)?;
+                    let expires_at = revisions::retire(&tx, &row, Reason::Edited, days)?;
                     old_revision = Some(OldRevision { id: s.base_revision_id, expires_at });
                 }
                 import::insert_revision(&tx, s.document_id, file, if s.is_new { "written" } else { "edited" }, content)?;

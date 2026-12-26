@@ -90,7 +90,8 @@ export class PdfPages {
     this.source = source;
     const { doc } = source;
     this.hooks.onCount(doc.numPages);
-    if (this.at.page > doc.numPages) this.at = { page: doc.numPages, ratio: 0 };
+    // Chỉ xảy ra khi vừa Thay file: chỗ cũ không còn thì về đầu (US-27).
+    if (this.at.page > doc.numPages) this.at = { page: 1, ratio: 0 };
     const page = await doc.getPage(this.at.page);
     if (this.destroyed) return;
     this.layout = new PageLayout(doc.numPages, sizeOf(page));

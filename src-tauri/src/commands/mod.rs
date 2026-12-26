@@ -17,6 +17,7 @@ use crate::platform::{Backdrop, LinkOpener, OfficeError, OfficePdf, Platform, Wi
 use crate::services::edit::{DraftImage, EditSession, Finished, NoteTarget};
 use crate::services::import::{self as import, Committed, ConvertFailure, Converted, ImportItem, ImportTarget, ItemState};
 use crate::services::layout::{Layout, ViewMode};
+use crate::services::revisions::{OldVersion, Restored};
 use crate::services::reader::{self, OpenedDocument, Position};
 use crate::services::{
     self, BookDetail, BookInput, BookSummary, Cell, Home, Library, LibrarySession, ReadStatus, Settings, SettingsChange,
@@ -334,20 +335,29 @@ pub fn settings_update(
 // Đọc (US-14 tới US-23).
 
 /// Mở Tài liệu để đọc: thông tin, Chỗ đang đọc, Trước và Tiếp. Trạng thái đọc thành Đang đọc.
+/// Có `revision_id` là đọc thử Bản cũ đó: không đổi Trạng thái đọc hay Chỗ đang đọc.
 #[tauri::command(async, rename_all = "snake_case")]
-pub fn document_open(ctx: State<'_, AppContext>, document_id: i64) -> Result<OpenedDocument, ApiError> {
-    ctx.with_library(|lib| lib.open_document(document_id))
+pub fn document_open(
+    ctx: State<'_, AppContext>,
+    document_id: i64,
+    revision_id: Option<i64>,
+) -> Result<OpenedDocument, ApiError> {
+    ctx.with_library(|lib| match revision_id {
+        None => lib.open_document(document_id),
+        Some(id) => lib.open_old_version(document_id, id),
+    })
 }
 
-/// Ghi Chỗ đang đọc. `finished` là đã ở cuối Tài liệu đủ lâu. Trả về Trạng thái đọc sau khi ghi.
+/// Ghi Chỗ đang đọc của bản `revision_id`; bản đó vừa bị thay thì không ghi gì. `finished` là đã ở cuối Tài liệu đủ lâu. Trả về Trạng thái đọc sau khi ghi.
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn reading_save(
     ctx: State<'_, AppContext>,
     document_id: i64,
+    revision_id: i64,
     position: Option<Position>,
     finished: bool,
 ) -> Result<ReadStatus, ApiError> {
-    ctx.with_library(|lib| lib.save_reading(document_id, position, finished))
+    ctx.with_library(|lib| lib.save_reading(document_id, revision_id, position, finished))
 }
 
 /// Đọc một khoảng dòng của một sheet (US-42): từ dòng `from`, đếm từ 0. `sheet` đếm từ 1.
@@ -514,16 +524,21 @@ pub fn import_cancel(ctx: State<'_, AppContext>, item_ids: Vec<String>) -> Resul
     })
 }
 
-/// Hộp thoại chọn file của Windows, chọn được nhiều file, chỉ hiện các loại app đọc được.
+/// Hộp thoại chọn file của Windows, chỉ hiện các loại app đọc được. `multiple` là chọn được nhiều file;
+/// Thay file thì chỉ chọn một.
 /// Bấm Hủy thì trả về danh sách trống.
-#[tauri::command(async)]
-pub fn import_pick(window: tauri::WebviewWindow) -> Vec<PathBuf> {
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn import_pick(window: tauri::WebviewWindow, multiple: bool) -> Vec<PathBuf> {
     let dialog = window
         .dialog()
         .file()
         .set_parent(&window)
         .add_filter("File BookStore đọc được", import::ACCEPTED_EXTENSIONS);
-    let picked = dialog.blocking_pick_files().unwrap_or_default();
+    let picked = if multiple {
+        dialog.blocking_pick_files().unwrap_or_default()
+    } else {
+        dialog.blocking_pick_file().into_iter().collect()
+    };
     picked.into_iter().filter_map(|f| f.into_path().ok()).collect()
 }
 
@@ -609,4 +624,18 @@ pub fn edit_finish(
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn edit_discard(ctx: State<'_, AppContext>, session_id: String) -> Result<(), ApiError> {
     ctx.with_library(|lib| lib.discard_edit(&session_id))
+}
+
+// Bản cũ (US-41).
+
+/// Danh sách Bản cũ của một Tài liệu, bản vừa bị thay đứng đầu.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn revisions_list(ctx: State<'_, AppContext>, document_id: i64) -> Result<Vec<OldVersion>, ApiError> {
+    ctx.with_library(|lib| lib.old_versions(document_id))
+}
+
+/// Dùng lại một Bản cũ: bản đang dùng thành Bản cũ. Khôi phục Sách, Mục, Tài liệu thêm ở ticket 23.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn trash_restore(ctx: State<'_, AppContext>, trash_id: i64) -> Result<Restored, ApiError> {
+    ctx.with_library(|lib| lib.restore_trash(trash_id))
 }

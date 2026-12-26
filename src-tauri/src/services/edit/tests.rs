@@ -35,7 +35,7 @@ impl Fixture {
     fn add(&mut self, name: &str, bytes: &[u8]) -> i64 {
         let path = self.dir.path().join(name);
         std::fs::write(&path, bytes).unwrap();
-        let items = self.lib.import_begin(ImportTarget { section_id: self.section_id }, &[path]).unwrap();
+        let items = self.lib.import_begin(ImportTarget::SectionId(self.section_id), &[path]).unwrap();
         self.lib.import_commit(items[0].item_id.as_ref().unwrap(), true, None, None).unwrap().document.id
     }
 
@@ -296,7 +296,7 @@ fn file_xuong_dong_kieu_windows_thi_giu_kieu_do() {
     let mut f = Fixture::new();
     let id = f.add("a.txt", b"mot\r\nhai\r\nba");
     f.lib.open_document(id).unwrap();
-    f.lib.save_reading(id, Some(Position { char_offset: Some(5), ..Default::default() }), false).unwrap();
+    f.lib.save_reading_now(id, Some(Position { char_offset: Some(5), ..Default::default() }), false).unwrap();
     let s = f.lib.begin_edit(id).unwrap();
     assert_eq!((s.body.as_str(), s.char_offset), ("mot\nhai\nba", Some(4)));
     f.lib.finish_edit(&s.session_id, "a", Some("mot\nhai\nbon"), Some(8)).unwrap();

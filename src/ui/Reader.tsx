@@ -8,6 +8,7 @@ import {
   linkOpen,
   readingSetView,
   settingsUpdate,
+  trashRestore,
   type OpenedDocument,
   type Position,
   type ReadStatus,
@@ -17,14 +18,20 @@ import {
 import { Icon, STATUS_LABEL, StatusIcon } from './icons';
 import { ImageView } from './ImageView';
 import { MediaView } from './MediaView';
+import { dateTime, daysLeft, OldVersions } from './OldVersions';
 import { PdfView } from './PdfView';
 import { ReadingFrame } from './ReadingFrame';
 import { SheetView } from './SheetView';
 import { ReadingSession } from './read/session';
 import { TextPositions } from './read/textPositions';
+import { fileSize } from './text';
 
 type Props = {
   documentId: number;
+  /** Đọc thử Bản cũ này thay vì bản đang dùng (US-41). */
+  revisionId?: number;
+  /** Câu báo hiện ngay lúc mở, ví dụ sau khi dùng lại Bản cũ. */
+  startNotice?: string;
   settings: Settings;
   crumb: ReactNode;
   /** Mở Tài liệu khác trong cùng Sách. */
@@ -35,6 +42,12 @@ type Props = {
   onEdit: () => Promise<void>;
   /** Viết một Bài viết mới ngay sau Tài liệu đang đọc. */
   onNote: () => Promise<void>;
+  /** Chọn file để Thay file của Tài liệu đang đọc. */
+  onReplace: (title: string) => Promise<void>;
+  /** Đang thêm hay thay file khác nên chưa Thay file được. */
+  importing: boolean;
+  /** Đọc thử một Bản cũ, hoặc `null` để về bản đang dùng. */
+  onVersion: (revisionId: number | null, notice?: string) => void;
   onSettings: () => void;
   onSettingsChanged: (settings: Settings) => void;
   /** Trạng thái đọc hay Chỗ đang đọc vừa đổi: đọc lại Mục lục và danh sách Sách. */
@@ -50,12 +63,14 @@ type Content = { kind: 'text'; html: string } | { kind: 'pdf'; url: string } | {
 
 /** Màn hình Đọc: cột giữa và cột phải (US-14, US-16, US-17, US-18, US-19, US-20, US-23, US-42, US-43, US-44, US-45). Mỗi Tài liệu dựng lại từ đầu. */
 export function Reader(props: Props) {
-  const { documentId, settings, crumb, onOpen, onBook, onEdit, onNote, onSettings, onSettingsChanged, onChanged, flush, children } = props;
+  const { documentId, revisionId, startNotice, settings, crumb, onOpen, onBook, onEdit, onNote, onReplace, importing, onVersion, onSettings, onSettingsChanged, onChanged, flush, children } = props;
   const [doc, setDoc] = useState<OpenedDocument | null>(null);
   const [content, setContent] = useState<Content | null>(null);
   const [status, setStatus] = useState<ReadStatus>('unread');
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(startNotice ?? null);
+  const [listing, setListing] = useState(false);
+  const [restoring, setRestoring] = useState(false);
   const [hovered, setHovered] = useState<string | null>(null);
   const [headings, setHeadings] = useState<Heading[]>([]);
   const session = useRef<ReadingSession | null>(null);
@@ -68,7 +83,7 @@ export function Reader(props: Props) {
   useEffect(() => {
     let alive = true;
     const fail = (e: ApiError) => alive && setError(e.message);
-    documentOpen(documentId).then(async (d) => {
+    documentOpen(documentId, revisionId ?? null).then(async (d) => {
       if (!alive) return;
       setDoc(d);
       setStatus(d.status);
@@ -77,15 +92,18 @@ export function Reader(props: Props) {
         setContent({ kind: 'none', message: 'File gốc của Tài liệu này không còn hoặc đã hỏng. Hãy lấy lại từ backup.' });
         return;
       }
-      const s = new ReadingSession(documentId, d.status, {
-        onStatus: (next) => {
-          if (alive) setStatus(next);
-          changed.current();
-        },
-        onError: fail,
-      });
-      session.current = s;
-      flush.current = () => s.flush();
+      // Đọc thử Bản cũ thì không ghi Chỗ đang đọc, không tự đổi Trạng thái đọc.
+      if (!d.old_version) {
+        const s = new ReadingSession(documentId, d.revision_id, d.status, {
+          onStatus: (next) => {
+            if (alive) setStatus(next);
+            changed.current();
+          },
+          onError: fail,
+        });
+        session.current = s;
+        flush.current = () => s.flush();
+      }
       try {
         const next = await loadContent(d);
         if (alive) setContent(next);
@@ -100,7 +118,7 @@ export function Reader(props: Props) {
       void session.current?.close().then(() => changed.current());
       session.current = null;
     };
-  }, [documentId, flush]);
+  }, [documentId, revisionId, flush]);
 
   // Cho phím mũi tên, Page Down cuộn được ngay, không phải bấm vào nội dung trước.
   useEffect(() => scroller.current?.focus({ preventScroll: true }), []);
@@ -125,7 +143,7 @@ export function Reader(props: Props) {
     const next = { ...doc, view_mode, position };
     try {
       await session.current?.flush();
-      await readingSetView(doc.id, view_mode);
+      if (!doc.old_version) await readingSetView(doc.id, view_mode);
       const shown = await loadContent(next);
       session.current?.atEnd(false);
       lastPart.current = true;
@@ -146,7 +164,7 @@ export function Reader(props: Props) {
     // Đang gõ chữ hay đang mở hộp thoại thì phím này là của chỗ đó.
     if (document.querySelector('[role="dialog"]') || (e.target as Element | null)?.closest?.('input, textarea')) return;
     e.preventDefault();
-    if (!doc) return;
+    if (!doc || doc.old_version) return;
     if (e.key === 'ArrowLeft') doc.previous && onOpen(doc.previous.id);
     else if (doc.next) onOpen(doc.next.id);
     else onBook();
@@ -168,7 +186,27 @@ export function Reader(props: Props) {
       setNotice((e as ApiError).message);
     }
   };
-  const writeButtons = doc && (
+
+  /** Dùng lại Bản cũ đang đọc thử. */
+  async function restore() {
+    if (!doc?.old_version) return;
+    setRestoring(true);
+    try {
+      const { lost_bookmarks } = await trashRestore(doc.old_version.trash_id);
+      const lost = lost_bookmarks ? ` ${lost_bookmarks} Bookmark không còn đúng vị trí.` : '';
+      onVersion(null, `Đã dùng lại bản này. Bản vừa rồi nằm trong Bản cũ.${lost}`);
+    } catch (e) {
+      setNotice((e as ApiError).message);
+      setRestoring(false);
+    }
+  }
+  const old = doc?.old_version;
+  const replace = () => {
+    setListing(false);
+    if (doc) void onReplace(doc.title).catch((e: ApiError) => setNotice(e.message));
+  };
+
+  const writeButtons = doc && !old && (
     <div className="write-acts">
       {!doc.damaged && (doc.kind === 'md' || doc.kind === 'txt') && (
         <button type="button" title="Sửa Tài liệu này" onClick={() => void write(onEdit)}>
@@ -180,10 +218,25 @@ export function Reader(props: Props) {
         <Icon name="plus" />
         <span>Viết mới</span>
       </button>
+      <button type="button" title="Xem và lấy lại Bản cũ của Tài liệu này" onClick={() => setListing(true)}>
+        <Icon name="undo" />
+        <span>Bản cũ</span>
+      </button>
+      {wide && (
+        <button
+          type="button"
+          disabled={importing}
+          title={importing ? 'Đang thêm file. Hãy chờ xong rồi Thay file.' : 'Chọn một file để thay cho file đang dùng'}
+          onClick={replace}
+        >
+          <Icon name="swap" />
+          <span>Thay file…</span>
+        </button>
+      )}
     </div>
   );
 
-  const statusPicker = doc && !doc.damaged && (
+  const statusPicker = doc && !doc.damaged && !old && (
     <div className="status-pick" role="radiogroup" aria-label="Trạng thái đọc">
       {(['unread', 'reading', 'done'] as const).map((s) => (
         <button
@@ -234,6 +287,22 @@ export function Reader(props: Props) {
             <Icon name="text" />
           </button>
         </div>
+        {old && (
+          <div className="old-bar" role="note">
+            <p>
+              <b>Bạn đang xem Bản cũ</b>
+              <span>
+                Bị thay lúc {dateTime(old.replaced_at)}. {daysLeft(old.expires_at)}.
+              </span>
+            </p>
+            <button type="button" onClick={() => onVersion(null)}>
+              Về bản đang dùng
+            </button>
+            <button type="button" className="primary" disabled={restoring} onClick={() => void restore()}>
+              Dùng lại bản này
+            </button>
+          </div>
+        )}
         <div className="scroll read" ref={scroller} tabIndex={-1} onScroll={content && content.kind !== 'none' && content.kind !== 'media' ? checkEnd : undefined}>
           {error && <Alert message={error} />}
           {doc?.had_script && content?.kind === 'text' && (
@@ -311,7 +380,7 @@ export function Reader(props: Props) {
             />
           )}
           {content?.kind === 'none' && <Alert message={content.message} />}
-          {doc && (content || error) && (
+          {doc && !old && (content || error) && (
             <nav className="doc-ends" aria-label="Tài liệu trước và sau">
               <button
                 type="button"
@@ -346,6 +415,15 @@ export function Reader(props: Props) {
           </div>
         )}
         {children}
+        {listing && (
+          <OldVersions
+            documentId={documentId}
+            importing={importing}
+            onOpen={onVersion}
+            onReplace={replace}
+            onClose={() => setListing(false)}
+          />
+        )}
       </main>
       {wide && (
         <aside className="info" aria-label="Thông tin Tài liệu">
@@ -520,12 +598,6 @@ function scrollToElement(box: HTMLElement, el: Element) {
   if (!frame) return;
   const top = frame.getBoundingClientRect().top + el.getBoundingClientRect().top - box.getBoundingClientRect().top;
   box.scrollTop += top - 12;
-}
-
-function fileSize(bytes: number): string {
-  const [n, unit] =
-    bytes >= 1024 ** 2 ? [bytes / 1024 ** 2, 'MB'] : bytes >= 1024 ? [bytes / 1024, 'KB'] : [bytes, 'byte'];
-  return `${n.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} ${unit}`;
 }
 
 /** Đủ rộng để hiện cột phải, theo docs/giao-dien.md. */

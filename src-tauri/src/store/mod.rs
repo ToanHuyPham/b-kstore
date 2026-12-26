@@ -4,6 +4,7 @@ pub mod books;
 pub mod edit;
 pub mod import;
 pub mod reader;
+pub mod revisions;
 pub mod settings;
 
 use std::path::{Path, PathBuf};
@@ -35,6 +36,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0002-books.sql"),
     include_str!("migrations/0003-import.sql"),
     include_str!("migrations/0004-edit.sql"),
+    include_str!("migrations/0005-revisions.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]

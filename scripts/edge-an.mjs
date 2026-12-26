@@ -1,7 +1,7 @@
 /**
  * Mở app trên Edge chạy ẩn, cùng nhân với WebView2, để kiểm giao diện bằng trình duyệt thật.
  * Không mở cửa sổ, không cần Rust: command và `bookdoc://` là giả. Trang chạy với đúng CSP của bản phát hành.
- * Dùng ở các script thu-man-hinh-doc, thu-doc-pdf, thu-html, thu-bang-tinh-epub, thu-viet. Cần `dist/`, tức chạy `npm run build` trước.
+ * Dùng ở các script thu-man-hinh-doc, thu-doc-pdf, thu-html, thu-bang-tinh-epub, thu-viet, thu-ban-cu. Cần `dist/`, tức chạy `npm run build` trước.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -38,16 +38,18 @@ function fakeTauri(docs) {
     tags_list: () => [],
     document_open: (st, a) => {
       const i = docs.findIndex((d) => d.id === a.document_id);
-      st.status[a.document_id] ??= 'reading';
+      const old = olds(st, a.document_id).find((o) => o.revision_id === a.revision_id) ?? null;
+      if (!old) st.status[a.document_id] ??= 'reading';
       return {
-        ...docs[i], book_id: 1, book_title: 'Học Docker', section_title: 'Cơ bản', revision_id: docs[i].id, file_name: 'a', page_count: docs[i].page_count ?? null,
-        size_bytes: 1000, added_at: '2026-12-25T00:00:00Z', status: st.status[a.document_id], position: st.pos[a.document_id] ?? {},
+        ...docs[i], book_id: 1, book_title: 'Học Docker', section_title: 'Cơ bản', revision_id: old?.revision_id ?? st.used?.[a.document_id] ?? docs[i].id, old_version: old, file_name: 'a', page_count: docs[i].page_count ?? null,
+        size_bytes: 1000, added_at: '2026-12-25T00:00:00Z', status: st.status[a.document_id], position: old ? {} : (st.pos[a.document_id] ?? {}),
         had_script: docs[i].had_script ?? false, previous: near(docs[i - 1]), next: near(docs[i + 1]), damaged: false, sheets: docs[i].sheets ?? [], modes: docs[i].modes ?? [],
         view_mode: st.view?.[a.document_id] ?? docs[i].modes?.[0] ?? null,
       };
     },
     reading_save: (st, a) => {
-      if (a.position) st.pos[a.document_id] = a.position;
+      // Như Rust: bản vừa bị thay thì vị trí tới muộn không ghi.
+      if (a.position && a.revision_id === (st.used?.[a.document_id] ?? a.document_id)) st.pos[a.document_id] = a.position;
       if (a.finished) st.status[a.document_id] = 'done';
       return st.status[a.document_id];
     },
@@ -61,6 +63,26 @@ function fakeTauri(docs) {
     },
     reading_set_view: (st, a) => void ((st.view ??= {})[a.document_id] = a.mode),
     link_open: () => null,
+    // Bản cũ: `olds` nằm sẵn trong `docs`; dùng lại thì đổi chỗ với bản đang dùng.
+    revisions_list: (st, a) => olds(st, a.document_id),
+    trash_restore: (st, a) => {
+      const d = docs.find((x) => olds(st, x.id).some((o) => o.trash_id === a.trash_id));
+      const list = olds(st, d.id);
+      const back = list.find((o) => o.trash_id === a.trash_id);
+      const now = { ...back, revision_id: st.used?.[d.id] ?? d.id, trash_id: 9000 + list.length, reason: 'restored', replaced_at: new Date().toISOString() };
+      (st.olds ??= {})[d.id] = [now, ...list.filter((o) => o !== back)];
+      (st.used ??= {})[d.id] = back.revision_id;
+      delete st.pos[d.id];
+      return { document_id: d.id, lost_bookmarks: 0 };
+    },
+    import_pick: () => ['C:\\Tai\\moi.md'],
+    import_begin: () => ({ items: [{ item_id: 'i1', file_name: 'moi.md', kind: 'md', state: 'ready', found_in: null, in_trash: false, error: null }] }),
+    import_commit: (st) => {
+      const { document_id } = st.calls.findLast(([c]) => c === 'import_begin')[1].target;
+      (st.used ??= {})[document_id] = 800;
+      delete st.pos[document_id];
+      return { document: { id: document_id }, lost_bookmarks: 0, missing_images: [] };
+    },
     // Viết: `body` nằm sẵn trong `docs`, bấm Xong thì chỉ ghi lại lời gọi.
     note_create: () => {
       docs.push({ id: 900, title: 'Chưa đặt tên', kind: 'md', body: '' });
@@ -77,6 +99,7 @@ function fakeTauri(docs) {
     },
     edit_discard: () => null,
   };
+  const olds = (st, id) => st.olds?.[id] ?? docs.find((d) => d.id === id)?.olds ?? [];
   let images = 0;
   const session = (d, char_offset, is_new) => ({
     session_id: `s${d.id}`, document_id: d.id, book_id: 1, book_title: 'Học Docker', section_title: 'Cơ bản', kind: d.kind, is_new, title: is_new ? '' : d.title,

@@ -306,7 +306,7 @@ async function verify() {
   for (const width of [900, 480]) {
     await send('Emulation.setDeviceMetricsOverride', { width, height: 820, deviceScaleFactor: 1, mobile: false });
     await sleep(500);
-    check(`${width} px: có cả nút chế độ xem, thanh trên vẫn không tràn`, await fits());
+    check(`${width} px: có cả nút chế độ xem, thanh trên vẫn không tràn`, await fits(), await js(() => [...document.querySelectorAll('.top, .top > *')].map((e) => `${e.className} ${e.scrollWidth}/${e.clientWidth}`)));
     await shot(`word-${width}`);
   }
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false });

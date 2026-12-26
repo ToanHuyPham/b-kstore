@@ -35,3 +35,9 @@ export function fold(s: string): string {
     .replace(/[đĐ]/g, 'd')
     .toLocaleLowerCase('vi');
 }
+
+export function fileSize(bytes: number): string {
+  const [n, unit] =
+    bytes >= 1024 ** 2 ? [bytes / 1024 ** 2, 'MB'] : bytes >= 1024 ? [bytes / 1024, 'KB'] : [bytes, 'byte'];
+  return `${n.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} ${unit}`;
+}

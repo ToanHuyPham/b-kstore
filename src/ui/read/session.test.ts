@@ -12,7 +12,7 @@ beforeEach(() => {
 });
 afterEach(() => void vi.useRealTimers());
 
-const session = () => new ReadingSession(1, 'reading', { onStatus: vi.fn(), onError: vi.fn() });
+const session = () => new ReadingSession(1, 81, 'reading', { onStatus: vi.fn(), onError: vi.fn() });
 
 it('ghi một lần, trong vòng 2 giây sau khi ngừng cuộn', async () => {
   const s = session();

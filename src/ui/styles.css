@@ -1286,6 +1286,10 @@ input.inline.h {
 .center.lib {
   position: relative;
 }
+/* Có thêm dòng "Bạn đang xem Bản cũ" giữa thanh trên và vùng cuộn */
+.center.lib:has(> .old-bar) {
+  grid-template-rows: 52px auto minmax(0, 1fr);
+}
 .scroll.read {
   padding: 24px 24px 48px;
   overflow-anchor: none; /* app tự giữ đúng đoạn đang đọc */
@@ -2082,8 +2086,14 @@ img.ProseMirror-separator {
   flex: none;
   gap: 8px;
 }
+.info .write-acts {
+  flex-wrap: wrap;
+}
 .info .write-acts button {
-  flex: 1;
+  flex: 1 1 40%;
+  gap: 6px;
+  padding-inline: 10px;
+  white-space: nowrap;
 }
 .top .write-acts {
   gap: 0;
@@ -2095,6 +2105,59 @@ img.ProseMirror-separator {
 }
 .top .write-acts span {
   display: none;
+}
+
+/* Bản cũ (US-41) */
+.old-bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--line);
+  background: var(--warning);
+}
+.old-bar p {
+  flex: 1 1 240px;
+  margin: 0;
+}
+.old-bar span {
+  display: block;
+  font-size: 13px;
+}
+.olds {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.olds li + li {
+  border-top: 1px solid var(--line);
+}
+.olds button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  width: 100%;
+  padding: 10px 8px;
+  border: 0;
+  background: none;
+  line-height: 1.4;
+  text-align: left;
+}
+.olds button:hover {
+  background: var(--soft);
+}
+.olds span,
+.olds small:last-child {
+  text-align: right;
+}
+.olds span {
+  font-size: 13px;
+}
+.olds small {
+  overflow-wrap: anywhere;
+  color: var(--muted);
 }
 
 .choices {
@@ -2123,6 +2186,13 @@ img.ProseMirror-separator {
   }
 }
 
+/* Word, Excel ở Đúng bố cục có nhiều nút nhất: dưới 1180 px bỏ số phần trăm để còn chỗ */
+@media (max-width: 1179px) {
+  .top:has(> .modes) .zoom {
+    display: none;
+  }
+}
+
 /* Cửa sổ hẹp: Reader bỏ cột phải dưới 1180 px, cột trái ẩn dưới 820 px. */
 @media (max-width: 819px) {
   .app,
@@ -2134,6 +2204,10 @@ img.ProseMirror-separator {
   }
 }
 @media (max-width: 599px) {
+  .top {
+    gap: 2px;
+    padding: 0 8px;
+  }
   .zoom {
     display: none;
   }

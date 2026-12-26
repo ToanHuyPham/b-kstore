@@ -46,7 +46,7 @@ impl Fixture {
     }
 
     fn begin(&mut self, paths: &[PathBuf]) -> Vec<ImportItem> {
-        self.lib.import_begin(ImportTarget { section_id: self.section_id }, paths).unwrap()
+        self.lib.import_begin(ImportTarget::SectionId(self.section_id), paths).unwrap()
     }
 
     fn begin_one(&mut self, name: &str, bytes: &[u8]) -> ImportItem {
@@ -214,7 +214,7 @@ fn file_cua_nguoi_dung_giu_nguyen_file_goc_la_ban_chep_chi_doc() {
 fn qua_100_file_thi_bao_va_chua_them_file_nao() {
     let mut f = Fixture::new();
     let paths: Vec<PathBuf> = (0..101).map(|i| f.file(&format!("{i}.md"), b"x")).collect();
-    match f.lib.import_begin(ImportTarget { section_id: f.section_id }, &paths) {
+    match f.lib.import_begin(ImportTarget::SectionId(f.section_id), &paths) {
         Err(Error::TooManyFiles { max: 100, count: 101 }) => {}
         other => panic!("cần TooManyFiles, nhận {other:?}"),
     }
@@ -262,12 +262,12 @@ fn muc_khong_co_hoac_trong_thung_rac_thi_khong_nhan_file() {
     let mut f = Fixture::new();
     let path = f.file("a.md", b"a");
     assert!(matches!(
-        f.lib.import_begin(ImportTarget { section_id: 999 }, std::slice::from_ref(&path)),
+        f.lib.import_begin(ImportTarget::SectionId(999), std::slice::from_ref(&path)),
         Err(Error::SectionNotFound(999))
     ));
     let other = f.lib.create_section(f.book_id, "Nâng cao").unwrap().sections[1].id;
     f.lib.delete_section(other).unwrap();
-    assert!(matches!(f.lib.import_begin(ImportTarget { section_id: other }, &[path]), Err(Error::ItemInTrash)));
+    assert!(matches!(f.lib.import_begin(ImportTarget::SectionId(other), &[path]), Err(Error::ItemInTrash)));
 }
 
 #[test]
@@ -491,7 +491,7 @@ fn file_chi_con_trong_thung_rac_thi_bao_dang_o_trong_thung_rac() {
     let other = f.lib.create_section(f.book_id, "Cũ").unwrap().sections[1].id;
     let item = {
         let path = f.file("a.md", b"x");
-        f.lib.import_begin(ImportTarget { section_id: other }, &[path]).unwrap().pop().unwrap()
+        f.lib.import_begin(ImportTarget::SectionId(other), &[path]).unwrap().pop().unwrap()
     };
     f.commit(&item, false).unwrap();
     f.lib.delete_section(other).unwrap();
@@ -557,7 +557,7 @@ fn muc_vao_thung_rac_trong_luc_them_thi_bao_va_khong_de_lai_file() {
     let mut f = Fixture::new();
     let other = f.lib.create_section(f.book_id, "Nâng cao").unwrap().sections[1].id;
     let path = f.file("a.md", b"a");
-    let item = f.lib.import_begin(ImportTarget { section_id: other }, &[path]).unwrap().pop().unwrap();
+    let item = f.lib.import_begin(ImportTarget::SectionId(other), &[path]).unwrap().pop().unwrap();
     f.lib.delete_section(other).unwrap();
 
     assert!(matches!(f.commit(&item, false), Err(Error::ItemInTrash)));

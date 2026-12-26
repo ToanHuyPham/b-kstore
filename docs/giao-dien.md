@@ -61,4 +61,4 @@ Hai font đóng gói kèm app, vì app không dùng mạng.
 - Mỗi màn hình chỉ có một nút màu nhấn.
 - Trạng thái đọc luôn có hình kèm theo, không chỉ dựa vào màu: vòng rỗng, nửa vòng, dấu tích.
 - Bản tối không đổi màu PDF, slide, ảnh và HTML.
-- Cửa sổ hẹp hơn 1180 px thì ẩn cột phải; các nút Sửa, Viết mới, Bản cũ lên thanh trên cùng. Hẹp hơn 820 px thì ẩn luôn cột trái.
+- Cửa sổ hẹp hơn 1180 px thì ẩn cột phải; các nút Sửa, Viết mới, Bản cũ lên thanh trên cùng. Thay file lúc đó nằm trong hộp Bản cũ. Hẹp hơn 820 px thì ẩn luôn cột trái.

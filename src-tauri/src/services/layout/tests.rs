@@ -53,7 +53,7 @@ impl Fixture {
     fn begin(&mut self, sample: &str) -> ImportItem {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"));
         let path = ["tests/mau-office", "mau"].map(|d| root.join(d).join(sample)).into_iter().find(|p| p.is_file()).unwrap();
-        self.lib.import_begin(ImportTarget { section_id: self.section_id }, &[path]).unwrap().pop().unwrap()
+        self.lib.import_begin(ImportTarget::SectionId(self.section_id), &[path]).unwrap().pop().unwrap()
     }
 
     fn accepted(&mut self, sample: &str) -> String {
@@ -178,9 +178,9 @@ fn word_co_hai_che_do_nho_che_do_da_chon_va_cho_dang_doc_cua_tung_che_do() {
     assert_eq!((opened.modes, opened.view_mode), (vec![ViewMode::Flow, ViewMode::Layout], Some(ViewMode::Flow)), "mặc định Dễ đọc");
     assert!(f.lib.view_html(opened.revision_id).unwrap().unwrap().contains("Chữ"));
 
-    f.lib.save_reading(id, Some(Position { char_offset: Some(2), ..Default::default() }), false).unwrap();
+    f.lib.save_reading_now(id, Some(Position { char_offset: Some(2), ..Default::default() }), false).unwrap();
     f.lib.set_view_mode(id, ViewMode::Layout).unwrap();
-    f.lib.save_reading(id, Some(Position { page_no: Some(4), ratio: Some(0.5), ..Default::default() }), false).unwrap();
+    f.lib.save_reading_now(id, Some(Position { page_no: Some(4), ratio: Some(0.5), ..Default::default() }), false).unwrap();
     let again = f.lib.open_document(id).unwrap();
     assert_eq!(again.view_mode, Some(ViewMode::Layout));
     assert_eq!((again.position.page_no, again.position.char_offset), (Some(4), Some(2)));
@@ -194,13 +194,13 @@ fn bang_tinh_doi_che_do_thi_quen_cho_cu_vi_sheet_khac_trang() {
     assert_eq!(opened.modes, [ViewMode::Flow, ViewMode::Layout]);
     assert!(!opened.sheets.is_empty());
     let at = Position { page_no: Some(1), ratio: Some(0.25), ..Default::default() };
-    f.lib.save_reading(id, Some(at), false).unwrap();
+    f.lib.save_reading_now(id, Some(at), false).unwrap();
     f.lib.set_view_mode(id, ViewMode::Flow).unwrap();
     assert_eq!(f.lib.open_document(id).unwrap().position, at, "chọn lại đúng chế độ đang dùng thì không mất gì");
     f.lib.set_view_mode(id, ViewMode::Layout).unwrap();
     assert_eq!(f.lib.open_document(id).unwrap().position, Position::default());
     // Nút Đọc tiếp không được ghi "Sheet 7/3" từ số Trang của bản PDF.
-    f.lib.save_reading(id, Some(Position { page_no: Some(7), ..Default::default() }), false).unwrap();
+    f.lib.save_reading_now(id, Some(Position { page_no: Some(7), ..Default::default() }), false).unwrap();
     let next = f.lib.home().unwrap().continue_reading.unwrap();
     assert_eq!((next.page_no, next.page_count), (None, None));
 }
@@ -227,7 +227,7 @@ fn csv_pdf_md_khong_can_office() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("a.csv");
     std::fs::write(&path, "a,b\n1,2\n").unwrap();
-    let item = f.lib.import_begin(ImportTarget { section_id: f.section_id }, &[path]).unwrap().pop().unwrap();
+    let item = f.lib.import_begin(ImportTarget::SectionId(f.section_id), &[path]).unwrap().pop().unwrap();
     assert!(f.lib.layout_plan(&item.item_id.unwrap()).unwrap().is_none());
     assert!(view_modes("pdf", "a.pdf", false).is_empty());
 }
@@ -247,7 +247,7 @@ fn pptx_co_password_hay_sai_loai_thi_tu_choi_truoc_khi_goi_office() {
     ] {
         let path = dir.path().join(to);
         std::fs::copy(samples.join(from), &path).unwrap();
-        let item = f.lib.import_begin(ImportTarget { section_id: f.section_id }, &[path]).unwrap().pop().unwrap();
+        let item = f.lib.import_begin(ImportTarget::SectionId(f.section_id), &[path]).unwrap().pop().unwrap();
         match item.state {
             ItemState::Rejected(Error::FileTypeMismatch { expected: e }) => assert_eq!(e, expected, "{from} → {to}"),
             other => panic!("{from} → {to}: {other:?}"),
@@ -276,7 +276,7 @@ fn doc_ppt_co_password_thi_bao_ngay() {
         s.flush().unwrap();
         drop(s);
         drop(package);
-        let item = f.lib.import_begin(ImportTarget { section_id: f.section_id }, &[path]).unwrap().pop().unwrap();
+        let item = f.lib.import_begin(ImportTarget::SectionId(f.section_id), &[path]).unwrap().pop().unwrap();
         assert!(matches!(item.state, ItemState::Rejected(Error::FilePassword)), "{name}: {:?}", item.state);
     }
 }

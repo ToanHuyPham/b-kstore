@@ -14,3 +14,5 @@ FTS5, hàm bỏ dấu dùng chung cho chữ và từ khóa, đoạn trích từ 
 - Gõ "cau hinh" ra "cấu hình", kết quả đúng dấu xếp trước.
 
 ## Comments
+
+**2026-12-26, từ ticket 18.** `doc_texts` có cả chữ của Bản cũ. Tìm kiếm chỉ lấy bản có `revisions.trash_id IS NULL`.

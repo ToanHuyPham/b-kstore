@@ -151,8 +151,11 @@ export type ImportedDocument = {
 /** Mỗi lần thêm tối đa bấy nhiêu file, như `max_files_per_import` của Rust. */
 export const MAX_FILES_PER_IMPORT = 100;
 
-export const importBegin = (sectionId: number, paths: string[]) =>
-  call<{ items: ImportItem[] }>('import_begin', { target: { section_id: sectionId }, paths });
+/** Nơi nhận file: thêm vào cuối một Mục, hoặc Thay file của một Tài liệu. */
+export type ImportTarget = { section_id: number } | { document_id: number };
+
+export const importBegin = (target: ImportTarget, paths: string[]) =>
+  call<{ items: ImportItem[] }>('import_begin', { target, paths });
 /**
  * Nhờ Office trên máy tạo bản PDF của file đã nhận, tối đa 60 giây. `ready` là đã có PDF ở `importLayoutUrl`;
  * `note` là vì sao không có, file vẫn thêm được. .doc, .pptx, .ppt mà không tạo được thì ném lỗi và file bị bỏ.
@@ -173,8 +176,8 @@ export const importCommit = (
   });
 /** Bỏ các file đã nhận mà chưa ghi. */
 export const importCancel = (itemIds: string[]) => call<null>('import_cancel', { item_ids: itemIds });
-/** Hộp thoại chọn file của Windows, chỉ hiện các loại app đọc được. Bấm Hủy thì trả về danh sách trống. */
-export const importPick = () => call<string[]>('import_pick');
+/** Hộp thoại chọn file của Windows, chỉ hiện các loại app đọc được. `multiple` là chọn được nhiều file. Bấm Hủy thì trả về danh sách trống. */
+export const importPick = (multiple: boolean) => call<string[]>('import_pick', { multiple });
 
 // Đọc (US-14 tới US-23)
 
@@ -218,10 +221,14 @@ export type OpenedDocument = {
   /** Các chế độ xem của Word, Excel, PowerPoint. Loại khác thì trống. */
   modes: ViewMode[];
   view_mode: ViewMode | null;
+  /** Có khi đang đọc thử một Bản cũ. */
+  old_version: OldVersion | null;
 };
 
 /** Mở Tài liệu: Trạng thái đọc thành Đang đọc, trừ khi đã là Đã đọc. */
-export const documentOpen = (documentId: number) => call<OpenedDocument>('document_open', { document_id: documentId });
+/** `revisionId` là đọc thử Bản cũ đó: không đổi Trạng thái đọc hay Chỗ đang đọc. */
+export const documentOpen = (documentId: number, revisionId: number | null) =>
+  call<OpenedDocument>('document_open', { document_id: documentId, revision_id: revisionId });
 /** `count` dòng của sheet thứ `sheet` (đếm từ 1), từ dòng `from` (đếm từ 0). Ô trống không có trong danh sách. */
 export const sheetRows = (revisionId: number, sheet: number, from: number, count: number) =>
   call<SheetCell[][]>('sheet_rows', { revision_id: revisionId, sheet, from, count });
@@ -229,8 +236,8 @@ export const sheetRows = (revisionId: number, sheet: number, from: number, count
 export const readingSetView = (documentId: number, mode: ViewMode) =>
   call<null>('reading_set_view', { document_id: documentId, mode });
 /** Ghi Chỗ đang đọc. `finished` là đã ở cuối đủ lâu. Trả về Trạng thái đọc sau khi ghi. */
-export const readingSave = (documentId: number, position: Position | null, finished: boolean) =>
-  call<ReadStatus>('reading_save', { document_id: documentId, position, finished });
+export const readingSave = (documentId: number, revisionId: number, position: Position | null, finished: boolean) =>
+  call<ReadStatus>('reading_save', { document_id: documentId, revision_id: revisionId, position, finished });
 export const readingSetStatus = (documentId: number, status: ReadStatus) =>
   call<ReadStatus>('reading_set_status', { document_id: documentId, status });
 // Viết và sửa trong app (US-37, US-38, US-39)
@@ -283,3 +290,23 @@ export const editDiscard = (sessionId: string) => call<null>('edit_discard', { s
 
 /** Mở link bằng app của Windows. Chỉ http, https, mailto; loại khác báo `LINK_BLOCKED`. */
 export const linkOpen = (url: string) => call<null>('link_open', { url });
+
+// Bản cũ (US-41)
+
+/** Một Bản cũ của Tài liệu. `reason` là vì sao nó bị thay. */
+export type OldVersion = {
+  revision_id: number;
+  trash_id: number;
+  kind: DocKind;
+  file_name: string;
+  size_bytes: number;
+  reason: 'edited' | 'office' | 'replaced' | 'restored';
+  replaced_at: string;
+  expires_at: string;
+};
+
+/** Các Bản cũ, bản vừa bị thay đứng đầu. */
+export const revisionsList = (documentId: number) => call<OldVersion[]>('revisions_list', { document_id: documentId });
+/** Dùng lại một Bản cũ: bản đang dùng thành Bản cũ. */
+export const trashRestore = (trashId: number) =>
+  call<{ document_id: number; lost_bookmarks: number }>('trash_restore', { trash_id: trashId });

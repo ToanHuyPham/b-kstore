@@ -9,12 +9,13 @@ use super::archive::Archive;
 use super::bundle::Bundle;
 use super::import::{self, Kind};
 use super::layout::{self, ViewMode};
+use super::revisions::OldVersion;
 use super::settings::{self, MAX_SHEET_ROWS};
 use super::sheet::{self, Cell, SheetInfo};
 use super::{Error, Library, view};
 use crate::files;
 use crate::store::reader::{self as sql, OpenRow};
-use crate::store::{Conn, books as books_sql, import as import_sql};
+use crate::store::{Conn, books as books_sql, import as import_sql, revisions as revisions_sql};
 
 /// Chỗ đang đọc. PDF, slide, bảng tính dùng `page_no` và `ratio` (độ cao trong Trang hay trong sheet); âm thanh, video dùng `time_ms`; loại khác dùng `char_offset`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
@@ -84,6 +85,8 @@ pub struct OpenedDocument {
     pub modes: Vec<ViewMode>,
     /// Chế độ đang dùng.
     pub view_mode: Option<ViewMode>,
+    /// Có khi đang đọc thử một Bản cũ.
+    pub old_version: Option<OldVersion>,
 }
 
 impl Library {
@@ -98,6 +101,29 @@ impl Library {
         }
         let docs = books_sql::documents(&tx, row.book_id)?;
         tx.commit()?;
+        self.opened(id, row, damaged, &docs, None)
+    }
+
+    /// Mở Bản cũ để đọc thử (US-41): Trạng thái đọc và Chỗ đang đọc không đổi, mở ra ở đầu.
+    pub fn open_old_version(&self, id: i64, revision_id: i64) -> Result<OpenedDocument, Error> {
+        let c = self.db.conn();
+        live_document(c, id)?;
+        let old = revisions_sql::old_revision(c, revision_id)?.filter(|r| r.document_id == id);
+        let old = old.ok_or(Error::RevisionNotFound(revision_id))?;
+        let row = sql::open_row(c, id, Some(revision_id))?.ok_or(Error::RevisionNotFound(revision_id))?;
+        let damaged = files::len(&files::original_path(&self.path, &row.blob_hash)).ok() != Some(row.size_bytes);
+        let docs = books_sql::documents(c, row.book_id)?;
+        self.opened(id, OpenRow { position: sql::Position::default(), ..row }, damaged, &docs, Some(old.into()))
+    }
+
+    fn opened(
+        &self,
+        id: i64,
+        row: OpenRow,
+        damaged: bool,
+        docs: &[books_sql::DocumentRow],
+        old_version: Option<OldVersion>,
+    ) -> Result<OpenedDocument, Error> {
         let at = docs.iter().position(|d| d.id == id).ok_or(Error::DocumentNotFound(id))?;
         let neighbor =
             |i: Option<usize>| i.and_then(|i| docs.get(i)).map(|d| Neighbor { id: d.id, title: d.title.clone() });
@@ -129,6 +155,7 @@ impl Library {
             sheets,
             view_mode: layout::current_mode(&modes, row.view_mode.as_deref()),
             modes,
+            old_version,
         })
     }
 
@@ -194,14 +221,23 @@ impl Library {
     }
 
     /// Ghi Chỗ đang đọc. `finished` là đã ở cuối Tài liệu đủ lâu, Trạng thái đọc thành Đã đọc.
-    /// Vừa đổi về Chưa đọc mà chưa mở lại thì không ghi gì.
-    pub fn save_reading(&mut self, id: i64, position: Option<Position>, finished: bool) -> Result<ReadStatus, Error> {
+    /// Vừa đổi về Chưa đọc mà chưa mở lại thì không ghi gì. `revision_id` là bản đang mở: không còn là bản đang dùng
+    /// thì cũng không ghi, vì vị trí của bản này không đúng với bản kia.
+    pub fn save_reading(&mut self, id: i64, revision_id: i64, position: Option<Position>, finished: bool) -> Result<ReadStatus, Error> {
         let position = position.map(checked).transpose()?;
         let tx = self.db.transaction()?;
-        live_document(&tx, id)?;
-        sql::save_position(&tx, id, position, finished)?;
+        if live_document(&tx, id)?.revision_id == revision_id {
+            sql::save_position(&tx, id, position, finished)?;
+        }
         tx.commit()?;
         self.read_status(id)
+    }
+
+    /// `save_reading` với bản đang dùng.
+    #[cfg(test)]
+    pub fn save_reading_now(&mut self, id: i64, position: Option<Position>, finished: bool) -> Result<ReadStatus, Error> {
+        let revision_id = live_document(self.db.conn(), id)?.revision_id;
+        self.save_reading(id, revision_id, position, finished)
     }
 
     /// Đổi Trạng thái đọc bằng tay. Về Chưa đọc thì xóa luôn Chỗ đang đọc.
@@ -236,7 +272,7 @@ fn checked(p: Position) -> Result<sql::Position, Error> {
 
 /// Tài liệu đang dùng: không có thì `DocumentNotFound`, nằm trong Thùng rác (kể cả theo Mục, Sách) thì `DocumentInTrash`.
 pub(super) fn live_document(c: &Conn, id: i64) -> Result<OpenRow, Error> {
-    let row = sql::open_row(c, id)?.ok_or(Error::DocumentNotFound(id))?;
+    let row = sql::open_row(c, id, None)?.ok_or(Error::DocumentNotFound(id))?;
     if row.in_trash { Err(Error::DocumentInTrash) } else { Ok(row) }
 }
 
@@ -292,12 +328,12 @@ mod tests {
         fn add(&mut self, section: usize, name: &str, bytes: &[u8]) -> i64 {
             let path = self.dir.path().join(name);
             std::fs::write(&path, bytes).unwrap();
-            let items = self.lib.import_begin(ImportTarget { section_id: self.sections[section] }, &[path]).unwrap();
+            let items = self.lib.import_begin(ImportTarget::SectionId(self.sections[section]), &[path]).unwrap();
             self.lib.import_commit(items[0].item_id.as_ref().unwrap(), true, None, None).unwrap().document.id
         }
 
         fn original(&self, id: i64) -> PathBuf {
-            let row = sql::open_row(self.lib.db.conn(), id).unwrap().unwrap();
+            let row = sql::open_row(self.lib.db.conn(), id, None).unwrap().unwrap();
             files::original_path(&self.lib.path, &row.blob_hash)
         }
 
@@ -338,12 +374,12 @@ mod tests {
         let id = f.docs[0];
         assert_eq!(f.status(id), ReadStatus::Unread);
         assert_eq!(f.lib.open_document(id).unwrap().status, ReadStatus::Reading);
-        assert_eq!(f.lib.save_reading(id, at_char(9), false).unwrap(), ReadStatus::Reading);
-        assert_eq!(f.lib.save_reading(id, at_char(20), true).unwrap(), ReadStatus::Done);
+        assert_eq!(f.lib.save_reading_now(id, at_char(9), false).unwrap(), ReadStatus::Reading);
+        assert_eq!(f.lib.save_reading_now(id, at_char(20), true).unwrap(), ReadStatus::Done);
         let again = f.lib.open_document(id).unwrap();
         assert_eq!((again.status, again.position.char_offset), (ReadStatus::Done, Some(20)));
         // Cuộn lên đọc lại cũng không mất Đã đọc.
-        assert_eq!(f.lib.save_reading(id, at_char(0), false).unwrap(), ReadStatus::Done);
+        assert_eq!(f.lib.save_reading_now(id, at_char(0), false).unwrap(), ReadStatus::Done);
     }
 
     #[test]
@@ -354,13 +390,13 @@ mod tests {
         assert!(f.lib.home().unwrap().continue_reading.is_none(), "đánh dấu bằng tay không phải là vừa đọc");
 
         f.lib.open_document(id).unwrap();
-        f.lib.save_reading(id, at_char(12), true).unwrap();
+        f.lib.save_reading_now(id, at_char(12), true).unwrap();
         assert_eq!(f.lib.set_read_status(id, ReadStatus::Reading).unwrap(), ReadStatus::Reading);
         assert_eq!(f.lib.open_document(id).unwrap().position.char_offset, Some(12));
 
         assert_eq!(f.lib.set_read_status(id, ReadStatus::Unread).unwrap(), ReadStatus::Unread);
         // Màn hình Đọc còn mở gửi vị trí tới muộn.
-        assert_eq!(f.lib.save_reading(id, at_char(12), true).unwrap(), ReadStatus::Unread);
+        assert_eq!(f.lib.save_reading_now(id, at_char(12), true).unwrap(), ReadStatus::Unread);
         assert_eq!(f.lib.open_document(id).unwrap().position, Position::default());
     }
 
@@ -381,14 +417,14 @@ mod tests {
         assert_eq!(f.lib.book(f.book_id).unwrap().last_document_id, Some(c));
 
         // Rời a để sang c: lần ghi của a tới muộn, Đọc tiếp vẫn là c.
-        f.lib.save_reading(a, at_char(3), false).unwrap();
+        f.lib.save_reading_now(a, at_char(3), false).unwrap();
         assert_eq!(f.lib.home().unwrap().continue_reading.unwrap().document_id, c);
 
         f.lib.delete_section(f.sections[2]).unwrap();
         assert_eq!(f.lib.home().unwrap().continue_reading.unwrap().document_id, a);
         assert_eq!(f.lib.book(f.book_id).unwrap().last_document_id, Some(a));
         assert!(matches!(f.lib.open_document(c), Err(Error::DocumentInTrash)));
-        assert!(matches!(f.lib.save_reading(c, None, false), Err(Error::DocumentInTrash)));
+        assert!(matches!(f.lib.save_reading_now(c, None, false), Err(Error::DocumentInTrash)));
         assert!(matches!(f.lib.open_document(999), Err(Error::DocumentNotFound(999))));
     }
 
@@ -404,7 +440,7 @@ mod tests {
             Position { time_ms: Some(-1), ..Default::default() },
             Position { char_offset: Some(-1), ..Default::default() },
         ] {
-            assert!(matches!(f.lib.save_reading(id, Some(p), true), Err(Error::PositionInvalid)));
+            assert!(matches!(f.lib.save_reading_now(id, Some(p), true), Err(Error::PositionInvalid)));
         }
         assert_eq!(f.status(id), ReadStatus::Reading);
     }

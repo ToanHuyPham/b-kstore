@@ -70,7 +70,8 @@ export function MediaView(props: Props) {
         preload="metadata"
         aria-label={title}
         onLoadedMetadata={(e) => {
-          if (start > 0) e.currentTarget.currentTime = start / 1000;
+          // Thay file bằng bản ngắn hơn thì chỗ cũ không còn: phát từ đầu (US-27).
+          if (start > 0 && !(start / 1000 > e.currentTarget.duration)) e.currentTarget.currentTime = start / 1000;
         }}
         onTimeUpdate={(e) => {
           const el = e.currentTarget;

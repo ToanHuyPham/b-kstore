@@ -138,18 +138,3 @@ pub fn delete_revision(c: &Connection, id: i64) -> rusqlite::Result<()> {
     c.execute("DELETE FROM revisions WHERE id = ?1", [id])?;
     Ok(())
 }
-
-/// Bản đang dùng thành Bản cũ, nằm trong Thùng rác `days` ngày. `place` là "Sách › Mục". Trả về ngày hết hạn.
-pub fn retire_revision(c: &Connection, id: i64, label: &str, place: &str, days: u32) -> rusqlite::Result<String> {
-    let (trash_id, expires_at): (i64, String) = c.query_row(
-        &format!(
-            "INSERT INTO trash_items (kind, label, place, document_count, deleted_at, expires_at)
-             VALUES ('revision', ?1, ?2, 1, {NOW}, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+' || ?3 || ' days'))
-             RETURNING id, expires_at"
-        ),
-        params![label, place, days],
-        |r| Ok((r.get(0)?, r.get(1)?)),
-    )?;
-    c.execute("UPDATE revisions SET trash_id = ?2 WHERE id = ?1", [id, trash_id])?;
-    Ok(expires_at)
-}

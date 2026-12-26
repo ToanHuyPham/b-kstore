@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
 import { App } from './App';
-import type { BookDetail, DocKind, Position, ReadStatus, Settings, SheetInfo, ViewMode } from './commands';
+import type { BookDetail, DocKind, OldVersion, Position, ReadStatus, Settings, SheetInfo, ViewMode } from './commands';
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),
@@ -57,7 +57,7 @@ vi.mock('./read/pdfPages', () => ({
   },
 }));
 
-type Doc = { id: number; title: string; kind: DocKind; status: ReadStatus; position: Position; damaged?: boolean; has_text?: boolean; page_count?: number; sheets?: SheetInfo[]; modes?: ViewMode[]; view_mode?: ViewMode };
+type Doc = { id: number; title: string; kind: DocKind; status: ReadStatus; position: Position; damaged?: boolean; has_text?: boolean; page_count?: number; sheets?: SheetInfo[]; modes?: ViewMode[]; view_mode?: ViewMode; revision?: number; olds?: OldVersion[] };
 type Args = Record<string, unknown>;
 
 /** Rust giả: một Sách, hai Mục có Tài liệu và một Mục trống ở giữa. */
@@ -71,6 +71,11 @@ function fakeRust() {
     ],
     settings: { books_sort: 'recent', theme: 'system', font_size: 18, pdf_zoom: 'fit-page', play_rate: 1 } as Settings,
     last: null as number | null,
+    /** File hộp chọn file trả về, và lỗi của `import_begin`, `import_commit`. */
+    pick: [] as string[],
+    same: false,
+    commitError: null as null | { code: string; message: string; details: null },
+    lost: 0,
   };
   const docs = () => st.sections.flatMap((s) => s.docs);
   const find = (id: unknown) => docs().find((d) => d.id === id)!;
@@ -117,7 +122,8 @@ function fakeRust() {
       const all = docs();
       const i = all.findIndex((d) => d.id === a.document_id);
       const d = all[i];
-      if (!d.damaged) {
+      const old = a.revision_id ? d.olds!.find((o) => o.revision_id === a.revision_id)! : null;
+      if (!d.damaged && !old) {
         st.last = d.id;
         if (d.status === 'unread') d.status = 'reading';
       }
@@ -127,7 +133,10 @@ function fakeRust() {
         book_id: 1,
         book_title: 'Học Docker',
         section_title: 'Cơ bản',
-        revision_id: d.id + 80,
+        revision_id: old?.revision_id ?? d.revision ?? d.id + 80,
+        kind: old?.kind ?? d.kind,
+        position: old ? {} : d.position,
+        old_version: old,
         file_name: `${d.title}.${d.kind}`,
         page_count: d.page_count ?? null,
         size_bytes: 1536,
@@ -156,6 +165,30 @@ function fakeRust() {
       return null;
     },
     reading_set_status: (a) => (find(a.document_id).status = a.status as ReadStatus),
+    revisions_list: (a) => find(a.document_id).olds ?? [],
+    trash_restore: (a) => {
+      const d = docs().find((x) => x.olds?.some((o) => o.trash_id === a.trash_id))!;
+      const back = d.olds!.find((o) => o.trash_id === a.trash_id)!;
+      const now = oldVersion(d.revision ?? d.id + 80, 'restored', d.kind);
+      d.olds = [now, ...d.olds!.filter((o) => o !== back)];
+      Object.assign(d, { revision: back.revision_id, kind: back.kind, position: {} });
+      return { document_id: d.id, lost_bookmarks: st.lost };
+    },
+    import_pick: () => st.pick,
+    import_begin: (a) => {
+      const file_name = (a.paths as string[])[0].split('\\').pop()!;
+      const item = { item_id: 'i1', file_name, kind: 'md', state: 'ready', found_in: null, in_trash: false, error: null };
+      const error = { code: 'SAME_FILE', message: 'File này giống hệt bản đang dùng.', details: null };
+      return { items: [st.same ? { ...item, item_id: null, kind: null, state: 'rejected', error } : item] };
+    },
+    import_commit: () => {
+      if (st.commitError) throw st.commitError;
+      const d = find((calls('import_begin').at(-1)!.target as { document_id: number }).document_id);
+      d.olds = [oldVersion(d.revision ?? d.id + 80, 'replaced', d.kind), ...(d.olds ?? [])];
+      Object.assign(d, { revision: 500, kind: 'md', position: {} });
+      return { document: { id: d.id }, lost_bookmarks: st.lost, missing_images: [] };
+    },
+    import_cancel: () => null,
     link_open: (a) => {
       if (!/^(https?|mailto):/.test(a.url as string)) {
         throw { code: 'LINK_BLOCKED', message: 'Link này không mở được.', details: null };
@@ -171,6 +204,17 @@ function fakeRust() {
   vi.stubGlobal('fetch', async () => new Response('Bản đọc', { status: 200 }));
   return { st, find };
 }
+
+const oldVersion = (revision_id: number, reason: OldVersion['reason'], kind: DocKind = 'md'): OldVersion => ({
+  revision_id,
+  trash_id: revision_id + 1000,
+  kind,
+  file_name: `ban ${revision_id}.${kind}`,
+  size_bytes: 2048,
+  reason,
+  replaced_at: new Date(2026, 11, 25, 14, 3).toISOString(),
+  expires_at: new Date(Date.now() + 11.5 * 86_400_000).toISOString(),
+});
 
 const calls = (command: string) => invokeMock.mock.calls.filter(([c]) => c === command).map(([, a]) => a as Args);
 const side = () => screen.getByRole('navigation', { name: 'Thư viện' });
@@ -599,5 +643,110 @@ describe('Đọc', () => {
     await read('Tóm tắt');
     await act(async () => win.close!());
     await vi.waitFor(() => expect(win.closed).toBe(1));
+  });
+
+  describe('Bản cũ (US-41)', () => {
+    async function openList() {
+      fireEvent.click(screen.getByRole('button', { name: 'Bản cũ' }));
+      return within(await screen.findByRole('dialog', { name: 'Bản cũ' }));
+    }
+
+    it('danh sách ghi ngày giờ, vì sao bị thay, còn mấy ngày; chưa có thì nói rõ', async () => {
+      const { find } = fakeRust();
+      await read('Tóm tắt');
+      expect(await (await openList()).findByText(/Chưa có Bản cũ/)).toBeTruthy();
+      cleanup();
+
+      find(1).olds = [oldVersion(70, 'edited'), oldVersion(60, 'replaced', 'pdf')];
+      await read('Tóm tắt');
+      const rows = await (await openList()).findAllByRole('listitem');
+      expect(rows[0].textContent).toContain('14:03');
+      expect(rows[0].textContent).toContain('25/12/2026');
+      expect(rows[0].textContent).toContain('khi sửa trong app');
+      expect(rows[0].textContent).toContain('Còn 12 ngày');
+      expect(rows[1].textContent).toContain('khi Thay file');
+    });
+
+    it('bấm vào thì đọc thử, không ghi Chỗ đang đọc, không tự thành Đã đọc, Ctrl + → không đi đâu', async () => {
+      const { find } = fakeRust();
+      find(1).olds = [oldVersion(70, 'edited')];
+      await read('Tóm tắt');
+      fireEvent.click(await (await openList()).findByRole('button', { name: /14:03/ }));
+      const note = await screen.findByRole('note');
+      expect(note.textContent).toContain('Bạn đang xem Bản cũ');
+      expect(calls('document_open').at(-1)).toEqual({ document_id: 1, revision_id: 70 });
+      expect(screen.queryByRole('button', { name: 'Sửa' })).toBeNull();
+      expect(screen.queryByRole('radiogroup', { name: 'Trạng thái đọc' })).toBeNull();
+
+      vi.useFakeTimers();
+      scrollTo(1500, 2000);
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      vi.useRealTimers();
+      await key('ArrowRight');
+      expect(calls('reading_save')).toEqual([]);
+      expect(crumb()).toContain('Tóm tắt');
+
+      fireEvent.click(within(note).getByRole('button', { name: 'Về bản đang dùng' }));
+      await ends();
+      expect(screen.queryByText('Bạn đang xem Bản cũ')).toBeNull();
+      expect(calls('trash_restore')).toEqual([]);
+    });
+
+    it('Dùng lại bản này: bản đó lên thay và mở ra đọc, bản vừa rồi vào danh sách Bản cũ', async () => {
+      const { find } = fakeRust();
+      find(1).olds = [oldVersion(70, 'edited')];
+      await read('Tóm tắt');
+      fireEvent.click(await (await openList()).findByRole('button', { name: /14:03/ }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Dùng lại bản này' }));
+      expect((await screen.findByRole('alert')).textContent).toContain('Đã dùng lại bản này.');
+      await ends();
+      expect(calls('trash_restore')).toEqual([{ trash_id: 1070 }]);
+      expect(calls('document_open').at(-1)).toEqual({ document_id: 1, revision_id: null });
+      const rows = await (await openList()).findAllByRole('listitem');
+      expect(rows.map((r) => r.textContent).join()).toContain('khi dùng lại bản khác');
+    });
+  });
+
+  describe('Thay file (US-27)', () => {
+    const tray = () => screen.findByRole('status', { name: 'Thay file' });
+
+    it('chọn một file: thay xong thì mở lại bản mới và báo số Bookmark không còn đúng', async () => {
+      const { st } = fakeRust();
+      st.pick = ['D:\\Tai\\moi.md'];
+      st.lost = 1;
+      await read('Tóm tắt');
+      fireEvent.click(screen.getByRole('button', { name: 'Thay file…' }));
+      await vi.waitFor(async () =>
+        expect((await tray()).querySelector('header')!.textContent).toContain('Đã thay file. 1 Bookmark không còn đúng vị trí.'),
+      );
+      expect(calls('import_pick')).toEqual([{ multiple: false }]);
+      expect(calls('import_begin')).toEqual([{ target: { document_id: 1 }, paths: ['D:\\Tai\\moi.md'] }]);
+      await vi.waitFor(() => expect(calls('document_open')).toHaveLength(2));
+      await ends();
+    });
+
+    it('giống hệt bản đang dùng, hay lỗi lúc ghi: báo lý do, không mở lại', async () => {
+      const { st } = fakeRust();
+      st.pick = ['D:\\Tai\\moi.md'];
+      st.same = true;
+      await read('Tóm tắt');
+      fireEvent.click(screen.getByRole('button', { name: 'Thay file…' }));
+      await vi.waitFor(async () => expect((await tray()).textContent).toContain('File này giống hệt bản đang dùng.'));
+      expect((await tray()).textContent).toContain('Chưa thay file.');
+
+      st.same = false;
+      st.commitError = { code: 'DOCUMENT_EDITING', message: 'Tài liệu này đang được sửa.', details: null };
+      fireEvent.click(screen.getByRole('button', { name: 'Thay file…' }));
+      await vi.waitFor(async () => expect((await tray()).textContent).toContain('đang được sửa'));
+      expect(calls('document_open')).toHaveLength(1);
+    });
+
+    it('bấm Hủy ở hộp chọn file thì không làm gì', async () => {
+      fakeRust();
+      await read('Tóm tắt');
+      fireEvent.click(screen.getByRole('button', { name: 'Thay file…' }));
+      await vi.waitFor(() => expect(calls('import_pick')).toHaveLength(1));
+      expect(screen.queryByRole('status', { name: 'Thay file' })).toBeNull();
+    });
   });
 });

@@ -13,3 +13,7 @@ Mỗi lượt xóa một dòng trash_items. File gốc chỉ xóa khỏi đĩa k
 - Mọi tiêu chí của US-28, US-29, US-30 có test.
 
 ## Comments
+
+**2026-12-26, từ ticket 18.**
+- `trash_restore` đã có nhưng chỉ nhận dòng Bản cũ. Thêm Sách, Mục, Tài liệu vào `Library::restore_trash`.
+- Tự xóa hẳn khi hết 30 ngày phải gồm cả Bản cũ và thư mục `views/{revision_id}`. Xóa hẳn Tài liệu thì xóa luôn các dòng `trash_items` của Bản cũ của nó.

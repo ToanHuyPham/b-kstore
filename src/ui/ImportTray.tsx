@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Icon, type IconName } from './icons';
-import { summary, type DupChoice, type ImportState, type RowState } from './importer';
+import { isReplace, summary, type DupChoice, type ImportState, type RowState } from './importer';
 
 type Props = {
   state: ImportState;
@@ -20,9 +20,11 @@ export function ImportTray({ state, onStop, onDecide, onClose }: Props) {
   const total = state.rows.length;
   const title = state.done
     ? summary(state)
-    : `Đang thêm ${Math.min(state.index + 1, total)}/${total} vào Mục ${state.sectionTitle}`;
+    : isReplace(state)
+      ? `Đang thay file của ${state.place}`
+      : `Đang thêm ${Math.min(state.index + 1, total)}/${total} vào Mục ${state.place}`;
   return (
-    <section className="tray" role="status" aria-label="Thêm file">
+    <section className="tray" role="status" aria-label={isReplace(state) ? 'Thay file' : 'Thêm file'}>
       <header>
         <b>{title}</b>
         {state.done ? (
@@ -40,7 +42,7 @@ export function ImportTray({ state, onStop, onDecide, onClose }: Props) {
           <div className="tray-bar" aria-hidden="true">
             <i style={{ width: `${(state.index / Math.max(total, 1)) * 100}%` }} />
           </div>
-          <p className="tray-sum">Vẫn đọc và bấm chỗ khác được trong lúc thêm.</p>
+          <p className="tray-sum">Vẫn đọc và bấm chỗ khác được trong lúc này.</p>
         </>
       )}
       <ul>

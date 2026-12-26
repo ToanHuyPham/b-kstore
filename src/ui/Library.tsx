@@ -16,6 +16,7 @@ import {
   type BookDetail,
   type BookSummary,
   type EditSession,
+  type ImportTarget,
   type Settings,
   type TagSummary,
 } from './commands';
@@ -37,7 +38,8 @@ type View =
   | { screen: 'home' }
   | { screen: 'book'; bookId: number }
   | { screen: 'arrange'; bookId: number }
-  | { screen: 'read'; bookId: number; documentId: number }
+  /** `revisionId` là đang đọc thử Bản cũ đó. `opened` đổi thì mở lại từ đầu, ví dụ sau khi đổi bản đang dùng. */
+  | { screen: 'read'; bookId: number; documentId: number; revisionId?: number; opened?: number; notice?: string }
   /** `back` là màn hình trước khi viết, để về khi không có gì để đọc. */
   | { screen: 'write'; bookId: number; session: EditSession; back: View };
 type Open =
@@ -61,7 +63,16 @@ export function Library() {
   const [error, setError] = useState<ApiError | null>(null);
   const bookId = view.screen === 'home' ? null : view.bookId;
   const refresh = () => setVersion((v) => v + 1);
-  const files = useImport(refresh);
+  const files = useImport((documentId, replaced) => {
+    refresh();
+    // Đang đọc đúng Tài liệu vừa được Thay file: mở lại để đọc bản mới.
+    if (replaced)
+      setView((v) =>
+        v.screen === 'read' && v.documentId === documentId
+          ? { screen: 'read', bookId: v.bookId, documentId, opened: (v.opened ?? 0) + 1 }
+          : v,
+      );
+  });
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const flushReading = useRef<() => Promise<void>>(() => Promise.resolve());
   const leaveWriting = useRef<(closing: boolean) => Promise<boolean>>(() => Promise.resolve(true));
@@ -260,14 +271,21 @@ export function Library() {
       </nav>
       {view.screen === 'read' ? (
         <Reader
-          key={view.documentId}
+          key={`${view.documentId}-${view.revisionId ?? 0}-${view.opened ?? 0}`}
           documentId={view.documentId}
+          revisionId={view.revisionId}
+          startNotice={view.notice}
           settings={settings}
           crumb={crumb}
           onOpen={(documentId) => go({ screen: 'read', bookId: view.bookId, documentId })}
           onBook={() => go({ screen: 'book', bookId: view.bookId })}
           onEdit={() => write(editBegin(view.documentId))}
           onNote={() => write(noteCreate({ after_document_id: view.documentId }))}
+          onReplace={(title) => files.replace(view.documentId, title)}
+          importing={files.running}
+          onVersion={(revisionId, notice) =>
+            show({ ...view, revisionId: revisionId ?? undefined, notice, opened: (view.opened ?? 0) + 1 })
+          }
           onSettings={() => setOpen({ kind: 'settings' })}
           onSettingsChanged={setSettings}
           onChanged={refresh}
@@ -420,7 +438,7 @@ function SideBook({ book, detail, onOpen, openDocumentId, onRead }: SideBookProp
  * Lượt Thêm file đang chạy, nếu có: khung tiến độ, nút Dừng, hỏi lại khi bấm đóng cửa sổ (US-09, US-13).
  * Mỗi lúc chỉ một lượt.
  */
-function useImport(onAdded: () => void) {
+function useImport(onAdded: (documentId: number, replaced: boolean) => void) {
   const [state, setState] = useState<ImportState | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [askClose, setAskClose] = useState(false);
@@ -433,6 +451,17 @@ function useImport(onAdded: () => void) {
     if (!running) setAskClose(false);
   }, [running]);
 
+  function begin(target: ImportTarget, place: string, paths: string[]) {
+    setNotice(null);
+    const r = new ImportRun(target, place, paths, {
+      onChange: setState,
+      onAdded: (documentId) => added.current(documentId, 'document_id' in target),
+    });
+    run.current = r;
+    setState(r.state);
+    void r.run();
+  }
+
   function start(book: BookDetail, sectionId: number, paths: string[]) {
     if (paths.length === 0) return;
     if (run.current && !run.current.state.done) {
@@ -444,17 +473,18 @@ function useImport(onAdded: () => void) {
       return;
     }
     const section = book.sections.find((s) => s.id === sectionId);
-    if (!section) return;
-    setNotice(null);
-    const r = new ImportRun(sectionId, section.title, paths, { onChange: setState, onAdded: () => added.current() });
-    run.current = r;
-    setState(r.state);
-    void r.run();
+    if (section) begin({ section_id: sectionId }, section.title, paths);
+  }
+
+  /** Chọn một file rồi Thay file của Tài liệu (US-27). Kết quả hiện ở khung tiến độ; không mở được hộp chọn file thì ném lỗi. */
+  async function replace(documentId: number, title: string) {
+    const paths = await importPick(false);
+    if (paths.length > 0 && (!run.current || run.current.state.done)) begin({ document_id: documentId }, title, paths);
   }
 
   async function pick(book: BookDetail, sectionId: number) {
     try {
-      start(book, sectionId, await importPick());
+      start(book, sectionId, await importPick(true));
     } catch (e) {
       setNotice((e as ApiError).message);
     }
@@ -467,6 +497,7 @@ function useImport(onAdded: () => void) {
     askClose,
     start,
     pick,
+    replace,
     notify: setNotice,
     clearNotice: () => setNotice(null),
     stop: () => run.current?.stop(),
