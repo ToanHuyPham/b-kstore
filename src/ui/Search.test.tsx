@@ -37,7 +37,7 @@ function fakeRust() {
     tags_list: () => [],
     document_open: (a) => ({
       ...items.find((d) => d.id === a.document_id)!, book_id: 1, book_title: 'Học Docker', section_title: 'Cơ bản', revision_id: 80, position: {}, old_version: null,
-      bookmarks: [], file_name: 'a.png', size_bytes: 10, added_at: '2026-12-25T00:00:00.000Z', previous: null, next: null, damaged: false, sheets: [], modes: [],
+      bookmarks: [], highlights: [], file_name: 'a.png', size_bytes: 10, added_at: '2026-12-25T00:00:00.000Z', previous: null, next: null, damaged: false, sheets: [], modes: [],
       view_mode: null, had_script: false, office_app: null, office_session: null,
     }),
     reading_save: () => 'reading',

@@ -9,6 +9,7 @@ use super::import::Imports;
 use crate::files::{self, FileError};
 use crate::platform::{CloudFolders, DiskSpace, LibraryLock, LibraryLockGuard, RegionFormat, WebMark};
 use crate::store::bookmarks::BookmarkRow;
+use crate::store::highlights::HighlightRow;
 use crate::store::{self, Db, StoreError};
 
 /// Màn hình app mở ra lúc khởi động, hoặc sau khi tạo, mở Thư viện.
@@ -58,6 +59,8 @@ pub struct Library {
     pub(super) created_books: HashMap<String, i64>,
     /// Bookmark xóa gần nhất, để Hoàn tác.
     pub(super) deleted_bookmark: Option<BookmarkRow>,
+    /// Đoạn tô vừa bỏ, để Hoàn tác.
+    pub(super) deleted_highlight: Option<HighlightRow>,
     /// File đang thêm dở.
     pub(super) imports: Imports,
     pub(super) disk: Arc<dyn DiskSpace>,
@@ -85,6 +88,7 @@ impl Library {
             db,
             created_books: HashMap::new(),
             deleted_bookmark: None,
+            deleted_highlight: None,
             imports: Imports::default(),
             disk,
             region,

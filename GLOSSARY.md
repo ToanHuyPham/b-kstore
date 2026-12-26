@@ -76,6 +76,10 @@ _Tránh dùng_: tag, danh mục, thể loại
 Một vị trí trong **Tài liệu** do người dùng đánh dấu, kèm một dòng ghi chú nếu muốn.
 _Tránh dùng_: đánh dấu trang, ghi chú, highlight
 
+**Đoạn tô**:
+Một đoạn chữ trong **Tài liệu** được người dùng tô màu, kèm ghi chú nếu muốn. Khác **Bookmark** ở chỗ Đoạn tô là chữ, Bookmark là vị trí.
+_Tránh dùng_: highlight, annotation, tô sáng
+
 **Trạng thái đọc**:
 **Chưa đọc**, **Đang đọc** hoặc **Đã đọc** của một **Tài liệu**.
 _Tránh dùng_: tiến độ, hoàn thành

@@ -277,6 +277,27 @@ pub fn used_images(text: &str, attached: Attached) -> HashSet<String> {
     std::mem::take(&mut attached.used.lock().expect("không ai panic khi giữ khóa này"))
 }
 
+/// Chữ người đọc thấy của một đoạn Markdown: bỏ dấu định dạng và địa chỉ link.
+pub fn markdown_text(text: &str) -> String {
+    use comrak::nodes::NodeValue as V;
+    let mut o = comrak::Options::default();
+    o.extension.table = true;
+    o.extension.tasklist = true;
+    o.extension.strikethrough = true;
+    let arena = comrak::Arena::new();
+    let mut out = String::new();
+    for node in comrak::parse_document(&arena, text, &o).descendants() {
+        match &node.data.borrow().value {
+            V::Text(t) => out.push_str(t),
+            V::Code(c) => out.push_str(&c.literal),
+            V::CodeBlock(c) => out.push_str(&c.literal),
+            V::SoftBreak | V::LineBreak | V::Paragraph | V::Heading(_) | V::TableCell | V::Item(_) => out.push(' '),
+            _ => {}
+        }
+    }
+    out
+}
+
 /// Dòng chữ đầu tiên của bài Markdown, không tính front matter, HTML và ảnh. `None` khi bài không có chữ.
 pub fn first_line(text: &str) -> Option<String> {
     use comrak::nodes::NodeValue as V;

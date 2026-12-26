@@ -8,7 +8,7 @@ use serde::Serialize;
 
 use super::layout::{ViewMode, view_modes};
 use super::reader::{Position, checked, live_document};
-use super::{Error, Library, text};
+use super::{Error, Library, highlights, text};
 use crate::store::bookmarks::{self as sql, BookmarkRow};
 use crate::store::import::TextPart;
 use crate::store::reader::{OpenRow, Position as Place};
@@ -130,13 +130,13 @@ fn live_bookmark(c: &Conn, id: i64) -> Result<BookmarkRow, Error> {
 }
 
 /// Tài liệu đọc theo gì: chữ, Trang, giây. Word có thể vừa theo chữ vừa theo Trang. Ảnh và bảng tính thì không có gì.
-struct Marks {
-    text: bool,
-    pages: bool,
+pub(super) struct Marks {
+    pub(super) text: bool,
+    pub(super) pages: bool,
     time: bool,
 }
 
-fn marks(doc: &OpenRow) -> Marks {
+pub(super) fn marks(doc: &OpenRow) -> Marks {
     let modes = view_modes(&doc.kind, &doc.file_name, doc.has_layout);
     let (mut text, mut pages, mut time) = (false, false, false);
     match doc.kind.as_str() {
@@ -150,7 +150,7 @@ fn marks(doc: &OpenRow) -> Marks {
 }
 
 /// Chỉ giữ cột hợp với loại Tài liệu.
-fn only_place(doc: &OpenRow, p: Place) -> Result<Place, Error> {
+pub(super) fn only_place(doc: &OpenRow, p: Place) -> Result<Place, Error> {
     let can = marks(doc);
     if !can.text && !can.pages && !can.time {
         return Err(Error::NotBookmarkable);
@@ -167,8 +167,9 @@ fn only_place(doc: &OpenRow, p: Place) -> Result<Place, Error> {
 
 /// Dò lại mọi Bookmark theo bản đang dùng, gọi trong giao dịch vừa đổi bản. Trang thì theo số Trang, giây thì giữ nguyên,
 /// chữ thì theo đoạn chữ xung quanh. Bookmark đã mất chỗ từ trước cũng được dò, nên dùng lại Bản cũ thì nó đúng trở lại.
-/// Trả về số Bookmark vừa mất chỗ.
+/// Đoạn tô cũng được dò lại ở đây. Trả về số Bookmark vừa mất chỗ.
 pub(super) fn refit(tx: &Tx<'_>, document_id: i64) -> Result<u32, Error> {
+    highlights::refit(tx, document_id)?;
     let all = sql::of_document(tx, document_id)?;
     if all.is_empty() {
         return Ok(0);
@@ -203,7 +204,7 @@ pub(super) fn refit(tx: &Tx<'_>, document_id: i64) -> Result<u32, Error> {
 }
 
 /// Chữ của một bản file nối thành một dòng, khoảng trắng liền nhau gộp thành một dấu cách, kèm đường về vị trí trong file.
-struct Flat {
+pub(super) struct Flat {
     text: String,
     parts: Vec<Part>,
 }
@@ -219,7 +220,7 @@ struct Part {
 }
 
 impl Flat {
-    fn new(texts: &[TextPart]) -> Self {
+    pub(super) fn new(texts: &[TextPart]) -> Self {
         let mut sorted: Vec<&TextPart> = texts.iter().collect();
         sorted.sort_by_key(|p| p.char_start);
         let (mut text, mut parts) = (String::new(), Vec::<Part>::new());
@@ -270,6 +271,17 @@ impl Flat {
                 Some(self.place(byte, before))
             })
         })
+    }
+
+    /// Chỗ gần `near` nhất trong file còn nguyên đoạn `quote`, chỉ so các ký tự mà `keep` giữ lại.
+    pub(super) fn find_whole(&self, quote: &str, near: u64, keep: fn(char) -> bool) -> Option<u64> {
+        let (_, near) = self.byte_of(near)?;
+        let (all, quote) = (highlights::squeeze(&self.text, keep), highlights::squeeze(quote, keep));
+        let near = highlights::squeeze(&self.text[..near], keep).len();
+        let (byte, _) = all.match_indices(&quote).min_by_key(|(byte, _)| byte.abs_diff(near))?;
+        let before = all[..byte].chars().count();
+        let (byte, _) = self.text.char_indices().filter(|(_, c)| keep(*c)).nth(before)?;
+        Some(self.place(byte, 0))
     }
 
     /// Vị trí trong file của chỗ đứng trước `byte` chừng `back` byte.

@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use super::books::ReadStatus;
 use super::archive::Archive;
 use super::bookmarks::{self, Bookmark};
+use super::highlights::{self, Highlight};
 use super::bundle::Bundle;
 use super::import::{self, Kind};
 use super::layout::{self, ViewMode};
@@ -95,6 +96,8 @@ pub struct OpenedDocument {
     pub old_version: Option<OldVersion>,
     /// Từ đầu tới cuối Tài liệu, bản không còn đúng vị trí nằm cuối. Đọc thử Bản cũ thì trống.
     pub bookmarks: Vec<Bookmark>,
+    /// Như `bookmarks`.
+    pub highlights: Vec<Highlight>,
 }
 
 impl Library {
@@ -169,6 +172,7 @@ impl Library {
             office_session,
             // Vị trí của Bookmark là vị trí trong bản đang dùng.
             bookmarks: if old_version.is_some() { Vec::new() } else { bookmarks::list(self.db.conn(), id)? },
+            highlights: if old_version.is_some() { Vec::new() } else { highlights::list(self.db.conn(), id)? },
             old_version,
         })
     }

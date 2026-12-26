@@ -2646,3 +2646,128 @@ mark {
 .textLayer ::highlight(find) {
   background-color: rgb(255 200 0 / 0.45);
 }
+
+/* Đoạn tô (US-48). Khung đọc có màu riêng ở reader.css, page.css. */
+.textLayer ::highlight(hl-yellow) {
+  background-color: rgb(255 200 0 / 0.35);
+}
+.textLayer ::highlight(hl-green) {
+  background-color: rgb(80 200 90 / 0.35);
+}
+.textLayer ::highlight(hl-blue) {
+  background-color: rgb(60 150 255 / 0.35);
+}
+.textLayer ::highlight(hl-pink) {
+  background-color: rgb(255 80 150 / 0.35);
+}
+.textLayer ::highlight(hl-note) {
+  text-decoration: underline 2px rgb(138 109 0);
+}
+.hl-popup {
+  position: fixed;
+  z-index: 20;
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.22);
+}
+.hl-row,
+.hl-colors {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.hl-row > :last-child {
+  margin-left: auto;
+}
+.hl-popup textarea {
+  box-sizing: border-box;
+  width: 280px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  resize: vertical;
+}
+.hl-say {
+  height: 30px;
+  font-size: 13px;
+}
+.hl-dot {
+  flex: none;
+  box-sizing: border-box;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid rgb(0 0 0 / 0.18);
+  border-radius: 50%;
+  background: var(--hl);
+}
+.hl-dot:hover:enabled {
+  background: var(--hl);
+  transform: scale(1.1);
+}
+.hl-dot[aria-pressed='true'] {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+i.hl-dot {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+}
+.chips button:has(.hl-dot) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+:is(.hl-dot, .mark.hl).yellow {
+  --hl: #ffe28a;
+}
+:is(.hl-dot, .mark.hl).green {
+  --hl: #c2eab6;
+}
+:is(.hl-dot, .mark.hl).blue {
+  --hl: #bcdcff;
+}
+:is(.hl-dot, .mark.hl).pink {
+  --hl: #ffc9de;
+}
+.marks .mark.hl {
+  border-left: 4px solid var(--hl);
+  border-radius: 3px 8px 8px 3px;
+}
+.hl-list li + li {
+  margin-top: 4px;
+}
+.marks .mark em {
+  display: block;
+  margin-top: 2px;
+  font-style: normal;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.part .hl-list {
+  margin: 8px 0;
+}
+.part .hl-list .mark {
+  font-size: 15px;
+  line-height: 1.5;
+}
+.part .hl-list .mark span {
+  display: block;
+}
+.hl-head h2 {
+  margin-right: 0;
+}
+.dlg-part {
+  margin: 18px 0 6px;
+  font-size: 15px;
+}

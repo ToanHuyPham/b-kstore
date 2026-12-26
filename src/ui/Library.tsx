@@ -38,6 +38,7 @@ import { ConfirmDialog, Dialog } from './Dialog';
 import logo from '../../src-tauri/icons/nguon.svg';
 import { FolderDialog } from './FolderDialog';
 import { isFindKey } from './findKey';
+import { HighlightsPage } from './Highlights';
 import { Home } from './Home';
 import { Icon, StatusIcon } from './icons';
 import { ImportRun, type DupChoice, type ImportGroup, type ImportState } from './importer';
@@ -62,8 +63,9 @@ type View =
   /** `section` là Mục cần cuộn tới. */
   | { screen: 'book'; bookId: number; section?: { id: number } }
   | { screen: 'arrange'; bookId: number }
+  | { screen: 'highlights'; bookId: number }
   /** `revisionId` là đang đọc thử Bản cũ đó. `opened` đổi thì mở lại từ đầu, ví dụ sau khi đổi bản đang dùng. */
-  | { screen: 'read'; bookId: number; documentId: number; revisionId?: number; opened?: number; notice?: string; find?: FoundAt }
+  | { screen: 'read'; bookId: number; documentId: number; revisionId?: number; opened?: number; notice?: string; find?: FoundAt; /** Tới Đoạn tô này. */ highlight?: number }
   /** `back` là màn hình trước khi viết, để về khi không có gì để đọc. */
   | { screen: 'write'; bookId: number; session: EditSession; back: View };
 /** Câu báo lúc mở lại, chỉ khi có Bookmark vừa mất chỗ. */
@@ -411,6 +413,8 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
           <b>
             {view.screen === 'arrange'
               ? 'Sắp xếp Mục lục'
+              : view.screen === 'highlights'
+              ? 'Đoạn tô'
               : view.screen === 'write'
                 ? view.session.is_new
                   ? 'Bài viết mới'
@@ -430,6 +434,7 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
           onOpen={(documentId) => go({ screen: 'read', bookId: view.bookId, documentId })}
           onEdit={() => openDialog('edit')}
           onArrange={() => go({ screen: 'arrange', bookId: view.bookId })}
+          onHighlights={() => go({ screen: 'highlights', bookId: view.bookId })}
           onExport={() => void exportBook(current)}
           exporting={exporting !== null}
           // Sách trống thì xóa ngay như một Tài liệu, có Tài liệu thì hỏi trước.
@@ -439,6 +444,12 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
           onNote={(sectionId) => void write(noteCreate({ section_id: sectionId })).catch(setError)}
           importing={files.running}
           dropSectionId={dropSectionId}
+        />
+      ) : view.screen === 'highlights' ? (
+        <HighlightsPage
+          bookId={view.bookId}
+          title={current.title}
+          onOpen={(documentId, highlight) => go({ screen: 'read', bookId: view.bookId, documentId, highlight })}
         />
       ) : (
         <Arrange
@@ -546,6 +557,8 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
           revisionId={view.revisionId}
           startNotice={view.notice}
           find={view.find}
+          highlight={view.highlight}
+          onHighlights={() => go({ screen: 'highlights', bookId: view.bookId })}
           onFind={find}
           settings={settings}
           crumb={crumb}
@@ -560,7 +573,7 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
           onOfficeDropped={() => forget(view.documentId)}
           officeClosed={officeClosed[view.documentId] ?? 0}
           onVersion={(revisionId, notice) =>
-            show({ ...view, find: undefined, revisionId: revisionId ?? undefined, notice, opened: (view.opened ?? 0) + 1 })
+            show({ ...view, find: undefined, highlight: undefined, revisionId: revisionId ?? undefined, notice, opened: (view.opened ?? 0) + 1 })
           }
           onSettings={() => setOpen({ kind: 'settings' })}
           onSettingsChanged={setSettings}

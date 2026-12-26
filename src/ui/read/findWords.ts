@@ -96,6 +96,8 @@ export class FindMarks {
     // happy-dom không có.
     if (!this.win.CSS?.highlights) return;
     this.marks = new this.win.Highlight();
+    // Nằm trên Đoạn tô.
+    this.marks.priority = 1;
     this.win.CSS.highlights.set('find', this.marks);
   }
 

@@ -2,8 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
 import { App } from './App';
+import { asMarkdown } from './Highlights';
 import { NO_WARNING } from './testBackup';
-import type { BookDetail, Bookmark, DocKind, OfficeApp, OldVersion, Position, ReadStatus, Settings, SheetInfo, ViewMode } from './commands';
+import type { BookDetail, Bookmark, DocKind, Highlight, OfficeApp, OldVersion, Position, ReadStatus, Settings, SheetInfo, ViewMode } from './commands';
 import type { DocumentChanged } from './windowEvents';
 
 vi.mock('@tauri-apps/api/core', () => ({
@@ -45,7 +46,7 @@ type Hooks = Record<'onDrawn' | 'onError', () => void> & {
   onShown: (page: number, percent: number) => void;
   onMoved: (page: number, ratio: number) => void;
 };
-const pdf = vi.hoisted(() => ({ hooks: null as unknown, start: null as unknown, url: '', count: 60, went: [] as number[], zooms: [] as unknown[], destroyed: 0 }));
+const pdf = vi.hoisted(() => ({ hooks: null as unknown, start: null as unknown, url: '', count: 60, went: [] as number[], selected: [] as unknown[], zooms: [] as unknown[], destroyed: 0 }));
 vi.mock('./read/pdfPages', () => ({
   PdfPages: class {
     constructor(_box: unknown, _root: unknown, url: string, start: unknown, zoom: unknown, _finding: unknown, hooks: Hooks) {
@@ -61,6 +62,10 @@ vi.mock('./read/pdfPages', () => ({
       pdf.went.push(page);
       this.at = { page_no: page, ratio };
     }
+    setHighlights() {}
+    selected() {
+      return pdf.selected;
+    }
     setZoom(zoom: unknown) {
       if (zoom !== pdf.zooms.at(-1)) pdf.zooms.push(zoom);
     }
@@ -70,7 +75,7 @@ vi.mock('./read/pdfPages', () => ({
   },
 }));
 
-type Doc = { id: number; title: string; kind: DocKind; status: ReadStatus; position: Position; damaged?: boolean; has_text?: boolean; page_count?: number; sheets?: SheetInfo[]; modes?: ViewMode[]; view_mode?: ViewMode; revision?: number; olds?: OldVersion[]; office_app?: OfficeApp; office_session?: string | null; bookmarks?: Bookmark[] };
+type Doc = { id: number; title: string; kind: DocKind; status: ReadStatus; position: Position; damaged?: boolean; has_text?: boolean; page_count?: number; sheets?: SheetInfo[]; modes?: ViewMode[]; view_mode?: ViewMode; revision?: number; olds?: OldVersion[]; office_app?: OfficeApp; office_session?: string | null; bookmarks?: Bookmark[]; highlights?: Highlight[] };
 type Args = Record<string, unknown>;
 
 /** Rust giả: một Sách, hai Mục có Tài liệu và một Mục trống ở giữa. */
@@ -96,6 +101,7 @@ function fakeRust() {
     dropped: null as null | [Doc, Bookmark],
   };
   const docs = () => st.sections.flatMap((s) => s.docs);
+  let gone: Highlight | null = null;
   const marked = (id: unknown) => docs().find((d) => d.bookmarks?.some((b) => b.id === id))!;
   const find = (id: unknown) => docs().find((d) => d.id === id)!;
   const detail = (): BookDetail => ({
@@ -158,6 +164,7 @@ function fakeRust() {
         position: old ? {} : d.position,
         old_version: old,
         bookmarks: old ? [] : (d.bookmarks ?? []),
+        highlights: old ? [] : (d.highlights ?? []),
         file_name: `${d.title}.${d.kind}`,
         page_count: d.page_count ?? null,
         size_bytes: 1536,
@@ -181,6 +188,19 @@ function fakeRust() {
       if (a.finished) d.status = 'done';
       return d.status;
     },
+    highlight_add: (a) => {
+      const d = find(a.document_id);
+      const h: Highlight = { id: 700 + (d.highlights?.length ?? 0), position: a.position as Position, quote: a.quote as string, color: a.color as Highlight['color'], note: '', is_lost: false };
+      d.highlights = [...(d.highlights ?? []), h];
+      return { id: h.id, highlights: d.highlights };
+    },
+    highlight_delete: (a) => {
+      const d = docs().find((x) => x.highlights?.some((h) => h.id === a.highlight_id))!;
+      gone = d.highlights!.find((h) => h.id === a.highlight_id)!;
+      return (d.highlights = d.highlights!.filter((h) => h !== gone));
+    },
+    highlight_restore: () => (find(1).highlights = [...find(1).highlights!, gone!]),
+    book_highlights: () => docs().filter((d) => d.highlights?.length).map((d) => ({ document_id: d.id, title: d.title, section_title: 'Cơ bản', kind: d.kind, highlights: d.highlights })),
     bookmark_add: (a) => {
       const d = find(a.document_id);
       const b = { id: ++st.marks, position: a.position as Position, quote: '', note: '', is_lost: false };
@@ -927,6 +947,65 @@ describe('Đọc', () => {
       expect(calls('document_open')).toHaveLength(0);
       await emit('closed', 'D:\\BookStore\\drafts\\o1');
       expect(screen.getByRole('alert').textContent).toContain('File đó nằm ở D:\\BookStore\\drafts\\o1.');
+    });
+  });
+
+  describe('Đoạn tô (US-48)', () => {
+    const opened = () => vi.waitFor(() => expect(document.querySelector('.page-box')?.textContent).toContain('/60'));
+    const paint = (id: number, quote: string, more: Partial<Highlight> = {}): Highlight => ({ id, position: { page_no: id, ratio: 0.5 }, quote, color: 'yellow', note: '', is_lost: false, ...more });
+    const rows = () => [...document.querySelectorAll('.hl-list li .mark')].map((b) => b.textContent);
+    beforeEach(() => void (pdf.selected = []));
+
+    it('bôi đen rồi Ctrl + H là tô, qua hai Trang thì thành hai Đoạn tô; bỏ tô thì Hoàn tác được', async () => {
+      const { find } = fakeRust();
+      Object.assign(find(1), { kind: 'pdf', page_count: 60 });
+      await read('Tóm tắt');
+      await opened();
+      await key('h');
+      expect(calls('highlight_add')).toEqual([]);
+      pdf.selected = [
+        { position: { page_no: 4, ratio: 0.9 }, quote: 'cuối Trang' },
+        { position: { page_no: 5, ratio: 0 }, quote: 'đầu Trang' },
+      ];
+      await key('h');
+      await vi.waitFor(() => expect(rows()).toEqual(['cuối TrangTrang 4', 'đầu TrangTrang 5']));
+      expect(calls('highlight_add')[0]).toEqual({ document_id: 1, revision_id: 81, position: { page_no: 4, ratio: 0.9 }, quote: 'cuối Trang', color: 'yellow' });
+      fireEvent.click(screen.getByRole('button', { name: 'Bỏ tô: cuối Trang' }));
+      await screen.findByText('Đã bỏ tô.');
+      expect(rows()).toEqual(['đầu TrangTrang 5']);
+      fireEvent.click(screen.getByRole('button', { name: 'Hoàn tác' }));
+      await vi.waitFor(() => expect(rows()).toHaveLength(2));
+    });
+
+    it('danh sách của cả Sách: lọc theo màu, bấm vào thì mở đúng Tài liệu, đúng Trang', async () => {
+      const { find } = fakeRust();
+      Object.assign(find(1), { kind: 'pdf', page_count: 60, highlights: [paint(7, 'Một'), paint(9, 'Hai', { color: 'pink', note: 'Xem lại' })] });
+      await read('Tóm tắt');
+      await opened();
+      fireEvent.click(screen.getByRole('button', { name: 'Đoạn tô của cả Sách' }));
+      await vi.waitFor(() => expect(rows()).toEqual(['MộtTrang 7', 'HaiXem lạiTrang 9']));
+      fireEvent.click(screen.getByRole('button', { name: 'Hồng' }));
+      expect(rows()).toEqual(['HaiXem lạiTrang 9']);
+      expect(screen.queryByRole('button', { name: 'Xanh lá' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: /^Hai/ }));
+      await opened();
+      expect(pdf.start).toEqual({ page: 9, ratio: 0.4 });
+    });
+
+    it('Đoạn tô không còn đúng vị trí thì mở đầu Tài liệu và báo', async () => {
+      const { find } = fakeRust();
+      Object.assign(find(1), { kind: 'pdf', page_count: 60, highlights: [paint(7, 'Mất', { is_lost: true })] });
+      await read('Tóm tắt');
+      await opened();
+      expect(rows()).toEqual(['MấtTrang 7Không còn đúng vị trí']);
+      fireEvent.click(document.querySelector('.hl-list .mark')!);
+      expect(await screen.findByText('Đoạn tô này không còn đúng vị trí, nên mở ở đầu Tài liệu.')).toBeTruthy();
+      expect(pdf.went).toEqual([1]);
+    });
+
+    it('chép ra Markdown: trích dẫn rồi ghi chú', () => {
+      const doc = { document_id: 1, title: 'Tóm tắt', section_title: '', kind: 'md' as const, highlights: [paint(1, 'Một', { note: 'a\nb' }), paint(2, 'Hai')] };
+      expect(asMarkdown([doc])).toBe('## Tóm tắt\n\n> Một\n\na\nb\n\n> Hai');
     });
   });
 

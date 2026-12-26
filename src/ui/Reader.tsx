@@ -13,6 +13,10 @@ import {
   documentSaveOriginal,
   documentSavePick,
   editDiscard,
+  highlightAdd,
+  highlightDelete,
+  highlightRestore,
+  highlightUpdate,
   linkOpen,
   officeEditBegin,
   officeStatus,
@@ -20,6 +24,8 @@ import {
   settingsUpdate,
   trashRestore,
   type Bookmark,
+  type Highlight,
+  type HighlightColor,
   type OfficeApp,
   type OpenedDocument,
   type Position,
@@ -28,6 +34,7 @@ import {
   type ViewMode,
 } from './commands';
 import { Dialog } from './Dialog';
+import { HighlightList, HighlightPopup } from './Highlights';
 import { Icon, STATUS_LABEL, StatusIcon } from './icons';
 import { ImageView } from './ImageView';
 import { MediaView } from './MediaView';
@@ -39,6 +46,7 @@ import { PdfView } from './PdfView';
 import { ReadingFrame } from './ReadingFrame';
 import { SheetView } from './SheetView';
 import { findRanges, FindMarks, parseQuery, type Finding } from './read/findWords';
+import { areaOf, HighlightPaint, locateIn, passageIn, TextIndex, type Area, type Passage } from './read/passages';
 import { ReadingSession } from './read/session';
 import { BLOCKS, TextPositions } from './read/textPositions';
 import { fileSize, lostBookmarksText } from './text';
@@ -51,6 +59,10 @@ type Props = {
   startNotice?: string;
   /** Mở từ kết quả tìm kiếm: tới chỗ này và tô từ khóa (US-24). */
   find?: FoundAt;
+  /** Mở từ danh sách Đoạn tô của Sách: tới Đoạn tô này (US-48). */
+  highlight?: number;
+  /** Mở danh sách Đoạn tô của cả Sách. */
+  onHighlights: () => void;
   /** Mở hộp Tìm. */
   onFind: () => void;
   settings: Settings;
@@ -96,7 +108,15 @@ export type Place = {
   here: () => Position | null;
   /** `false` khi nội dung không dài tới đó. */
   go: (to: Position) => boolean;
+  /** Chữ đang bôi đen. Âm thanh và video thì không có. */
+  selected?: () => Passage[];
 };
+
+/** Chữ vừa bôi đen, hoặc Đoạn tô vừa bấm vào. `null` là bấm ra chỗ khác. */
+export type Touched = { area: Area; passages: Passage[] } | { area: Area; id: number } | null;
+
+/** Màu tô dùng gần nhất, nhớ tới khi tắt app. */
+let lastColor: HighlightColor = 'yellow';
 
 const TOP: Position = { page_no: 1, ratio: 0, char_offset: 0, time_ms: 0 };
 
@@ -105,7 +125,7 @@ type Content = { kind: 'text'; html: string } | { kind: 'pdf'; url: string } | {
 
 /** Màn hình Đọc: cột giữa và cột phải (US-14, US-16, US-17, US-18, US-19, US-20, US-23, US-42, US-43, US-44, US-45). Mỗi Tài liệu dựng lại từ đầu. */
 export function Reader(props: Props) {
-  const { documentId, revisionId, startNotice, find, onFind, settings, crumb, onOpen, onBook, onEdit, onNote, onReplace, onDelete, importing, taking, onOfficeDropped, officeClosed, onVersion, onSettings, onSettingsChanged, onChanged, flush, children } = props;
+  const { documentId, revisionId, startNotice, find, highlight, onHighlights, onFind, settings, crumb, onOpen, onBook, onEdit, onNote, onReplace, onDelete, importing, taking, onOfficeDropped, officeClosed, onVersion, onSettings, onSettingsChanged, onChanged, flush, children } = props;
   const [doc, setDoc] = useState<OpenedDocument | null>(null);
   const [content, setContent] = useState<Content | null>(null);
   const [status, setStatus] = useState<ReadStatus>('unread');
@@ -115,12 +135,15 @@ export function Reader(props: Props) {
   const [marking, setMarking] = useState(false);
   /** Bookmark đang sửa ghi chú, và Bookmark vừa xóa còn Hoàn tác được. */
   const [noting, setNoting] = useState<number | null>(null);
-  const [dropped, setDropped] = useState<number | null>(null);
+  const [dropped, setDropped] = useState<{ id: number; what: 'mark' | 'highlight' } | null>(null);
+  /** Hộp tô đang mở, `noting` là mở để gõ ghi chú. */
+  const [touched, setTouched] = useState<(NonNullable<Touched> & { noting?: boolean }) | null>(null);
   const place = useRef<Place>(null);
   const [finding, setFinding] = useState<Finding | null>(() =>
     find ? { query: parseQuery(find.q), seek: true, row: find.row ?? undefined, sheet: find.page_no ?? undefined } : null,
   );
   const found = useRef(find);
+  const wanted = useRef(highlight);
   const [restoring, setRestoring] = useState(false);
   /** Máy có app Office nào. `null` là chưa biết. */
   const [offices, setOffices] = useState<Record<OfficeApp, boolean> | null>(null);
@@ -139,7 +162,9 @@ export function Reader(props: Props) {
     documentOpen(documentId, revisionId ?? null).then(async (opened) => {
       if (!alive) return;
       // Mở để xem chỗ vừa tìm thì chưa đổi Chỗ đang đọc, tới khi người dùng cuộn.
-      const d = found.current ? atFound(opened, found.current) : opened;
+      const goal = opened.highlights.find((h) => h.id === wanted.current);
+      const d = found.current ? atFound(opened, found.current) : goal && !goal.is_lost ? atHighlight(opened, goal) : opened;
+      if (goal?.is_lost) setNotice(LOST_HIGHLIGHT);
       setDoc(d);
       setStatus(d.status);
       changed.current();
@@ -221,6 +246,7 @@ export function Reader(props: Props) {
       lastPart.current = true;
       setHeadings([]);
       setHovered(null);
+      setTouched(null);
       setFinding((f) => f && { ...f, seek: false });
       setDoc(next);
       setContent(shown);
@@ -240,12 +266,14 @@ export function Reader(props: Props) {
     }
     if (!e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return;
     const isMark = e.key === 'b' || e.key === 'B';
-    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && !isMark) return;
+    const isPaint = e.key === 'h' || e.key === 'H';
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && !isMark && !isPaint) return;
     // Đang gõ chữ hay đang mở hộp thoại thì phím này là của chỗ đó.
     if (document.querySelector('[role="dialog"]') || (e.target as Element | null)?.closest?.('input, textarea')) return;
     e.preventDefault();
     if (!doc || doc.old_version) return;
     if (isMark) return void (canMark && mark());
+    if (isPaint) return void (canPaint && paint(place.current?.selected?.() ?? [], lastColor));
     if (e.key === 'ArrowLeft') doc.previous && onOpen(doc.previous.id);
     else if (doc.next) onOpen(doc.next.id);
     else onBook();
@@ -277,9 +305,9 @@ export function Reader(props: Props) {
       adding.current = false;
     }
   }
-  const change = async (action: Promise<Bookmark[]>) => {
+  const change = async <T,>(action: Promise<T>, done: (list: T) => void) => {
     try {
-      setBookmarks(await action);
+      done(await action);
       return true;
     } catch (e) {
       setNotice((e as ApiError).message);
@@ -287,16 +315,20 @@ export function Reader(props: Props) {
     }
   };
   async function dropMark(id: number) {
-    if (!(await change(bookmarkDelete(id)))) return;
+    if (!(await change(bookmarkDelete(id), setBookmarks))) return;
     setNotice(null);
-    setDropped(id);
+    setDropped({ id, what: 'mark' });
   }
   const undoDrop = () => {
     if (dropped === null) return;
     setDropped(null);
-    void change(bookmarkRestore(dropped));
+    if (dropped.what === 'mark') void change(bookmarkRestore(dropped.id), setBookmarks);
+    else void change(highlightRestore(dropped.id), setHighlights);
   };
   function openMark(b: Bookmark) {
+    openPlace(b, 'Bookmark này không còn đúng vị trí, nên mở ở đầu Tài liệu.');
+  }
+  function openPlace(b: Pick<Bookmark, 'position' | 'is_lost'>, lost: string) {
     setMarking(false);
     // Để phím mũi tên, Page Down cuộn được ngay.
     scroller.current?.focus({ preventScroll: true });
@@ -304,8 +336,69 @@ export function Reader(props: Props) {
     if (!b.is_lost && doc && doc.modes.length > 1 && doc.view_mode !== mode) return void setMode(mode, b.position);
     if (!b.is_lost && place.current?.go(b.position)) return;
     place.current?.go(TOP);
-    setNotice('Bookmark này không còn đúng vị trí, nên mở ở đầu Tài liệu.');
+    setNotice(lost);
   }
+
+  // Đoạn tô (US-48). Loại nào đọc theo chữ hay theo Trang thì tô được; PDF scan không có chữ nên không bôi đen được.
+  const canPaint = canMark && content?.kind !== 'media';
+  const setHighlights = (highlights: Highlight[]) => setDoc((d) => d && { ...d, highlights });
+  /** Đoạn tô vừa bỏ, để ô ghi chú đang đóng lại không ghi vào nó nữa. */
+  const removed = useRef<number | null>(null);
+  /** Tô các đoạn này, mỗi Trang một Đoạn tô. Trả về mã của đoạn đầu. */
+  async function paint(passages: Passage[], color: HighlightColor): Promise<number | null> {
+    if (!doc || passages.length === 0 || adding.current) return null;
+    adding.current = true;
+    let first: number | null = null;
+    try {
+      for (const { position, quote } of passages) {
+        const { id, highlights } = await highlightAdd(doc.id, doc.revision_id, position, quote, color);
+        first ??= id;
+        setHighlights(highlights);
+      }
+      setTouched(null);
+      unselect(scroller.current);
+    } catch (e) {
+      setNotice((e as ApiError).message);
+    } finally {
+      adding.current = false;
+    }
+    return first;
+  }
+  async function pickColor(color: HighlightColor) {
+    lastColor = color;
+    if (!touched) return;
+    if ('id' in touched) void change(highlightUpdate(touched.id, color, null), setHighlights);
+    else await paint(touched.passages, color);
+  }
+  async function startNote() {
+    if (!touched || 'id' in touched) return;
+    const { area, passages } = touched;
+    const id = await paint(passages, lastColor);
+    if (id !== null) setTouched({ area, id, noting: true });
+  }
+  async function dropHighlight(id: number) {
+    removed.current = id;
+    setTouched(null);
+    if (!(await change(highlightDelete(id), setHighlights))) return;
+    setNotice(null);
+    setDropped({ id, what: 'highlight' });
+  }
+  const saveNote = (id: number, note: string) => {
+    if (removed.current !== id) void change(highlightUpdate(id, null, note), setHighlights);
+  };
+  function openHighlight(h: Highlight) {
+    openPlace(h, LOST_HIGHLIGHT);
+  }
+  const chosen = touched && 'id' in touched ? (doc?.highlights.find((h) => h.id === touched.id) ?? null) : null;
+  // Cuộn thì chữ đi chỗ khác, nên đóng hộp. Đang gõ ghi chú cũng vậy, đóng là đã lưu.
+  useEffect(() => {
+    const box = scroller.current;
+    if (!touched || !box) return;
+    const top = box.scrollTop;
+    const close = () => Math.abs(box.scrollTop - top) > 24 && setTouched(null);
+    box.addEventListener('scroll', close);
+    return () => box.removeEventListener('scroll', close);
+  }, [touched]);
 
   const openLink = (url: string) => void linkOpen(url).catch((e: ApiError) => setNotice(e.message));
 
@@ -445,10 +538,28 @@ export function Reader(props: Props) {
       editing={noting}
       onEdit={setNoting}
       onTyped={marking ? undefined : () => scroller.current?.focus({ preventScroll: true })}
-      onNote={(id, note) => void change(bookmarkUpdate(id, note))}
+      onNote={(id, note) => void change(bookmarkUpdate(id, note), setBookmarks)}
       onOpen={openMark}
       onDelete={(id) => void dropMark(id)}
     />
+  );
+  const paints = canPaint && (
+    <>
+      {doc.highlights.length > 0 ? (
+        <HighlightList
+          list={doc.highlights}
+          unit={doc.kind === 'slide' ? 'Slide' : doc.modes.length > 1 ? 'Đúng bố cục, Trang' : 'Trang'}
+          onOpen={openHighlight}
+          onDelete={(id) => void dropHighlight(id)}
+        />
+      ) : (
+        <p className="hint">Bôi đen một đoạn chữ rồi chọn màu để tô, hoặc bấm Ctrl + H.</p>
+      )}
+      <button type="button" className="mark-add" onClick={onHighlights}>
+        <Icon name="marker" />
+        Đoạn tô của cả Sách
+      </button>
+    </>
   );
   const markButton = (
     <button type="button" className="mark-add" title="Ctrl + B" onClick={() => void mark()}>
@@ -460,7 +571,7 @@ export function Reader(props: Props) {
   /** Câu báo ở dưới cùng. Đang mở hộp Bookmark thì nằm trong hộp, để còn bấm được. */
   const toast = (notice || dropped !== null) && (
     <div className="toast" role="alert">
-      <span>{notice ?? 'Đã xóa Bookmark.'}</span>
+      <span>{notice ?? (dropped?.what === 'mark' ? 'Đã xóa Bookmark.' : 'Đã bỏ tô.')}</span>
       {!notice && (
         <button type="button" onClick={undoDrop}>
           Hoàn tác
@@ -580,6 +691,9 @@ export function Reader(props: Props) {
               doc={doc}
               html={content.html}
               finding={finding}
+              highlights={canPaint ? doc.highlights : NO_HIGHLIGHTS}
+              target={highlight}
+              onTouched={(t) => setTouched(canPaint ? t : null)}
               settings={settings}
               scroller={scroller}
               onMoved={(offset) => moved({ char_offset: offset })}
@@ -598,6 +712,8 @@ export function Reader(props: Props) {
               url={content.url}
               zoom={settings.pdf_zoom}
               finding={finding}
+              highlights={canPaint ? doc.highlights : NO_HIGHLIGHTS}
+              onTouched={(t) => setTouched(canPaint ? t : null)}
               onZoom={(pdf_zoom) =>
                 settingsUpdate({ pdf_zoom }).then(onSettingsChanged, (e: ApiError) => setNotice(e.message))
               }
@@ -676,6 +792,21 @@ export function Reader(props: Props) {
           )}
         </div>
         {hovered && <div className="link-at">{hovered}</div>}
+        {touched && !marking && ('passages' in touched || chosen) && (
+          <HighlightPopup
+            area={touched.area}
+            highlight={chosen}
+            noting={touched.noting ?? false}
+            onColor={(c) => void pickColor(c)}
+            onNoting={() => void startNote()}
+            onNote={saveNote}
+            onDelete={(id) => void dropHighlight(id)}
+            onClose={() => {
+              setTouched(null);
+              scroller.current?.focus({ preventScroll: true });
+            }}
+          />
+        )}
         {!marking && toast}
         {children}
         {marking && (
@@ -696,6 +827,12 @@ export function Reader(props: Props) {
             }
           >
             {marks}
+            {paints && (
+              <>
+                <h3 className="dlg-part">Đoạn tô</h3>
+                {paints}
+              </>
+            )}
             {toast}
           </Dialog>
         )}
@@ -732,6 +869,12 @@ export function Reader(props: Props) {
               <h3>Bookmark</h3>
               {marks}
               {markButton}
+            </section>
+          )}
+          {paints && (
+            <section>
+              <h3>Đoạn tô</h3>
+              {paints}
             </section>
           )}
           {statusPicker && (
@@ -777,6 +920,23 @@ function atFound(d: OpenedDocument, at: FoundAt): OpenedDocument {
   return { ...d, position, view_mode: d.modes.includes(mode) ? mode : d.view_mode };
 }
 
+/** Tài liệu mở ra ở Đoạn tô `h`: đúng chế độ xem, đúng vị trí. */
+function atHighlight(d: OpenedDocument, h: Highlight): OpenedDocument {
+  const mode: ViewMode = h.position.page_no != null ? 'layout' : 'flow';
+  // Để thêm vài dòng phía trên cho dễ hiểu.
+  const position = h.position.page_no != null ? { ...h.position, ratio: Math.max(0, (h.position.ratio ?? 0) - 0.1) } : h.position;
+  return { ...d, position, view_mode: d.modes.includes(mode) ? mode : d.view_mode };
+}
+
+const LOST_HIGHLIGHT = 'Đoạn tô này không còn đúng vị trí, nên mở ở đầu Tài liệu.';
+const NO_HIGHLIGHTS: Highlight[] = [];
+
+/** Bỏ bôi đen, cả trong Khung đọc. */
+function unselect(box: HTMLElement | null) {
+  getSelection()?.removeAllRanges();
+  box?.querySelector('iframe')?.contentDocument?.getSelection()?.removeAllRanges();
+}
+
 async function loadContent(d: OpenedDocument): Promise<Content> {
   if (d.view_mode === 'layout') return { kind: 'pdf', url: layoutUrl(d.revision_id) };
   if (['md', 'txt', 'html', 'word', 'epub'].includes(d.kind)) return { kind: 'text', html: await viewHtml(d.revision_id) };
@@ -789,6 +949,10 @@ async function loadContent(d: OpenedDocument): Promise<Content> {
 
 type TextProps = {
   place: Ref<Place>;
+  highlights: Highlight[];
+  /** Mở ra ở Đoạn tô này. */
+  target?: number;
+  onTouched: (t: Touched) => void;
   finding: Finding | null;
   doc: OpenedDocument;
   html: string;
@@ -823,6 +987,49 @@ function TextContent(p: TextProps) {
   /** Vừa nhảy tới Bookmark này và chưa cuộn đi. */
   const jumped = useRef<number | null>(null);
 
+  const latest = useRef(p);
+  latest.current = p;
+  /** Chữ và Đoạn tô của Tài liệu đang hiện. `index` chỉ dựng khi cần tới. */
+  const painting = useRef<{ paint: HighlightPaint; index: TextIndex | null } | null>(null);
+  const indexOf = () => (painting.current!.index ??= new TextIndex(positions.current!.doc.body));
+  const repaint = () => {
+    const [now, map] = [painting.current, positions.current?.map];
+    if (!now || !map) return;
+    now.paint.clear();
+    for (const h of latest.current.highlights) {
+      const range = h.is_lost || h.position.char_offset == null ? null : locateIn(indexOf(), map, h);
+      if (range) now.paint.add(h.id, range, h.color, h.note !== '');
+    }
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(repaint, [p.highlights]);
+  const selection = (): Range | null => {
+    const s = positions.current?.doc.getSelection();
+    return s && !s.isCollapsed && s.rangeCount ? s.getRangeAt(0) : null;
+  };
+  const selected = (): Passage[] => {
+    const range = selection();
+    const passage = range && passageIn(positions.current!.doc.body, indexOf(), range);
+    return passage ? [passage] : [];
+  };
+  /** Nghe bôi đen và bấm trong Khung đọc. */
+  const listen = (inner: Document) => {
+    let from = { x: 0, y: 0 };
+    inner.addEventListener('pointerdown', (e) => (from = { x: e.clientX, y: e.clientY }));
+    inner.addEventListener('pointerup', (e) => {
+      if (e.button !== 0 || (e.target as Element | null)?.closest?.('a[href]')) return;
+      const moved = Math.hypot(e.clientX - from.x, e.clientY - from.y) > 4;
+      // Trình duyệt đặt lại chỗ bôi đen sau event này.
+      setTimeout(() => {
+        const passages = selected();
+        if (passages.length) return latest.current.onTouched({ passages, area: areaOf(selection()!) });
+        const paint = painting.current?.paint;
+        const id = moved ? null : (paint?.at(e.clientX, e.clientY) ?? null);
+        latest.current.onTouched(id === null ? null : { id, area: areaOf(paint!.get(id)!) });
+      });
+    });
+  };
+
   /** Đầu Khung đọc cách mép trên vùng cuộn bao nhiêu, âm khi đã cuộn qua. */
   const frameTop = () =>
     frame.current!.getBoundingClientRect().top - scroller.current!.getBoundingClientRect().top;
@@ -848,6 +1055,10 @@ function TextContent(p: TextProps) {
         new FindMarks(inner.defaultView!).add(ranges);
         sought.current = focus;
       }
+      painting.current = { paint: new HighlightPaint(inner.defaultView!), index: null };
+      repaint();
+      listen(inner);
+      if (p.target !== undefined) sought.current = painting.current.paint.get(p.target) ?? sought.current;
       const chapters = JSON.parse(inner.body.dataset.toc ?? '[]') as { text: string; level: number; href: string }[];
       onHeadings(
         chapters.length > 0
@@ -881,6 +1092,7 @@ function TextContent(p: TextProps) {
   }, []);
 
   useImperativeHandle(p.place, () => ({
+    selected: () => (positions.current ? selected() : []),
     here: () => {
       const map = positions.current?.map;
       if (!map || !frame.current) return null;

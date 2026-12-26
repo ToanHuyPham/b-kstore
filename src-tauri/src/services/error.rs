@@ -167,6 +167,10 @@ pub enum Error {
     NoteTooLong { max: usize },
     #[error("không thấy Bookmark {0}")]
     BookmarkNotFound(i64),
+    #[error("đoạn tô dài quá {max} ký tự")]
+    QuoteTooLong { max: usize },
+    #[error("không thấy Đoạn tô {0}")]
+    HighlightNotFound(i64),
     #[error("ảnh và bảng tính không có Bookmark")]
     NotBookmarkable,
     #[error("từ khóa ngắn quá")]

@@ -247,6 +247,8 @@ export type OpenedDocument = {
   old_version: OldVersion | null;
   /** Từ đầu tới cuối, bản không còn đúng vị trí nằm cuối. Đọc thử Bản cũ thì trống. */
   bookmarks: Bookmark[];
+  /** Như `bookmarks`. */
+  highlights: Highlight[];
 };
 
 /**
@@ -282,6 +284,34 @@ export const bookmarkUpdate = (id: number, note: string) => call<Bookmark[]>('bo
 export const bookmarkDelete = (id: number) => call<Bookmark[]>('bookmark_delete', { bookmark_id: id });
 /** Hoàn tác lần xóa gần nhất. */
 export const bookmarkRestore = (id: number) => call<Bookmark[]>('bookmark_restore', { bookmark_id: id });
+
+// Đoạn tô (US-48). Mỗi lần đổi đều trả về cả danh sách của Tài liệu theo thứ tự mới.
+
+export type HighlightColor = 'yellow' | 'green' | 'blue' | 'pink';
+export type Highlight = {
+  id: number;
+  /** Trang và độ cao, hoặc ký tự đầu của đoạn. Chỗ này gần đúng, vẽ thì tìm lại `quote` quanh đó. */
+  position: Position;
+  quote: string;
+  color: HighlightColor;
+  note: string;
+  /** Bản đang dùng không còn đoạn chữ này. */
+  is_lost: boolean;
+};
+/** Tô một đoạn của bản đang mở. Tô lại đúng đoạn đó thì chỉ đổi màu. */
+export const highlightAdd = (documentId: number, revisionId: number, position: Position, quote: string, color: HighlightColor) =>
+  call<{ id: number; highlights: Highlight[] }>('highlight_add', { document_id: documentId, revision_id: revisionId, position, quote, color });
+/** `null` là giữ nguyên. */
+export const highlightUpdate = (id: number, color: HighlightColor | null, note: string | null) =>
+  call<Highlight[]>('highlight_update', { highlight_id: id, color, note });
+export const highlightDelete = (id: number) => call<Highlight[]>('highlight_delete', { highlight_id: id });
+/** Hoàn tác lần bỏ tô gần nhất. */
+export const highlightRestore = (id: number) => call<Highlight[]>('highlight_restore', { highlight_id: id });
+
+/** Các Đoạn tô của một Tài liệu trong Sách. */
+export type DocumentHighlights = { document_id: number; title: string; section_title: string; kind: DocKind | null; highlights: Highlight[] };
+/** Mọi Đoạn tô trong Sách theo thứ tự Mục lục, chỉ có Tài liệu nào có Đoạn tô. */
+export const bookHighlights = (bookId: number) => call<DocumentHighlights[]>('book_highlights', { book_id: bookId });
 
 // Tìm kiếm (US-24)
 

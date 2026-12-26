@@ -23,6 +23,7 @@ use crate::services::search::SearchPage;
 use crate::services::edit::{DraftImage, EditSession, Finished, NoteTarget};
 use crate::services::export::Exported;
 use crate::services::folder::{self, FolderPlan};
+use crate::services::highlights::{AddedHighlight, Color, DocumentHighlights, Highlight};
 use crate::services::import::{self as import, Committed, ConvertFailure, Converted, ImportItem, ImportTarget, ItemState};
 use crate::services::layout::{Layout, ViewMode};
 use crate::services::office_edit::{self, Change, Watcher};
@@ -491,6 +492,47 @@ pub fn bookmark_delete(ctx: State<'_, AppContext>, bookmark_id: i64) -> Result<V
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn bookmark_restore(ctx: State<'_, AppContext>, bookmark_id: i64) -> Result<Vec<Bookmark>, ApiError> {
     ctx.with_library(|lib| lib.restore_bookmark(bookmark_id))
+}
+
+/// Tô đoạn `quote` ở chỗ `position` của bản `revision_id` (US-48). Tô lại đúng đoạn đó thì chỉ đổi màu.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn highlight_add(
+    ctx: State<'_, AppContext>,
+    document_id: i64,
+    revision_id: i64,
+    position: Position,
+    quote: String,
+    color: Color,
+) -> Result<AddedHighlight, ApiError> {
+    ctx.with_library(|lib| lib.add_highlight(document_id, revision_id, position, &quote, color))
+}
+
+/// Đổi màu, đổi ghi chú của Đoạn tô. `null` là giữ nguyên. Trả về cả danh sách, như hai command dưới.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn highlight_update(
+    ctx: State<'_, AppContext>,
+    highlight_id: i64,
+    color: Option<Color>,
+    note: Option<String>,
+) -> Result<Vec<Highlight>, ApiError> {
+    ctx.with_library(|lib| lib.update_highlight(highlight_id, color, note.as_deref()))
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn highlight_delete(ctx: State<'_, AppContext>, highlight_id: i64) -> Result<Vec<Highlight>, ApiError> {
+    ctx.with_library(|lib| lib.delete_highlight(highlight_id))
+}
+
+/// Hoàn tác lần bỏ tô gần nhất.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn highlight_restore(ctx: State<'_, AppContext>, highlight_id: i64) -> Result<Vec<Highlight>, ApiError> {
+    ctx.with_library(|lib| lib.restore_highlight(highlight_id))
+}
+
+/// Mọi Đoạn tô trong Sách, theo thứ tự Mục lục.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn book_highlights(ctx: State<'_, AppContext>, book_id: i64) -> Result<Vec<DocumentHighlights>, ApiError> {
+    ctx.with_library(|lib| lib.book_highlights(book_id))
 }
 
 /// Tìm theo tên và nội dung (US-24). `cursor` là `next_cursor` của lượt trước.

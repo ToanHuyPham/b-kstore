@@ -11,6 +11,7 @@ mod epub;
 mod error;
 pub mod folder;
 pub mod export;
+pub mod highlights;
 mod html;
 pub mod import;
 pub mod layout;

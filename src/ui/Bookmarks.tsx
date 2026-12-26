@@ -11,7 +11,7 @@ export function clock(ms: number): string {
 }
 
 /** Chỗ của Bookmark bằng chữ. Trống với loại đọc theo chữ, vì ở đó đoạn chữ nói rõ hơn. */
-function placeOf({ page_no, time_ms }: Position, unit: string): string {
+export function placeOf({ page_no, time_ms }: Position, unit: string): string {
   if (page_no != null) return `${unit} ${page_no}`;
   return time_ms != null ? clock(time_ms) : '';
 }

@@ -18,7 +18,9 @@ Cửa sổ chia ba cột:
 | --- | --- |
 | Màn hình chính | Thẻ lớn "Đang đọc dở" có nút Đọc tiếp, các Tài liệu đọc dở khác, lưới Sách có bìa, Nhãn và số đã đọc |
 | Mở Sách | Bìa, tên, mô tả, nút Đọc tiếp. Mỗi Mục là một khung, liệt kê Tài liệu kèm loại file và Trạng thái đọc. Cuối mỗi Mục có nút Viết mới |
-| Đọc | Một cột chữ ở giữa, cuộn dọc. Cuối Tài liệu có hai nút Trước và Tiếp kèm tên Tài liệu. Cột phải có mục lục trong bài, Bookmark, thông tin và các nút Sửa, Viết mới, Bản cũ, Thay file, Lưu file gốc, Xóa |
+| Đọc | Một cột chữ ở giữa, cuộn dọc. Cuối Tài liệu có hai nút Trước và Tiếp kèm tên Tài liệu. Cột phải có mục lục trong bài, Bookmark, Đoạn tô, thông tin và các nút Sửa, Viết mới, Bản cũ, Thay file, Lưu file gốc, Xóa |
+| Tô chữ | Bôi đen chữ thì có hộp nhỏ ngay trên đoạn đó: bốn chấm màu (vàng, xanh lá, xanh dương, hồng) và nút Ghi chú. Bấm vào Đoạn tô thì hộp đó có thêm ô ghi chú và nút Bỏ tô. Đoạn có ghi chú thì gạch chân. Nền tối dùng bốn màu sẫm hơn, trừ PDF và HTML |
+| Đoạn tô của Sách | Mỗi Tài liệu một nhóm, theo thứ tự Mục lục. Mỗi đoạn có vạch màu ở mép trái, ghi chú chữ mờ ở dưới. Trên đầu có lọc theo màu và nút Chép tất cả |
 | Tìm | Hộp nằm gần đầu cửa sổ, đè lên màn hình đang mở. Mở bằng ô Tìm ở cột trái hoặc Ctrl + K. Từ khóa tô nền vàng, trong hộp và trong Tài liệu mở ra |
 | Sắp xếp Mục lục | Kéo bằng tay cầm chấm ở đầu dòng: dòng đang kéo mờ đi, tên đi theo chuột, vạch màu nhấn chỉ chỗ sẽ thả. Có dòng được chọn thì thanh "Đã chọn N Tài liệu" dính ở cuối màn hình. Kéo thả trong app dùng `src/ui/useDrag.ts`, không dùng kéo thả của HTML5, vì Tauri giữ bộ nhận kéo thả của WebView2 để nhận file |
 | Thùng rác | Mở ở cột trái. Mỗi lượt xóa một khung: tên đậm, dòng nhỏ có chỗ cũ, lúc xóa, còn mấy ngày; nút Khôi phục rồi Xóa hẳn. Câu báo vừa xóa, vừa khôi phục nằm ở giữa phía dưới, kèm nút Khôi phục hoặc Mở |
@@ -64,4 +66,4 @@ Hai font đóng gói kèm app, vì app không dùng mạng.
 - Mỗi màn hình chỉ có một nút màu nhấn.
 - Trạng thái đọc luôn có hình kèm theo, không chỉ dựa vào màu: vòng rỗng, nửa vòng, dấu tích.
 - Bản tối không đổi màu PDF, slide, ảnh và HTML.
-- Cửa sổ hẹp hơn 1180 px thì ẩn cột phải; các nút Sửa, Viết mới, Bản cũ lên thanh trên cùng. Thay file lúc đó nằm trong hộp Bản cũ; Word, Excel có hai chế độ xem thì bỏ Viết mới khỏi thanh trên, nút đó vẫn có ở màn hình Sách. Bookmark thành một nút trên thanh trên, danh sách mở trong hộp. Hẹp hơn 820 px thì ẩn luôn cột trái.
+- Cửa sổ hẹp hơn 1180 px thì ẩn cột phải; các nút Sửa, Viết mới, Bản cũ lên thanh trên cùng. Thay file lúc đó nằm trong hộp Bản cũ; Word, Excel có hai chế độ xem thì bỏ Viết mới khỏi thanh trên, nút đó vẫn có ở màn hình Sách. Bookmark thành một nút trên thanh trên, danh sách mở trong hộp, có cả Đoạn tô. Hẹp hơn 820 px thì ẩn luôn cột trái.

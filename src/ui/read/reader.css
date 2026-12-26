@@ -178,3 +178,20 @@ section + section {
 ::highlight(find) {
   background-color: light-dark(#ffe28a, #6b4e00);
 }
+
+/* Đoạn tô (US-48). Có ghi chú thì gạch chân. */
+::highlight(hl-yellow) {
+  background-color: light-dark(#ffe28a, #6b4e00);
+}
+::highlight(hl-green) {
+  background-color: light-dark(#c2eab6, #2c5a2a);
+}
+::highlight(hl-blue) {
+  background-color: light-dark(#bcdcff, #1e4c7a);
+}
+::highlight(hl-pink) {
+  background-color: light-dark(#ffc9de, #74304f);
+}
+::highlight(hl-note) {
+  text-decoration: underline 2px light-dark(#8a6d00, #f2cf6b);
+}

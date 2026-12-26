@@ -2,6 +2,7 @@
 
 pub mod backups;
 pub mod bookmarks;
+pub mod highlights;
 pub mod books;
 pub mod edit;
 pub mod import;
@@ -46,6 +47,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0007-bookmarks.sql"),
     include_str!("migrations/0008-search.sql"),
     include_str!("migrations/0009-backups.sql"),
+    include_str!("migrations/0010-highlights.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]

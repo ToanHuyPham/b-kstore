@@ -8,9 +8,10 @@
  */
 import { TextLayer, type PDFDocumentProxy, type PDFPageProxy, type RenderTask } from 'pdfjs-dist';
 import { openPdf, type OpenedPdf } from '../../convert/pdf';
-import type { PdfZoom } from '../commands';
+import type { Highlight as Painted, PdfZoom } from '../commands';
 import { findRanges, FindMarks, type Finding } from './findWords';
 import { PAGE_GAP, PageLayout } from './pageLayout';
+import { HighlightPaint, nearest, readText, TextIndex, type Passage } from './passages';
 
 const REOPEN_AFTER = 32 * 1024 * 1024;
 /** Một canvas tối đa bấy nhiêu điểm ảnh (64 MB). Phóng to hơn nữa thì hình hơi mờ thay vì tốn thêm bộ nhớ. */
@@ -44,8 +45,8 @@ type Hooks = {
 /** Đích của link trong PDF: tên, hoặc `[Trang, {name: kiểu}, …tọa độ]`. */
 type Dest = string | unknown[] | null | undefined;
 type Job = { width: number; cancelled: boolean; task?: RenderTask };
-/** `found` là các chỗ đang tô từ khóa trên Trang. */
-type Drawn = { width: number; canvas: HTMLCanvasElement; found?: Range[] };
+/** `found` là các chỗ đang tô từ khóa trên Trang, `text` là lớp chữ, `painted` là mã các Đoạn tô đã vẽ. */
+type Drawn = { width: number; canvas: HTMLCanvasElement; found?: Range[]; text?: HTMLElement; painted?: number[] };
 
 export class PdfPages {
   private layout: PageLayout | null = null;
@@ -70,6 +71,8 @@ export class PdfPages {
   private readonly marks: FindMarks | null;
   /** Trang có chỗ vừa tìm, còn phải cuộn tới từ khóa trong đó. */
   private seek: number | null;
+  private highlights: Painted[] = [];
+  private readonly paint = new HighlightPaint(window);
   private frame = 0;
   private reopening = false;
   private destroyed = false;
@@ -131,6 +134,7 @@ export class PdfPages {
     for (const { canvas } of this.drawn.values()) discard(canvas);
     this.free.forEach(discard);
     this.marks?.close();
+    this.paint.close();
     this.root.replaceChildren();
     void this.source?.close();
   }
@@ -153,6 +157,59 @@ export class PdfPages {
     // Chưa mở xong thì `start` sẽ hiện ra ở chỗ này.
     if (this.layout) this.place();
     this.hooks.onMoved(page, ratio);
+  }
+
+  // ---------- Đoạn tô (US-48) ----------
+
+  setHighlights(list: Painted[]) {
+    this.highlights = list;
+    for (const page of this.drawn.keys()) this.paintPage(page);
+  }
+
+  private paintPage(n: number) {
+    const drawn = this.drawn.get(n);
+    if (!drawn?.text) return;
+    drawn.painted?.forEach((id) => this.paint.remove(id));
+    const mine = this.highlights.filter((h) => !h.is_lost && h.position.page_no === n);
+    drawn.painted = mine.map((h) => h.id);
+    if (mine.length === 0) return;
+    const index = new TextIndex(drawn.text);
+    const slot = this.slots[n - 1].getBoundingClientRect();
+    for (const h of mine) {
+      const ranges = index.find(h.quote).map((at) => index.range(at, h.quote));
+      if (ranges.length === 0) continue;
+      const y = slot.top + (h.position.ratio ?? 0) * slot.height;
+      const range = ranges.length === 1 ? ranges[0] : nearest(ranges, (r) => Math.abs(r.getBoundingClientRect().top - y));
+      this.paint.add(h.id, range, h.color, h.note !== '');
+    }
+  }
+
+  /** Chữ đang bôi đen, mỗi Trang một đoạn. */
+  selected(): Passage[] {
+    const selection = getSelection();
+    if (!selection || selection.isCollapsed || !selection.rangeCount) return [];
+    const range = selection.getRangeAt(0);
+    return [...this.drawn]
+      .sort(([a], [b]) => a - b)
+      .flatMap(([page_no, { text }]) => {
+        if (!text || !range.intersectsNode(text)) return [];
+        const index = new TextIndex(text);
+        const span = index.span(range);
+        const quote = readText(text, range);
+        if (!span || !quote) return [];
+        const slot = this.slots[page_no - 1].getBoundingClientRect();
+        const top = index.range(span[0], quote).getBoundingClientRect().top;
+        return [{ position: { page_no, ratio: Math.min(1, Math.max(0, (top - slot.top) / slot.height)) }, quote }];
+      });
+  }
+
+  /** Đoạn tô dưới con trỏ, và khung chữ của nó. */
+  highlightAt(x: number, y: number): number | null {
+    return this.paint.at(x, y);
+  }
+
+  highlightRange(id: number): Range | undefined {
+    return this.paint.get(id);
   }
 
   // ---------- Xếp Trang và cuộn ----------
@@ -294,7 +351,11 @@ export class PdfPages {
       const layers = [await textLayer(page), await this.links(page)];
       if (job.cancelled) return;
       this.slots[n - 1].append(...layers.filter((l) => l !== null));
-      if (layers[0]) this.mark(n, layers[0]);
+      if (layers[0]) {
+        this.drawn.get(n)!.text = layers[0];
+        this.paintPage(n);
+        this.mark(n, layers[0]);
+      }
     } catch {
       // Bị hủy vì đã cuộn đi chỗ khác hay đã đóng thì không phải lỗi.
       if (!job.cancelled) this.fail();
@@ -333,6 +394,7 @@ export class PdfPages {
     if (!old) return;
     this.drawn.delete(page);
     this.marks?.remove(old.found ?? []);
+    old.painted?.forEach((id) => this.paint.remove(id));
     this.slots[page - 1].replaceChildren();
     this.release(old.canvas);
   }

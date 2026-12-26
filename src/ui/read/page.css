@@ -33,3 +33,24 @@ body {
   background-color: #ffe28a;
   color: #000;
 }
+
+/* Đoạn tô (US-48) */
+::highlight(hl-yellow) {
+  background-color: #ffe28a;
+  color: #000;
+}
+::highlight(hl-green) {
+  background-color: #c2eab6;
+  color: #000;
+}
+::highlight(hl-blue) {
+  background-color: #bcdcff;
+  color: #000;
+}
+::highlight(hl-pink) {
+  background-color: #ffc9de;
+  color: #000;
+}
+::highlight(hl-note) {
+  text-decoration: underline 2px #8a6d00;
+}

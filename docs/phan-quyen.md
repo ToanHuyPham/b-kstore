@@ -24,8 +24,8 @@ App chỉ có một người dùng nên không có role và không có đăng nh
 | Lấy lại Bản cũ | ✓ | – | – |
 | Đọc Tài liệu, tìm kiếm | ✓ | – | – |
 | Ghi Chỗ đang đọc, đổi sang Đang đọc hoặc Đã đọc | ✓ | ✓ | – |
-| Đổi Trạng thái đọc bằng tay, tạo và sửa Bookmark | ✓ | – | – |
-| Đánh dấu Bookmark "không còn đúng vị trí" sau khi sửa hoặc Thay file | – | ✓ | – |
+| Đổi Trạng thái đọc bằng tay, tạo, sửa và xóa Bookmark, Đoạn tô | ✓ | – | – |
+| Đánh dấu Bookmark, Đoạn tô "không còn đúng vị trí" sau khi sửa hoặc Thay file | – | ✓ | – |
 | Xóa vào Thùng rác, Khôi phục | ✓ | – | – |
 | Xóa hẳn trước hạn | ✓ | – | – |
 | Xóa hẳn khi đã quá 30 ngày | – | ✓ | – |

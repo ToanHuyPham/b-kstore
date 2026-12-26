@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-highlight-add"
+description = "Enables the highlight_add command without any pre-configured scope."
+commands.allow = ["highlight_add"]
+
+[[permission]]
+identifier = "deny-highlight-add"
+description = "Denies the highlight_add command without any pre-configured scope."
+commands.deny = ["highlight_add"]

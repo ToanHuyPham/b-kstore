@@ -1,11 +1,12 @@
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { createPortal } from 'react-dom';
-import type { OpenedDocument, PdfZoom } from './commands';
+import type { Highlight, OpenedDocument, PdfZoom } from './commands';
 import { Icon } from './icons';
-import type { Place } from './Reader';
+import type { Place, Touched } from './Reader';
 import { nextZoom } from './read/pageLayout';
 import type { Finding } from './read/findWords';
 import type { OutlineItem, PdfPages } from './read/pdfPages';
+import { areaOf } from './read/passages';
 
 type Props = {
   place: Ref<Place>;
@@ -15,6 +16,9 @@ type Props = {
   zoom: PdfZoom;
   /** Từ khóa vừa tìm, để tô và để tới đúng chỗ. */
   finding: Finding | null;
+  highlights: Highlight[];
+  /** Vừa bôi đen chữ, vừa bấm vào Đoạn tô, hay vừa bấm ra ngoài. */
+  onTouched: (t: Touched) => void;
   onZoom: (zoom: PdfZoom) => void;
   scroller: { readonly current: HTMLDivElement | null };
   /** Chỗ trên thanh trên cùng để đặt ô số Trang và nút phóng. */
@@ -62,6 +66,7 @@ export function PdfView(props: Props) {
         onHover: (link) => latest.current.onHover(link),
         onError: fail,
       });
+      pages.current.setHighlights(latest.current.highlights);
     }, fail);
     return () => {
       alive = false;
@@ -73,9 +78,38 @@ export function PdfView(props: Props) {
   }, [url, scroller]);
 
   useEffect(() => pages.current?.setZoom(zoom), [zoom]);
+  useEffect(() => pages.current?.setHighlights(props.highlights), [props.highlights]);
+
+  useEffect(() => {
+    let from: { x: number; y: number } | null = null;
+    const down = (e: PointerEvent) => {
+      from = e.button === 0 && root.current?.contains(e.target as Node) ? { x: e.clientX, y: e.clientY } : null;
+    };
+    const up = (e: PointerEvent) => {
+      if (!from) return;
+      const moved = Math.hypot(e.clientX - from.x, e.clientY - from.y) > 4;
+      from = null;
+      // Trình duyệt đặt lại chỗ bôi đen sau event này.
+      setTimeout(() => {
+        const p = pages.current;
+        if (!p) return;
+        const passages = p.selected();
+        if (passages.length) return latest.current.onTouched({ passages, area: areaOf(getSelection()!.getRangeAt(0)) });
+        const id = moved ? null : p.highlightAt(e.clientX, e.clientY);
+        latest.current.onTouched(id === null ? null : { id, area: areaOf(p.highlightRange(id)!) });
+      });
+    };
+    window.addEventListener('pointerdown', down);
+    window.addEventListener('pointerup', up);
+    return () => {
+      window.removeEventListener('pointerdown', down);
+      window.removeEventListener('pointerup', up);
+    };
+  }, []);
 
   useImperativeHandle(props.place, () => ({
     here: () => pages.current?.here() ?? null,
+    selected: () => pages.current?.selected() ?? [],
     go: ({ page_no, ratio }) => {
       const to = { page: page_no ?? 1, ratio: ratio ?? 0 };
       if (total.current !== null && to.page > total.current) return false;
