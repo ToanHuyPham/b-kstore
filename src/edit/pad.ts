@@ -19,6 +19,8 @@ export type PadHooks = {
   onState?: (state: PadState) => void;
   /** Địa chỉ để hiện ảnh `src` viết trong bài. */
   imageUrl: (src: string) => string;
+  /** Bấm đúp vào ảnh `src` nằm ở vị trí `pos` của bài. */
+  onOpenImage?: (src: string, pos: number) => void;
   /** Người dùng vừa dán ảnh. */
   onImages: (files: File[]) => void;
 };
@@ -99,7 +101,7 @@ export class RichPad implements Pad {
     if (!doc) return null;
     const editor = new Editor({
       element: box,
-      extensions: extensions(imageNode(hooks.imageUrl)),
+      extensions: extensions(imageNode(hooks)),
       content: doc,
       // CSS của ProseMirror nằm trong styles.css, vì CSP không cho thêm thẻ <style>.
       injectCSS: false,
@@ -163,10 +165,16 @@ export class RichPad implements Pad {
   }
 
   /** Chèn ảnh ở chỗ con trỏ, hoặc ở điểm `at` trên màn hình khi kéo thả. */
-  insertImage(src: string, at?: { x: number; y: number }) {
+  insertImage(src: string, at?: { x: number; y: number }, alt?: string) {
     const { view, state } = this.editor;
     const pos = at && view.posAtCoords({ left: at.x, top: at.y })?.pos;
-    this.editor.chain().insertContentAt(pos ?? state.selection.to, { type: 'image', attrs: { src } }).focus().run();
+    this.editor.chain().insertContentAt(pos ?? state.selection.to, { type: 'image', attrs: { src, alt } }).focus().run();
+  }
+
+  /** Đổi ảnh ở vị trí `pos` sang `src`, giữ lời mô tả. */
+  replaceImage(pos: number, src: string) {
+    const { view, state } = this.editor;
+    if (state.doc.nodeAt(pos)?.type.name === 'image') view.dispatch(state.tr.setNodeAttribute(pos, 'src', src));
   }
 
   focus() {
@@ -310,10 +318,10 @@ function withoutTail(doc: DocNode): DocNode {
 }
 
 /** Ảnh trong khung soạn. Ảnh trên mạng và ảnh thiếu thành khung trống kèm địa chỉ, như lúc đọc (US-12, US-23). */
-function imageNode(imageUrl: (src: string) => string): typeof Image {
+function imageNode({ imageUrl, onOpenImage }: PadHooks): typeof Image {
   return Image.extend({
     addNodeView() {
-      return ({ node }) => {
+      return ({ node, getPos }) => {
         const src = String(node.attrs.src ?? '');
         const alt = String(node.attrs.alt ?? '');
         const dom = document.createElement('span');
@@ -330,6 +338,10 @@ function imageNode(imageUrl: (src: string) => string): typeof Image {
           const img = document.createElement('img');
           img.alt = alt;
           img.addEventListener('error', () => instead('Thiếu ảnh'));
+          img.addEventListener('dblclick', () => {
+            const pos = getPos();
+            if (pos !== undefined) onOpenImage?.(src, pos);
+          });
           img.src = /^data:/i.test(src) ? src : imageUrl(src);
           dom.append(img);
         }

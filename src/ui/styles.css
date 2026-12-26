@@ -2778,7 +2778,7 @@ i.hl-dot {
   font-size: 15px;
 }
 
-/* Nét bút (US-49). Trang luôn trắng nên màu nét không đổi theo nền tối. */
+/* Nét bút (US-49). Màu và bề dày nằm ở read/ink.ts. */
 .pdf-page .ink {
   position: absolute;
   inset: 0;
@@ -2789,27 +2789,11 @@ i.hl-dot {
 }
 .ink path {
   fill: none;
-  stroke: var(--pen);
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 .ink path.marker {
   stroke-opacity: 0.4;
-}
-:is(.ink path, .pen-dot).black {
-  --pen: #1f1b16;
-}
-:is(.ink path, .pen-dot).red {
-  --pen: #d12c1f;
-}
-:is(.ink path, .pen-dot).blue {
-  --pen: #1d5fd0;
-}
-:is(.ink path, .pen-dot).green {
-  --pen: #1c8a3a;
-}
-:is(.ink path, .pen-dot).marker {
-  --pen: #ffd400;
 }
 .pdf-pages.inking {
   cursor: crosshair;
@@ -2875,4 +2859,32 @@ i.hl-dot {
   height: 6px;
   margin: 0 0 10px;
   accent-color: var(--accent);
+}
+
+/* Vẽ tay trong Bài viết (US-51) */
+.dlg:has(.sketch) {
+  width: min(880px, 100%);
+}
+.sketch-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  margin-bottom: 8px;
+}
+.sketch {
+  display: block;
+  box-sizing: border-box;
+  /* Cửa sổ thấp thì thu nhỏ để thấy cả khung, vì kéo trong khung là vẽ chứ không cuộn. */
+  width: min(100%, (100vh - 240px) * 10 / 6);
+  margin: 0 auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  outline: none;
+  background: #fff;
+  cursor: crosshair;
+  touch-action: none;
+}
+.sketch.erasing {
+  cursor: cell;
 }

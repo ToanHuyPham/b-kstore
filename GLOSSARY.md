@@ -82,7 +82,11 @@ _Tránh dùng_: highlight, annotation, tô sáng
 
 **Nét bút**:
 Một nét người dùng vẽ tay lên một **Trang** khi đọc. File gốc không đổi.
-_Tránh dùng_: ink, stroke, hình vẽ tay (đó là hình nằm trong **Bài viết**)
+_Tránh dùng_: ink, stroke, hình vẽ tay
+
+**Hình vẽ tay**:
+Một hình người dùng tự vẽ, nằm trong **Bài viết** như một ảnh, mở ra vẽ tiếp được. Khác **Nét bút** ở chỗ nó là một phần của bài.
+_Tránh dùng_: sketch, bản phác, sơ đồ
 
 **Trạng thái đọc**:
 **Chưa đọc**, **Đang đọc** hoặc **Đã đọc** của một **Tài liệu**.

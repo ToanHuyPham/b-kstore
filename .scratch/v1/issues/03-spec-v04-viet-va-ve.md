@@ -29,3 +29,5 @@ Câu hỏi cho người dùng, kèm đề xuất:
 - Có ticket cho từng tính năng, chèn sau ticket Viết mới.
 
 ## Comments
+
+**2026-12-27.** Người dùng chọn làm cả ba phần: Bút khi đọc (ticket 29, US-49) và Hình vẽ tay (ticket 31, US-51) đã xong, Sơ đồ là ticket sau. Hình ra lề phải, Vẽ ASCII, Đính kèm file, Link tới Tài liệu và bìa ASCII chưa có ai cần, chưa làm.

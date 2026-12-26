@@ -267,6 +267,32 @@ try {
   await w.until('đọc bài vừa viết', () => document.querySelector('iframe')?.contentDocument?.querySelector('img')?.naturalWidth === 40);
   check('viết tiếp rồi Xong: đọc được chữ và ảnh', await w.js(() => document.querySelector('iframe').contentDocument.body.textContent.includes('Chữ mới viết')));
 
+  // Hình vẽ tay (US-51): vẽ bằng chuột, đọc ra hình, mở lại vẽ tiếp được.
+  await press('Sửa');
+  await w.until('sửa lại', () => document.querySelector('.pad-img img')?.naturalWidth === 40);
+  await w.js(() => document.querySelector('.w-tools [aria-label="Vẽ tay"]').click());
+  await w.until('khung vẽ', () => !!document.querySelector('.sketch'));
+  const board = await w.js(() => {
+    const r = document.querySelector('.sketch').getBoundingClientRect();
+    return { x: Math.round(r.left + r.width / 4), y: Math.round(r.top + r.height / 4) };
+  });
+  await mouse('mouseMoved', board);
+  await mouse('mousePressed', board, 1);
+  for (const [x, y] of [[40, 30], [90, -20], [150, 10]]) await mouse('mouseMoved', { x: board.x + x, y: board.y + y }, 1);
+  await mouse('mouseReleased', { x: board.x + 150, y: board.y + 10 }, 0);
+  await w.js(() => [...document.querySelectorAll('.dlg button')].find((b) => b.textContent === 'Chèn vào bài').click());
+  await w.until('hình trong bài', () => [...document.querySelectorAll('.pad-img img')].some((i) => i.naturalWidth === 800));
+  await press('Xong');
+  await w.until('đọc hình vẽ tay', () => [...(document.querySelector('iframe')?.contentDocument?.querySelectorAll('img') ?? [])].some((i) => i.naturalWidth === 800));
+  await press('Sửa');
+  await w.until('hình khi sửa lại', () => [...document.querySelectorAll('.pad-img img')].some((i) => i.naturalWidth === 800));
+  await w.js(() => [...document.querySelectorAll('.pad-img img')].find((i) => i.naturalWidth === 800).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+  await w.until('vẽ tiếp', () => document.querySelectorAll('.sketch path').length === 1);
+  check('vẽ tay vào bài, đọc ra hình, mở lại vẽ tiếp được', true);
+  await w.js(() => [...document.querySelectorAll('.dlg button')].find((b) => b.textContent === 'Hủy').click());
+  await press('Xong');
+  await w.until('về màn hình Đọc', () => !!document.querySelector('iframe'));
+
   // Đóng app khi đang sửa: coi như bấm Xong, bản trước thành Bản cũ (US-38).
   /** File này giống hệt một File gốc: tên File gốc là mã SHA-256 của nó. */
   const hasOriginal = (path) => {

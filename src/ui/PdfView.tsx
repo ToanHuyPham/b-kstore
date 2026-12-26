@@ -2,6 +2,7 @@ import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'reac
 import { createPortal } from 'react-dom';
 import type { Highlight, OpenedDocument, PdfZoom, Pen } from './commands';
 import { Icon } from './icons';
+import { InkTools } from './InkTools';
 import type { Place, Touched } from './Reader';
 import { nextZoom } from './read/pageLayout';
 import type { Finding } from './read/findWords';
@@ -234,8 +235,6 @@ export function PdfView(props: Props) {
 /** Bút dùng gần nhất, nhớ tới khi tắt app. */
 let lastPen: Pen = 'red';
 
-const PEN_LABEL: Record<Pen, string> = { red: 'Bút đỏ', blue: 'Bút xanh dương', green: 'Bút xanh lá', black: 'Bút đen', marker: 'Bút dạ vàng' };
-
 type InkBarProps = { tool: Tool; canUndo: boolean; onTool: (t: Tool) => void; onUndo: () => void; onClose: () => void };
 
 /** Thanh bút nổi trên đầu vùng đọc (US-49). */
@@ -243,15 +242,7 @@ function InkBar({ tool, canUndo, onTool, onUndo, onClose }: InkBarProps) {
   return (
     <div className="ink-dock">
       <div className="ink-bar" role="toolbar" aria-label="Bút" onMouseDown={(e) => e.preventDefault()}>
-        {(Object.keys(PEN_LABEL) as Pen[]).map((p) => (
-          <button key={p} type="button" className={`pen-dot ${p}`} aria-label={PEN_LABEL[p]} title={PEN_LABEL[p]} aria-pressed={tool === p} onClick={() => onTool(p)} />
-        ))}
-        <button type="button" className="ib" aria-label="Tẩy" title="Tẩy: chạm vào nét nào thì xóa cả nét đó" aria-pressed={tool === 'eraser'} onClick={() => onTool('eraser')}>
-          <Icon name="eraser" />
-        </button>
-        <button type="button" className="ib" aria-label="Hoàn tác" title="Hoàn tác (Ctrl + Z)" disabled={!canUndo} onClick={onUndo}>
-          <Icon name="undo" />
-        </button>
+        <InkTools tool={tool} canUndo={canUndo} onTool={onTool} onUndo={onUndo} />
         <button type="button" title="Cất bút (Esc)" onClick={onClose}>
           Xong
         </button>

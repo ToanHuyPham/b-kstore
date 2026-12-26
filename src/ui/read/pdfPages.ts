@@ -8,9 +8,9 @@
  */
 import { TextLayer, type PDFDocumentProxy, type PDFPageProxy, type RenderTask } from 'pdfjs-dist';
 import { openPdf, type OpenedPdf } from '../../convert/pdf';
-import type { Highlight as Painted, Pen, PdfZoom, Stroke } from '../commands';
+import type { Highlight as Painted, Pen, PdfZoom } from '../commands';
 import { findRanges, FindMarks, type Finding } from './findWords';
-import { clampPoint, PAGE_UNITS, pathOf, PEN_WIDTH, simplify, touches, type Ink, type Tool } from './ink';
+import { clampPoint, ERASER_PX, Gesture, PAGE_UNITS, pathOf, PEN_COLOR, PEN_WIDTH, type Ink, type Tool } from './ink';
 import { PAGE_GAP, PageLayout } from './pageLayout';
 import { HighlightPaint, nearest, readText, TextIndex, type Passage } from './passages';
 
@@ -24,8 +24,6 @@ const PX_PER_POINT = 96 / 72;
 /** Từ khóa vừa tìm nằm cách mép trên bấy nhiêu px, để còn thấy vài dòng phía trước. */
 const FOUND_TOP = 120;
 
-/** Tẩy chạm nét cách con trỏ tối đa bấy nhiêu px. */
-const ERASER_PX = 8;
 const SVG = 'http://www.w3.org/2000/svg';
 
 export type OutlineItem = { text: string; level: number; go: () => void };
@@ -260,6 +258,7 @@ export class PdfPages {
   private pathFor(color: Pen, points: number[]): SVGPathElement {
     const path = document.createElementNS(SVG, 'path');
     path.classList.add(color);
+    path.setAttribute('stroke', PEN_COLOR[color]);
     path.setAttribute('stroke-width', String(PEN_WIDTH[color]));
     path.setAttribute('d', pathOf(points));
     return path;
@@ -278,41 +277,20 @@ export class PdfPages {
     if (!slot || !this.drawn.has(page)) return;
     e.preventDefault();
     const height = this.pageHeight(page);
-    const pointAt = (m: PointerEvent) => {
+    const gesture = new Gesture(ink, page, tool, (points) => {
+      if (this.live) return this.live.path.setAttribute('d', pathOf(points));
+      this.live = { page, path: this.pathFor(tool as Pen, points) };
+      this.drawInk(page);
+    });
+    const step = (m: PointerEvent) => {
       const r = slot.getBoundingClientRect();
       const unit = PAGE_UNITS / r.width;
-      return { at: clampPoint((m.clientX - r.left) * unit, (m.clientY - r.top) * unit, height), unit };
-    };
-    const erased: Stroke[] = [];
-    const points: number[] = [];
-    let last: [number, number] | null = null;
-    const step = (m: PointerEvent) => {
-      const { at, unit } = pointAt(m);
-      if (tool === 'eraser') {
-        // Kéo nhanh thì chuột báo thưa: dò cả quãng ở giữa.
-        const near = ERASER_PX * unit;
-        const [x, y] = last ?? at;
-        const steps = Math.max(1, Math.ceil(Math.hypot(at[0] - x, at[1] - y) / near));
-        for (let i = 1; i <= steps; i++) {
-          const [px, py] = [x + ((at[0] - x) * i) / steps, y + ((at[1] - y) * i) / steps];
-          for (const s of ink.onPage(page)) if (touches(s, px, py, near)) ink.erase(s, erased);
-        }
-        last = at;
-        return;
-      }
-      if (points.at(-2) === at[0] && points.at(-1) === at[1]) return;
-      points.push(...at);
-      this.live?.path.setAttribute('d', pathOf(points));
+      gesture.step(clampPoint((m.clientX - r.left) * unit, (m.clientY - r.top) * unit, height), ERASER_PX * unit);
     };
     step(e);
-    if (tool !== 'eraser') {
-      this.live = { page, path: this.pathFor(tool, points) };
-      this.drawInk(page);
-    }
     this.follow(e, (m) => (m.getCoalescedEvents?.() ?? []).concat(m).forEach(step), () => {
-      if (tool === 'eraser') return;
       this.live = null;
-      ink.add(page, tool, simplify(points));
+      gesture.end();
     });
   }
 

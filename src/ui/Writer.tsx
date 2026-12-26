@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { DraftSession } from '../edit/draft';
 import { PlainPad, RichPad, type Command, type Pad, type PadState } from '../edit/pad';
+import { fromSvg } from '../edit/sketch';
 import { Alert } from './Alert';
 import type { ApiError } from './api';
 import { draftImageUrl } from './bookdoc';
-import { editAddImage, editAddImageFile, type EditSession, type Finished } from './commands';
+import { editAddImage, editAddImageFile, type EditSession, type Finished, type Stroke } from './commands';
 import { ConfirmDialog, Dialog } from './Dialog';
 import { Icon, type IconName } from './icons';
+import { Sketch } from './Sketch';
 import { MAX_TITLE } from './text';
 import { onFileDrop } from './windowEvents';
 
@@ -38,12 +40,16 @@ export default function Writer({ session, fontSize, crumb, onFinished, onDiscard
   const [rich, setRich] = useState(session.kind === 'md');
   const [asking, setAsking] = useState<null | 'discard' | 'link'>(null);
   const [busy, setBusy] = useState(false);
+  /** Hình đang vẽ tay. `pos` là chỗ của hình cũ trong bài, `null` là hình mới. */
+  const [sketch, setSketch] = useState<{ strokes: Stroke[]; pos: number | null } | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const title = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const pad = useRef<Pad | null>(null);
   const draft = useRef<DraftSession | null>(null);
+  /** Có khi hộp Vẽ tay đang mở. */
+  const drawing = useRef<(() => string | null) | null>(null);
 
   /** Chèn lần lượt từng ảnh. Ảnh nào lỗi thì báo và bỏ qua. */
   async function addImages(items: (File | string)[], at?: { x: number; y: number }) {
@@ -58,6 +64,23 @@ export default function Writer({ session, fontSize, crumb, onFinished, onDiscard
       }
     }
   }
+  /** Bấm đúp vào hình vẽ tay thì vẽ tiếp. Ảnh khác thì thôi. */
+  async function openSketch(src: string, pos: number) {
+    if (!/\.svg$/i.test(src)) return;
+    const text = await fetch(draftImageUrl(session.session_id, src)).then((r) => (r.ok ? r.text() : ''), () => '');
+    const strokes = fromSvg(text);
+    if (strokes) setSketch({ strokes, pos });
+  }
+  async function putSketch(svg: string) {
+    if (!sketch) return;
+    const src = await editAddImage(session.session_id, new File([svg], 've-tay.svg', { type: 'image/svg+xml' }));
+    setSketch(null);
+    if (!(pad.current instanceof RichPad)) return;
+    if (sketch.pos === null) pad.current.insertImage(src, undefined, 'Hình vẽ tay');
+    else pad.current.replaceImage(sketch.pos, src);
+  }
+  const put = useRef(putSketch);
+  put.current = putSketch;
   const add = useRef(addImages);
   add.current = addImages;
 
@@ -67,6 +90,7 @@ export default function Writer({ session, fontSize, crumb, onFinished, onDiscard
       onState: setState,
       imageUrl: (src: string) => draftImageUrl(session.session_id, src),
       onImages: (files: File[]) => void add.current(files),
+      onOpenImage: (src: string, pos: number) => void openSketch(src, pos),
     };
     // Bài mới thì con trỏ ở ô tên; sửa thì mở đúng chỗ đang đọc.
     const offset = session.is_new && !session.changed ? null : (session.char_offset ?? 0);
@@ -94,6 +118,16 @@ export default function Writer({ session, fontSize, crumb, onFinished, onDiscard
     );
     draft.current = d;
     leave.current = async (closing) => {
+      // Đang vẽ dở thì đưa hình vào bài trước. Không được thì ở lại, trừ khi đang đóng app.
+      const svg = drawing.current?.();
+      if (svg) {
+        try {
+          await put.current(svg);
+        } catch (e) {
+          setNotice(`Không chèn được hình. ${(e as ApiError).message}`);
+          if (!closing) return false;
+        }
+      }
       // Sắp đóng app: cất bản nháp trước, để có tắt ngang lúc đang Xong cũng không mất chữ.
       const kept = closing && (await d.save());
       try {
@@ -115,7 +149,7 @@ export default function Writer({ session, fontSize, crumb, onFinished, onDiscard
   useEffect(() => {
     if (!rich) return;
     return onFileDrop((e) => {
-      if (e.type === 'drop') void add.current(e.paths, { x: e.x, y: e.y });
+      if (e.type === 'drop' && !drawing.current) void add.current(e.paths, { x: e.x, y: e.y });
     });
   }, [rich]);
 
@@ -184,7 +218,7 @@ export default function Writer({ session, fontSize, crumb, onFinished, onDiscard
         )}
         <div className="sheet-paper">
           {rich ? (
-            <Toolbar state={state} onRun={run} onLink={() => setAsking('link')} onImage={() => picker.current?.click()} />
+            <Toolbar state={state} onRun={run} onLink={() => setAsking('link')} onImage={() => picker.current?.click()} onSketch={() => setSketch({ strokes: [], pos: null })} />
           ) : (
             <p className="w-tools plain">
               {session.kind === 'txt'
@@ -242,6 +276,7 @@ export default function Writer({ session, fontSize, crumb, onFinished, onDiscard
           onClose={() => setAsking(null)}
         />
       )}
+      {sketch && <Sketch start={sketch.strokes} isNew={sketch.pos === null} onDone={putSketch} onClose={() => setSketch(null)} current={drawing} />}
       {asking === 'link' && (
         <LinkDialog
           href={state.link}
@@ -294,9 +329,9 @@ const TABLE_TOOLS: Tool[] = [
   ['deleteTable', 'Xóa bảng', 'Xóa cả bảng'],
 ];
 
-type ToolbarProps = { state: PadState; onRun: (c: Command) => void; onLink: () => void; onImage: () => void };
+type ToolbarProps = { state: PadState; onRun: (c: Command) => void; onLink: () => void; onImage: () => void; onSketch: () => void };
 
-function Toolbar({ state, onRun, onLink, onImage }: ToolbarProps) {
+function Toolbar({ state, onRun, onLink, onImage, onSketch }: ToolbarProps) {
   const button = ([command, label, hint, icon]: Tool, disabled = false, toggles = true) => (
     <button
       key={command}
@@ -323,9 +358,11 @@ function Toolbar({ state, onRun, onLink, onImage }: ToolbarProps) {
         <button type="button" className="ib" aria-label="Link" title="Link" aria-pressed={state.link !== null} onClick={onLink}>
           <Icon name="link" />
         </button>
-        <button type="button" className="wt" title="Chèn ảnh từ máy. Kéo thả hoặc dán ảnh cũng được" onClick={onImage}>
+        <button type="button" className="ib" aria-label="Ảnh" title="Chèn ảnh từ máy. Kéo thả hoặc dán ảnh cũng được" onClick={onImage}>
           <Icon name="img" />
-          Ảnh
+        </button>
+        <button type="button" className="ib" aria-label="Vẽ tay" title="Vẽ tay một hình. Bấm đúp vào hình trong bài để vẽ tiếp" onClick={onSketch}>
+          <Icon name="ink" />
         </button>
       </span>
       <span className="w-group">

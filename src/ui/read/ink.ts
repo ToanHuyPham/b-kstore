@@ -15,6 +15,10 @@ export type Tool = Pen | 'eraser';
 
 /** Bề dày nét. Bút dạ to bằng một dòng chữ. */
 export const PEN_WIDTH: Record<Pen, number> = { black: 28, red: 28, blue: 28, green: 28, marker: 220 };
+/** Giấy luôn trắng nên màu không đổi theo nền tối. */
+export const PEN_COLOR: Record<Pen, string> = { black: '#1f1b16', red: '#d12c1f', blue: '#1d5fd0', green: '#1c8a3a', marker: '#ffd400' };
+/** Tẩy chạm nét cách con trỏ tối đa bấy nhiêu px. */
+export const ERASER_PX = 8;
 
 /** Đường vẽ của nét, uốn qua điểm giữa của từng đoạn cho mềm. Một điểm thì là một chấm. */
 export function pathOf(points: number[]): string {
@@ -77,24 +81,16 @@ export const clampPoint = (x: number, y: number, height: number): [number, numbe
 /** Một lần vẽ, hoặc các nét vừa tẩy trong một lần kéo. */
 type Step = { added: Stroke } | { erased: Stroke[] };
 
-/** Các Nét bút của bản đang mở. */
-export class Ink {
-  private strokes: Stroke[] = [];
-  private readonly past: Step[] = [];
-  /** Các việc ghi, nối đuôi nhau, nên tẩy một nét vừa vẽ thì nét đó đã có mã. */
-  private work: Promise<unknown> = Promise.resolve();
-  private readonly documentId: number;
-  private readonly revisionId: number;
+/** Các nét và những bước hoàn tác được. */
+export class Strokes {
+  protected strokes: Stroke[];
+  protected readonly past: Step[] = [];
   /** Trang `page` vừa đổi, `null` là mọi Trang. */
-  private readonly onChange: (page: number | null) => void;
-  private readonly onError: (message: string) => void;
+  protected readonly onChange: (page: number | null) => void;
 
-  constructor(documentId: number, revisionId: number, onChange: (page: number | null) => void, onError: (message: string) => void) {
-    this.documentId = documentId;
-    this.revisionId = revisionId;
+  constructor(strokes: Stroke[], onChange: (page: number | null) => void) {
+    this.strokes = strokes;
     this.onChange = onChange;
-    this.onError = onError;
-    this.run(() => this.load());
   }
 
   onPage(page: number): Stroke[] {
@@ -125,17 +121,42 @@ export class Ink {
     else step.erased.forEach((s) => this.put(s));
   }
 
-  private put(stroke: Stroke) {
-    this.strokes.push(stroke);
+  protected put(stroke: Stroke) {
+    this.strokes = [...this.strokes, stroke];
     this.onChange(stroke.page_no);
+  }
+
+  protected take(stroke: Stroke) {
+    this.strokes = this.strokes.filter((s) => s !== stroke);
+    this.onChange(stroke.page_no);
+  }
+}
+
+/** Các Nét bút của bản đang mở, ghi vào Thư viện. */
+export class Ink extends Strokes {
+  /** Các việc ghi, nối đuôi nhau, nên tẩy một nét vừa vẽ thì nét đó đã có mã. */
+  private work: Promise<unknown> = Promise.resolve();
+  private readonly documentId: number;
+  private readonly revisionId: number;
+  private readonly onError: (message: string) => void;
+
+  constructor(documentId: number, revisionId: number, onChange: (page: number | null) => void, onError: (message: string) => void) {
+    super([], onChange);
+    this.documentId = documentId;
+    this.revisionId = revisionId;
+    this.onError = onError;
+    this.run(() => this.load());
+  }
+
+  protected override put(stroke: Stroke) {
+    super.put(stroke);
     this.run(async () => {
       stroke.id = await strokeAdd(this.documentId, this.revisionId, stroke.page_no, stroke.color, stroke.points);
     });
   }
 
-  private take(stroke: Stroke) {
-    this.strokes = this.strokes.filter((s) => s !== stroke);
-    this.onChange(stroke.page_no);
+  protected override take(stroke: Stroke) {
+    super.take(stroke);
     this.run(() => strokeDelete(stroke.id));
   }
 
@@ -154,5 +175,46 @@ export class Ink {
       this.strokes = [];
       await this.load().catch(() => {});
     });
+  }
+}
+
+/** Một lần kéo bút hay tẩy, từ lúc nhấn xuống tới lúc thả ra. */
+export class Gesture {
+  private readonly to: Strokes;
+  private readonly page: number;
+  private readonly tool: Tool;
+  /** Nét đang vẽ dở vừa dài thêm. */
+  private readonly onLive: (points: number[]) => void;
+  private readonly points: number[] = [];
+  private readonly erased: Stroke[] = [];
+  private last: [number, number] | null = null;
+
+  constructor(to: Strokes, page: number, tool: Tool, onLive: (points: number[]) => void) {
+    this.to = to;
+    this.page = page;
+    this.tool = tool;
+    this.onLive = onLive;
+  }
+
+  /** Con trỏ tới điểm `at`. `near` là tầm với của tẩy. */
+  step(at: [number, number], near: number) {
+    const { last, points } = this;
+    if (last && last[0] === at[0] && last[1] === at[1]) return;
+    this.last = at;
+    if (this.tool !== 'eraser') {
+      points.push(...at);
+      return this.onLive([...points]);
+    }
+    // Kéo nhanh thì chuột báo thưa: dò cả quãng ở giữa.
+    const [x, y] = last ?? at;
+    const steps = Math.max(1, Math.ceil(Math.hypot(at[0] - x, at[1] - y) / near));
+    for (let i = 1; i <= steps; i++) {
+      const [px, py] = [x + ((at[0] - x) * i) / steps, y + ((at[1] - y) * i) / steps];
+      for (const s of this.to.onPage(this.page)) if (touches(s, px, py, near)) this.to.erase(s, this.erased);
+    }
+  }
+
+  end() {
+    if (this.tool !== 'eraser' && this.points.length) this.to.add(this.page, this.tool, simplify(this.points));
   }
 }
