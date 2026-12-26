@@ -22,6 +22,7 @@ use crate::services::import::{self as import, Committed, ConvertFailure, Convert
 use crate::services::layout::{Layout, ViewMode};
 use crate::services::office_edit::{self, Change, Watcher};
 use crate::services::revisions::{OldVersion, Restored};
+use crate::services::trash::{Purged, TrashLine};
 use crate::services::reader::{self, OpenedDocument, Position};
 use crate::services::{
     self, BookDetail, BookInput, BookSummary, Cell, Home, Library, LibrarySession, ReadStatus, Settings, SettingsChange,
@@ -346,6 +347,18 @@ pub fn section_delete(ctx: State<'_, AppContext>, section_id: i64) -> Result<Boo
     ctx.with_library(|lib| lib.delete_section(section_id))
 }
 
+/// Sách và mọi thứ bên trong vào Thùng rác. Trả về dòng Thùng rác, để Khôi phục ngay.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn book_delete(ctx: State<'_, AppContext>, book_id: i64) -> Result<i64, ApiError> {
+    ctx.with_library(|lib| lib.delete_book(book_id))
+}
+
+/// Một hay nhiều Tài liệu vào Thùng rác trong một lượt. Trả về dòng Thùng rác, để Khôi phục ngay.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn documents_delete(ctx: State<'_, AppContext>, document_ids: Vec<i64>) -> Result<i64, ApiError> {
+    ctx.with_library(|lib| lib.delete_documents(&document_ids))
+}
+
 /// Đổi tên Tài liệu. File gốc và tên file không đổi.
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn document_rename(ctx: State<'_, AppContext>, document_id: i64, title: String) -> Result<BookDetail, ApiError> {
@@ -479,8 +492,8 @@ pub struct ImportItemDto {
     state: &'static str,
     /// File trùng: chỗ của một Tài liệu đang dùng có cùng nội dung.
     found_in: Option<FoundInDto>,
-    /// File trùng chỉ còn trong Thùng rác.
-    in_trash: bool,
+    /// File trùng chỉ còn trong Thùng rác, khôi phục được bằng `trash_restore`.
+    in_trash: Option<InTrashDto>,
     error: Option<ApiError>,
 }
 
@@ -488,6 +501,14 @@ pub struct ImportItemDto {
 pub struct FoundInDto {
     book: String,
     section: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct InTrashDto {
+    trash_id: i64,
+    /// Tài liệu trong Thùng rác. Trống khi file là Bản cũ của Tài liệu `old_version_of` đang dùng.
+    document_id: Option<i64>,
+    old_version_of: Option<String>,
 }
 
 impl From<ImportItem> for ImportItemDto {
@@ -498,15 +519,22 @@ impl From<ImportItem> for ImportItemDto {
             kind: i.kind,
             state: "ready",
             found_in: None,
-            in_trash: false,
+            in_trash: None,
             error: None,
         };
         match i.state {
             ItemState::Ready => {}
             ItemState::Duplicate { found_in } => {
                 dto.state = "duplicate";
-                dto.in_trash = found_in.is_none();
-                dto.found_in = found_in.map(|f| FoundInDto { book: f.book, section: f.section });
+                dto.found_in = Some(FoundInDto { book: found_in.book, section: found_in.section });
+            }
+            ItemState::InTrash(copy) => {
+                dto.state = "duplicate";
+                dto.in_trash = copy.map(|c| InTrashDto {
+                    trash_id: c.trash_id,
+                    document_id: c.document_id,
+                    old_version_of: c.document_id.is_none().then_some(c.title),
+                });
             }
             ItemState::Rejected(e) => {
                 dto.state = "rejected";
@@ -776,8 +804,27 @@ pub fn revisions_list(ctx: State<'_, AppContext>, document_id: i64) -> Result<Ve
     ctx.with_library(|lib| lib.old_versions(document_id))
 }
 
-/// Dùng lại một Bản cũ: bản đang dùng thành Bản cũ. Khôi phục Sách, Mục, Tài liệu thêm ở ticket 23.
+// Thùng rác (US-28 tới US-30).
+
+#[tauri::command(async)]
+pub fn trash_list(ctx: State<'_, AppContext>) -> Result<Vec<TrashLine>, ApiError> {
+    ctx.with_library(|lib| lib.trash_lines())
+}
+
+/// Khôi phục một dòng, hoặc chỉ Tài liệu `document_id` của dòng đó. Dòng Bản cũ thì bản đó lên thay bản đang dùng.
 #[tauri::command(async, rename_all = "snake_case")]
-pub fn trash_restore(ctx: State<'_, AppContext>, trash_id: i64) -> Result<Restored, ApiError> {
-    ctx.with_library(|lib| lib.restore_trash(trash_id))
+pub fn trash_restore(ctx: State<'_, AppContext>, trash_id: i64, document_id: Option<i64>) -> Result<Restored, ApiError> {
+    ctx.with_library(|lib| lib.restore_trash(trash_id, document_id))
+}
+
+/// Xóa hẳn các dòng này thì mất bao nhiêu Tài liệu, lấy lại được bao nhiêu chỗ. Không đổi gì.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn trash_purge_preview(ctx: State<'_, AppContext>, trash_ids: Vec<i64>) -> Result<Purged, ApiError> {
+    ctx.with_library(|lib| lib.purge_preview(&trash_ids))
+}
+
+/// Xóa hẳn các dòng này. Giao diện luôn gửi đúng những dòng đã hỏi, nên thứ vừa xóa thêm sau câu hỏi vẫn còn.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn trash_purge(ctx: State<'_, AppContext>, trash_ids: Vec<i64>) -> Result<Purged, ApiError> {
+    ctx.with_library(|lib| lib.purge(&trash_ids))
 }

@@ -9,8 +9,14 @@ export function MoreMenu({ label, children }: { label: string; children: ReactNo
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    // Bấm vào Khung đọc thì trang chỉ biết là mình vừa mất bàn phím.
+    const blur = () => setOpen(false);
     document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
+    window.addEventListener('blur', blur);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      window.removeEventListener('blur', blur);
+    };
   }, [open]);
 
   return (

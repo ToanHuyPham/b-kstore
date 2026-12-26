@@ -67,7 +67,7 @@ pub struct Library {
 }
 
 impl Library {
-    /// Mở xong thì dọn phần dở của lần tắt app giữa chừng (US-13).
+    /// Mở xong thì dọn phần dở của lần tắt app giữa chừng (US-13), rồi xóa hẳn thứ đã quá hạn trong Thùng rác (US-30).
     fn new(
         path: &Path,
         db: Db,
@@ -89,6 +89,9 @@ impl Library {
         };
         if let Err(e) = library.clean_drafts() {
             eprintln!("Chưa dọn được drafts/: {e}");
+        }
+        if let Err(e) = library.purge_expired() {
+            eprintln!("Chưa xóa hẳn được thứ đã quá hạn trong Thùng rác: {e}");
         }
         library.clean_leftovers();
         library

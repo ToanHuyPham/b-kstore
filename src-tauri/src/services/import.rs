@@ -22,6 +22,7 @@ use crate::files::{self, CopyError};
 use crate::platform::{DiskSpace, OfficeFormat, Region, WebMark};
 use crate::store::import::{self as sql, FoundIn, NewRevision, TextPart};
 use crate::store::reader::OpenRow;
+use crate::store::trash::{self, TrashedCopy};
 use crate::store::{Conn, Tx, books as books_sql, edit as edit_sql, reader as reader_sql, revisions as revisions_sql};
 
 /// Đuôi file Thêm file nhận ở bản này. Loại khác thêm ở ticket đọc của loại đó.
@@ -159,9 +160,11 @@ pub struct ImportItem {
 pub enum ItemState {
     /// Đã chép vào `tmp/`, chờ `import_commit`.
     Ready,
-    /// Đã có File gốc giống hệt. `found_in` là chỗ của một Tài liệu đang dùng;
-    /// `None` là file chỉ còn trong Thùng rác.
-    Duplicate { found_in: Option<FoundIn> },
+    /// Đã có File gốc giống hệt, ở một Tài liệu đang dùng.
+    Duplicate { found_in: FoundIn },
+    /// File giống hệt chỉ còn trong Thùng rác. `None` là chưa khôi phục riêng được, vì đó là Bản cũ của một Tài liệu
+    /// đã xóa.
+    InTrash(Option<TrashedCopy>),
     Rejected(Error),
 }
 
@@ -335,8 +338,8 @@ impl Library {
             let state = match sql::live_copy(c, &f.hash)? {
                 // Thay file thì người dùng đã chọn đúng file muốn có ở đây, nên không hỏi về bản trùng chỗ khác.
                 _ if current.is_some() => ItemState::Ready,
-                Some(found) => ItemState::Duplicate { found_in: Some(found) },
-                None if sql::any_revision(c, &f.hash)? => ItemState::Duplicate { found_in: None },
+                Some(found_in) => ItemState::Duplicate { found_in },
+                None if sql::any_revision(c, &f.hash)? => ItemState::InTrash(trash::trashed_copy(c, &f.hash)?),
                 None => ItemState::Ready,
             };
             let item_id = uuid::Uuid::new_v4().to_string();

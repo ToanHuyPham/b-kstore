@@ -321,30 +321,6 @@ pub fn place_documents(c: &Connection, section_id: i64, ids: &[i64]) -> rusqlite
     Ok(())
 }
 
-/// Số Tài liệu đang dùng trong một Mục.
-pub fn section_document_count(c: &Connection, section_id: i64) -> rusqlite::Result<i64> {
-    c.query_row("SELECT count(*) FROM documents WHERE section_id = ?1 AND trash_id IS NULL", [section_id], |r| r.get(0))
-}
-
-/// Đưa một Mục và mọi Tài liệu đang dùng của nó vào Thùng rác trong một lượt xóa.
-/// Trả về `id` của dòng `trash_items`.
-pub fn trash_section(c: &Connection, section: &SectionRow, place: &str, days: u32) -> rusqlite::Result<i64> {
-    let count = section_document_count(c, section.id)?;
-    c.execute(
-        concat!(
-            "INSERT INTO trash_items (kind, label, place, document_count, deleted_at, expires_at)
-             VALUES ('section', ?1, ?2, ?3, ",
-            now!(),
-            ", strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+' || ?4 || ' days'))"
-        ),
-        params![section.title, place, count, days],
-    )?;
-    let trash_id = c.last_insert_rowid();
-    c.execute("UPDATE documents SET trash_id = ?2 WHERE section_id = ?1 AND trash_id IS NULL", [section.id, trash_id])?;
-    c.execute("UPDATE sections SET trash_id = ?2 WHERE id = ?1", [section.id, trash_id])?;
-    Ok(trash_id)
-}
-
 /// Tài liệu đang dùng có `last_read_at` mới nhất, nếu đã từng đọc.
 pub fn last_read(c: &Connection, book_id: Option<i64>) -> rusqlite::Result<Option<LastReadRow>> {
     c.query_row(

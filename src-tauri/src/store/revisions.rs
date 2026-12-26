@@ -1,8 +1,9 @@
 //! Câu SQL của Bản cũ: đổi bản đang dùng, danh sách Bản cũ, chữ để dò lại Chỗ đang đọc.
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension};
 
 use super::import::TextPart;
+use super::trash::{self, NewItem};
 
 /// Giờ hiện tại theo UTC, dạng ISO 8601 có mili giây.
 const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
@@ -24,15 +25,8 @@ pub struct OldRow {
 
 /// Bản đang dùng thành Bản cũ, nằm trong Thùng rác `days` ngày. `place` là "Sách › Mục". Trả về ngày hết hạn.
 pub fn retire(c: &Connection, id: i64, label: &str, place: &str, reason: &str, days: u32) -> rusqlite::Result<String> {
-    let (trash_id, expires_at): (i64, String) = c.query_row(
-        &format!(
-            "INSERT INTO trash_items (kind, label, place, document_count, reason, deleted_at, expires_at)
-             VALUES ('revision', ?1, ?2, 1, ?4, {NOW}, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+' || ?3 || ' days'))
-             RETURNING id, expires_at"
-        ),
-        params![label, place, days, reason],
-        |r| Ok((r.get(0)?, r.get(1)?)),
-    )?;
+    let item = NewItem { kind: "revision", label, place, document_count: 1, reason: Some(reason), days };
+    let (trash_id, expires_at) = trash::insert(c, &item)?;
     c.execute("UPDATE revisions SET trash_id = ?2 WHERE id = ?1", [id, trash_id])?;
     c.execute(
         &format!("UPDATE documents SET updated_at = {NOW} WHERE id = (SELECT document_id FROM revisions WHERE id = ?1)"),

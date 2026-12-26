@@ -116,7 +116,7 @@ function fakeRust(sectionTitles = ['Nội dung']) {
       const sectionId = (a.target as { section_id: number }).section_id;
       if (name.includes('exe')) {
         const error = { code: 'FILE_TYPE_MISMATCH', message: 'File này không phải PDF.', details: null };
-        return { items: [{ item_id: null, file_name: name, kind: null, state: 'rejected', found_in: null, in_trash: false, error }] };
+        return { items: [{ item_id: null, file_name: name, kind: null, state: 'rejected', found_in: null, in_trash: null, error }] };
       }
       const itemId = `item-${st.nextId++}`;
       const trung = name.includes('trung');
@@ -129,7 +129,9 @@ function fakeRust(sectionTitles = ['Nội dung']) {
         kind: KINDS[ext],
         state: trung || rac ? 'duplicate' : 'ready',
         found_in: trung ? { book: 'Ghi chú công việc', section: 'Nội dung' } : null,
-        in_trash: rac,
+        in_trash: rac
+          ? { trash_id: 70, document_id: name.includes('cu') ? null : 90, old_version_of: name.includes('cu') ? 'Cài đặt' : null }
+          : null,
         error: null,
       };
       return { items: [item] };
@@ -156,6 +158,10 @@ function fakeRust(sectionTitles = ['Nội dung']) {
       const doc = { id: st.nextId++, title: p.name.replace(/\.[^.]+$/, ''), kind: KINDS[ext], page_count: converted?.page_count ?? null };
       st.sections.find((s) => s.id === p.sectionId)!.docs.push(doc);
       return { document: { ...doc, section_id: p.sectionId, position: 1, status: 'unread' }, lost_bookmarks: 0, missing_images: MISSING[doc.title] ?? [] };
+    },
+    trash_restore: () => {
+      st.sections[0].docs.push({ id: 90, title: 'Lấy lại', kind: 'md', page_count: null });
+      return { book_id: 1, section_id: 10, document_id: 90, place: 'Học Docker › Nội dung', lost_bookmarks: 0 };
     },
     import_cancel: (a) => {
       for (const id of a.item_ids as string[]) st.pending.delete(id);
@@ -452,6 +458,34 @@ describe('Thêm file', () => {
       expect(within(row).queryByLabelText('Làm vậy với các file trùng còn lại')).toBeNull();
       fireEvent.click(within(row).getByRole('button', { name: 'Vẫn thêm' }));
       await done('Đã thêm 1 file.');
+      expect(calls('trash_restore')).toEqual([]);
+    });
+
+    it('bấm Khôi phục thì lấy lại đúng Tài liệu đó, không thêm file; file trùng chỗ khác vẫn hỏi', async () => {
+      const st = fakeRust();
+      await openBook();
+      await addFiles(['D:\\Tai\\1 rac.md', 'D:\\Tai\\2 rac cu.md', 'D:\\Tai\\3 trung.md'], st);
+      const t = await tray();
+      const row = async (name: string) => (await within(t).findByText(name)).closest('li')!;
+      const first = await row('1 rac.md');
+      fireEvent.click(await within(first).findByLabelText('Làm vậy với các file trùng còn lại'));
+      fireEvent.click(within(first).getByRole('button', { name: 'Khôi phục' }));
+      const third = await row('3 trung.md');
+      await within(third).findByRole('button', { name: 'Bỏ qua' });
+      expect(within(third).queryByRole('button', { name: 'Khôi phục' })).toBeNull();
+      expect(first.textContent).toContain('Đã khôi phục vào Học Docker › Nội dung.');
+      fireEvent.click(within(third).getByRole('button', { name: 'Vẫn thêm' }));
+      await done('Đã thêm 1 file. Đã khôi phục 2 file.');
+      expect(calls('trash_restore')).toEqual([{ trash_id: 70, document_id: 90 }, { trash_id: 70, document_id: null }]);
+      expect(calls('import_cancel')).toHaveLength(2);
+      expect(docRows('Nội dung')).toContain('Lấy lạiMarkdown');
+    });
+
+    it('file là Bản cũ của một Tài liệu thì nói rõ của Tài liệu nào', async () => {
+      const st = fakeRust();
+      await openBook();
+      await addFiles(['D:\\Tai\\rac cu.md'], st);
+      expect(await within(await tray()).findByText('File này đang ở trong Thùng rác, là Bản cũ của Cài đặt.')).toBeTruthy();
     });
   });
 

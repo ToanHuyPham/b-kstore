@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-trash-purge-preview"
+description = "Enables the trash_purge_preview command without any pre-configured scope."
+commands.allow = ["trash_purge_preview"]
+
+[[permission]]
+identifier = "deny-trash-purge-preview"
+description = "Denies the trash_purge_preview command without any pre-configured scope."
+commands.deny = ["trash_purge_preview"]

@@ -61,7 +61,12 @@ export function ImportTray({ state, onStop, onDecide, onClose }: Props) {
               {r.state === 'dup' && (
                 <span className="tray-dup">
                   <span className="tray-dup-btns">
-                    <button type="button" className="primary" onClick={() => onDecide('keep', forAll)}>
+                    {r.inTrash && (
+                      <button type="button" className="primary" onClick={() => onDecide('restore', forAll)}>
+                        Khôi phục
+                      </button>
+                    )}
+                    <button type="button" className={r.inTrash ? undefined : 'primary'} onClick={() => onDecide('keep', forAll)}>
                       Vẫn thêm
                     </button>
                     <button type="button" onClick={() => onDecide('skip', forAll)}>

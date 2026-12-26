@@ -62,6 +62,8 @@ pub fn run() {
             commands::section_rename,
             commands::sections_reorder,
             commands::section_delete,
+            commands::book_delete,
+            commands::documents_delete,
             commands::document_rename,
             commands::documents_move,
             commands::import_begin,
@@ -91,7 +93,10 @@ pub fn run() {
             commands::office_status,
             commands::office_take,
             commands::revisions_list,
-            commands::trash_restore
+            commands::trash_list,
+            commands::trash_restore,
+            commands::trash_purge_preview,
+            commands::trash_purge
         ])
         .build(tauri::generate_context!())
         .expect("không mở được app")

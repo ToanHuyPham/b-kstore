@@ -21,6 +21,7 @@ pub mod search;
 mod settings;
 mod sheet;
 mod text;
+pub mod trash;
 mod view;
 
 pub use books::{BookDetail, BookInput, BookSummary, Home, ReadStatus, Tag, TagSummary};

@@ -13,6 +13,7 @@ use super::{Error, Library, bookmarks};
 use crate::store::import::TextPart;
 use crate::store::reader::{self as reader_sql, OpenRow, Position};
 use crate::store::revisions::{self as sql, OldRow};
+use crate::store::trash::{self, PlaceRow};
 use crate::store::{Conn, Tx};
 
 /// Vì sao một bản thành Bản cũ.
@@ -74,9 +75,31 @@ impl From<OldRow> for OldVersion {
 /// Kết quả `trash_restore`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Restored {
-    pub document_id: i64,
-    /// Số Bookmark vừa không còn đúng vị trí.
+    pub book_id: i64,
+    /// Trống khi khôi phục cả Sách.
+    pub section_id: Option<i64>,
+    /// Trống khi khôi phục cả Sách hay cả Mục. Nhiều Tài liệu thì là cái đầu.
+    pub document_id: Option<i64>,
+    /// "Sách › Mục" với Tài liệu, tên Sách với Mục và Sách.
+    pub place: String,
+    /// Số Bookmark vừa không còn đúng vị trí, chỉ khi dùng lại Bản cũ.
     pub lost_bookmarks: u32,
+}
+
+impl Restored {
+    pub(super) fn book(book_id: i64, title: String) -> Self {
+        Restored { book_id, section_id: None, document_id: None, place: title, lost_bookmarks: 0 }
+    }
+
+    pub(super) fn document(at: PlaceRow, lost_bookmarks: u32) -> Self {
+        Restored {
+            book_id: at.book_id,
+            section_id: Some(at.section_id),
+            document_id: Some(at.document_id),
+            place: format!("{} › {}", at.book, at.section),
+            lost_bookmarks,
+        }
+    }
 }
 
 impl Library {
@@ -86,9 +109,8 @@ impl Library {
         Ok(sql::old_revisions(self.db.conn(), document_id)?.into_iter().map(Into::into).collect())
     }
 
-    /// Khôi phục dòng Thùng rác `trash_id`. Bản này chỉ nhận dòng Bản cũ: bản đó lên thay, bản đang dùng thành Bản cũ.
-    /// Sách, Mục và Tài liệu thêm ở ticket 23.
-    pub fn restore_trash(&mut self, trash_id: i64) -> Result<Restored, Error> {
+    /// Bản cũ ở dòng Thùng rác `trash_id` lên thay, bản đang dùng thành Bản cũ.
+    pub(super) fn restore_old_version(&mut self, trash_id: i64) -> Result<Restored, Error> {
         let days = settings::read(self.db.conn(), TRASH_DAYS)?;
         let tx = self.db.transaction()?;
         let old = sql::old_revision_in(&tx, trash_id)?.ok_or(Error::TrashItemNotFound(trash_id))?;
@@ -97,8 +119,9 @@ impl Library {
         sql::bring_back(&tx, &old)?;
         keep_place(&tx, old.document_id, &current)?;
         let lost_bookmarks = bookmarks::refit(&tx, old.document_id)?;
+        let at = trash::place(&tx, old.document_id)?;
         tx.commit()?;
-        Ok(Restored { document_id: old.document_id, lost_bookmarks })
+        Ok(Restored::document(at, lost_bookmarks))
     }
 }
 

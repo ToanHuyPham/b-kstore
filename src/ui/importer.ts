@@ -6,14 +6,24 @@
  * Gặp file trùng thì dừng chờ người dùng chọn Vẫn thêm hay Bỏ qua, để thứ tự trong Mục giữ đúng thứ tự tên.
  */
 import type { ApiError } from './api';
-import { lostBookmarksText } from './text';
+import { lostBookmarksText, restoredText } from './text';
 import { importLayoutUrl, importUrl } from './bookdoc';
-import { importBegin, importCancel, importCommit, importLayout, type ConvertFailure, type Converted, type DocKind, type ImportTarget } from './commands';
+import { importBegin, importCancel, importCommit, importLayout, trashRestore, type ConvertFailure, type Converted, type DocKind, type ImportTarget } from './commands';
 
 export type RowState = 'wait' | 'run' | 'ok' | 'dup' | 'skip' | 'bad';
 
 /** Một file trong lượt thêm. `note` là câu hiện dưới tên file: lý do không thêm được, chỗ file trùng... */
-export type ImportRow = { path: string; name: string; state: RowState; note: string; more: boolean };
+export type ImportRow = {
+  path: string;
+  name: string;
+  state: RowState;
+  note: string;
+  more: boolean;
+  /** File trùng nằm trong Thùng rác, khôi phục được thay cho thêm mới. */
+  inTrash: boolean;
+  /** Đã khôi phục từ Thùng rác, không thêm. */
+  restored: boolean;
+};
 
 export type ImportState = {
   target: ImportTarget;
@@ -28,12 +38,14 @@ export type ImportState = {
   stopping: boolean;
 };
 
-export type DupChoice = 'keep' | 'skip';
+export type DupChoice = 'keep' | 'skip' | 'restore';
 
 type Hooks = {
   onChange: (s: ImportState) => void;
   /** Vừa ghi xong Tài liệu này: đọc lại Mục lục. */
   onAdded: (documentId: number) => void;
+  /** Vừa khôi phục Tài liệu này, hoặc một Bản cũ của nó, thay cho thêm file. */
+  onRestored: (documentId: number) => void;
 };
 
 /** pdf.js chỉ nạp khi gặp file PDF đầu tiên, để mở app không phải chờ nó. */
@@ -120,7 +132,7 @@ export class ImportRun {
 
   constructor(target: ImportTarget, place: string, paths: string[], hooks: Hooks) {
     this.hooks = hooks;
-    const rows = sortPaths(paths).map((path) => ({ path, name: baseName(path), state: 'wait' as RowState, note: '', more: false }));
+    const rows = sortPaths(paths).map((path) => ({ path, name: baseName(path), state: 'wait' as RowState, note: '', more: false, inTrash: false, restored: false }));
     this.state = { target, place, lostBookmarks: 0, rows, index: 0, done: false, stopping: false };
   }
 
@@ -165,11 +177,25 @@ export class ImportRun {
       if (item.state === 'duplicate') {
         const where = item.found_in
           ? `File này đã có trong Sách ${item.found_in.book}, Mục ${item.found_in.section}.`
-          : 'File này đang ở trong Thùng rác.';
-        const choice = this.forAll ?? (await this.ask(r, where));
+          : item.in_trash?.old_version_of
+            ? `File này đang ở trong Thùng rác, là Bản cũ của ${item.in_trash.old_version_of}.`
+            : 'File này đang ở trong Thùng rác.';
+        r.inTrash = item.in_trash !== null;
+        // Đã chọn Khôi phục cho mọi file, mà file này không nằm trong Thùng rác thì vẫn phải hỏi.
+        const known = this.forAll === 'restore' && !r.inTrash ? null : this.forAll;
+        const choice = known ?? (await this.ask(r, where));
         if (choice === 'skip' || this.state.stopping) {
           await importCancel([itemId]);
           this.row(r, 'skip', this.state.stopping ? this.stopped() : 'Bỏ qua. ' + where);
+          return false;
+        }
+        if (choice === 'restore' && item.in_trash) {
+          await importCancel([itemId]);
+          itemId = null;
+          const back = await trashRestore(item.in_trash.trash_id, item.in_trash.document_id);
+          r.restored = true;
+          this.row(r, 'ok', restoredText(back));
+          if (back.document_id !== null) this.hooks.onRestored(back.document_id);
           return false;
         }
         allow = true;
@@ -248,7 +274,9 @@ export function summary(s: ImportState): string {
     if (!s.rows.some((r) => r.state === 'ok')) return 'Chưa thay file. Bản cũ vẫn đang dùng.';
     return 'Đã thay file.' + lostBookmarksText(s.lostBookmarks);
   }
-  const ok = s.rows.filter((r) => r.state === 'ok').length;
+  const restored = s.rows.filter((r) => r.restored).length;
+  const ok = s.rows.filter((r) => r.state === 'ok').length - restored;
   const bad = s.rows.filter((r) => r.state === 'bad').length;
-  return `Đã thêm ${ok} file.` + (bad ? ` ${bad} file không thêm được.` : '');
+  const back = restored ? ` Đã khôi phục ${restored} file.` : '';
+  return ((ok || !restored ? `Đã thêm ${ok} file.` : '') + back + (bad ? ` ${bad} file không thêm được.` : '')).trim();
 }

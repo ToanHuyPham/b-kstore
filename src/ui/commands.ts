@@ -123,6 +123,10 @@ export const documentRename = (documentId: number, title: string) =>
 /** Đưa các Tài liệu, theo thứ tự này, vào một Mục của Sách bất kỳ: trước `beforeId`, `null` là cuối Mục. */
 export const documentsMove = (documentIds: number[], sectionId: number, beforeId: number | null) =>
   call<null>('documents_move', { document_ids: documentIds, section_id: sectionId, before_id: beforeId });
+/** Sách và mọi thứ bên trong vào Thùng rác. Trả về dòng Thùng rác, để Khôi phục ngay. */
+export const bookDelete = (bookId: number) => call<number>('book_delete', { book_id: bookId });
+/** Các Tài liệu vào Thùng rác trong một lượt. Trả về dòng Thùng rác, để Khôi phục ngay. */
+export const documentsDelete = (documentIds: number[]) => call<number>('documents_delete', { document_ids: documentIds });
 export const settingsGet = () => call<Settings>('settings_get');
 export const settingsUpdate = (changes: Partial<Settings>) => call<Settings>('settings_update', { changes });
 
@@ -135,7 +139,8 @@ export type ImportItem = {
   kind: DocKind | null;
   state: 'ready' | 'duplicate' | 'rejected';
   found_in: { book: string; section: string } | null;
-  in_trash: boolean;
+  /** File chỉ còn trong Thùng rác. `document_id` trống khi file là Bản cũ của Tài liệu `old_version_of` đang dùng. */
+  in_trash: { trash_id: number; document_id: number | null; old_version_of: string | null } | null;
   error: ErrorShape | null;
 };
 /** Số Trang và chữ từng Trang của PDF, do pdf.js đọc. */
@@ -375,6 +380,31 @@ export type OldVersion = {
 
 /** Các Bản cũ, bản vừa bị thay đứng đầu. */
 export const revisionsList = (documentId: number) => call<OldVersion[]>('revisions_list', { document_id: documentId });
-/** Dùng lại một Bản cũ: bản đang dùng thành Bản cũ. */
-export const trashRestore = (trashId: number) =>
-  call<{ document_id: number; lost_bookmarks: number }>('trash_restore', { trash_id: trashId });
+
+// Thùng rác (US-28 tới US-30)
+
+/** Một dòng của Thùng rác. Bản cũ của cùng một Tài liệu gom thành một dòng, các bản nằm trong `versions`. */
+export type TrashLine = {
+  trash_ids: number[];
+  kind: 'book' | 'section' | 'document' | 'revision';
+  label: string;
+  /** Chỗ cũ: "Sách › Mục" với Tài liệu, tên Sách với Mục, trống với Sách. */
+  place: string;
+  document_count: number;
+  /** Sách hay Mục đã trở lại theo một Tài liệu, dòng này là phần còn lại. */
+  partial: boolean;
+  versions: OldVersion[];
+  deleted_at: string;
+  expires_at: string;
+};
+/** Chỗ của thứ vừa khôi phục. `section_id` trống là cả Sách, `document_id` trống là cả Mục hay cả Sách. */
+export type Restored = { book_id: number; section_id: number | null; document_id: number | null; place: string; lost_bookmarks: number };
+export type Purged = { document_count: number; old_version_count: number; size_bytes: number };
+
+export const trashList = () => call<TrashLine[]>('trash_list');
+/** Có `documentId` thì chỉ lấy Tài liệu đó ra khỏi dòng. Dòng Bản cũ thì bản đó lên thay, bản đang dùng thành Bản cũ. */
+export const trashRestore = (trashId: number, documentId: number | null = null) =>
+  call<Restored>('trash_restore', { trash_id: trashId, document_id: documentId });
+/** Xóa hẳn các dòng này thì mất gì. Không đổi gì. */
+export const trashPurgePreview = (trashIds: number[]) => call<Purged>('trash_purge_preview', { trash_ids: trashIds });
+export const trashPurge = (trashIds: number[]) => call<Purged>('trash_purge', { trash_ids: trashIds });

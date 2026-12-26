@@ -373,6 +373,29 @@ try {
   const stored = (await w.invoke('book_get', { book_id: now.value.book?.id ?? now.value.id })).value.sections[0].documents.map((d) => d.title);
   check('Rust giữ đúng thứ tự mới', String(stored) === String(moved), stored);
 
+  // Thùng rác (US-28, US-29, US-30): xóa khi đang đọc, Khôi phục, rồi xóa hẳn thì File gốc mất khỏi đĩa.
+  await press('Xong');
+  await openDoc(w, 'Hình');
+  await w.until('nút Xóa', () => !!document.querySelector('.write-acts'));
+  await press('Xóa');
+  const toast = (text) => w.until(`câu báo "${text}"`, (t) => document.querySelector('.toast span')?.textContent.startsWith(t), text);
+  await toast('Đã chuyển vào Thùng rác.');
+  await press('Khôi phục');
+  await toast('Đã khôi phục vào Kiểm app thật ›');
+  await press('Mở');
+  await w.until('đọc lại ảnh vừa khôi phục', () => document.querySelector('.crumb b')?.textContent === 'Hình' && !!document.querySelector('.write-acts'));
+  await press('Xóa');
+  await toast('Đã chuyển vào Thùng rác.');
+  const files2 = originals();
+  await w.js(() => [...document.querySelectorAll('.side-foot button')].find((b) => b.textContent.includes('Thùng rác')).click());
+  await w.until('dòng vừa xóa', () => document.querySelector('.trash b')?.textContent === 'Hình');
+  check('Thùng rác có dòng vừa xóa và Bản cũ của bài đã sửa', await w.js(() => [...document.querySelectorAll('.trash > li b')].some((b) => b.textContent.startsWith('Bản cũ của Cũ'))));
+  await press('Xóa hẳn');
+  await w.until('câu hỏi xóa hẳn', () => document.querySelector('.dlg h2')?.textContent.startsWith('Xóa hẳn 1 Tài liệu, '));
+  await w.js(() => document.querySelector('.dlg .danger').click());
+  await toast('Đã xóa hẳn.');
+  check('xóa hẳn thì File gốc mất khỏi đĩa, chỉ đúng một file', originals() === files2 - 1, [files2, originals()]);
+
   await w.invoke('settings_update', { changes: { theme: 'dark' } });
   await sleep(300);
   check('chọn Tối thì WebView2 cũng theo Tối', await w.js(() => matchMedia('(prefers-color-scheme: dark)').matches));

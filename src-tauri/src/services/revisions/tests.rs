@@ -296,7 +296,8 @@ fn dung_lai_ban_cu_thi_ban_dang_dung_thanh_ban_cu_khong_mat_ban_nao() {
 
     let olds = f.lib.old_versions(id).unwrap();
     assert_eq!(olds.iter().map(|v| v.revision_id).collect::<Vec<_>>(), [second, first], "bản vừa bị thay đứng đầu");
-    assert_eq!(f.lib.restore_trash(olds[1].trash_id).unwrap(), Restored { document_id: id, lost_bookmarks: 0 });
+    let done = f.lib.restore_trash(olds[1].trash_id, None).unwrap();
+    assert_eq!((done.document_id, done.lost_bookmarks), (Some(id), 0));
     assert_eq!(f.revision(id), first);
     assert_eq!(f.position(id), At::default(), "đổi loại file thì về đầu");
     let olds: Vec<_> = f.lib.old_versions(id).unwrap().into_iter().map(|v| (v.revision_id, v.reason)).collect();
@@ -319,7 +320,7 @@ fn dung_lai_loi_giua_chung_thi_khong_doi_gi() {
         .conn()
         .execute_batch("CREATE TRIGGER hong BEFORE DELETE ON trash_items BEGIN SELECT RAISE(ABORT, 'hong'); END")
         .unwrap();
-    assert!(f.lib.restore_trash(olds[0].trash_id).is_err());
+    assert!(f.lib.restore_trash(olds[0].trash_id, None).is_err());
     assert_eq!((f.revision(id), f.lib.old_versions(id).unwrap()), (current, olds));
 }
 
@@ -335,12 +336,12 @@ fn dang_sua_thi_chua_thay_file_va_chua_dung_lai_duoc() {
     assert!(matches!(f.commit(&item), Err(Error::DocumentEditing(None))));
     let path = f.file("d.md", b"# Bon");
     assert!(matches!(f.lib.import_begin(ImportTarget::DocumentId(id), &[path]), Err(Error::DocumentEditing(None))));
-    assert!(matches!(f.lib.restore_trash(olds[0].trash_id), Err(Error::DocumentEditing(None))));
+    assert!(matches!(f.lib.restore_trash(olds[0].trash_id, None), Err(Error::DocumentEditing(None))));
     assert_eq!((f.tmp_files(), f.originals()), (0, 2));
 
     f.lib.finish_edit(&s.session_id, "a", Some("# Hai sua"), None).unwrap();
     assert_eq!(f.lib.old_versions(id).unwrap()[0].reason, "edited");
-    f.lib.restore_trash(olds[0].trash_id).unwrap();
+    f.lib.restore_trash(olds[0].trash_id, None).unwrap();
     assert!(f.html(f.revision(id)).contains("Đoạn hai."));
 }
 
@@ -351,14 +352,12 @@ fn tai_lieu_trong_thung_rac_hay_khong_co_thi_bao() {
     f.replace(id, "b.md", b"# Hai");
     let trash_id = f.lib.old_versions(id).unwrap()[0].trash_id;
     assert!(matches!(f.lib.old_versions(999), Err(Error::DocumentNotFound(999))));
-    assert!(matches!(f.lib.restore_trash(999), Err(Error::TrashItemNotFound(999))));
+    assert!(matches!(f.lib.restore_trash(999, None), Err(Error::TrashItemNotFound(999))));
 
     let other = f.lib.create_section(f.book_id, "Khác").unwrap().sections[1].id;
     f.lib.delete_section(f.section_id).unwrap();
-    let section_trash = f.count("SELECT id FROM trash_items WHERE kind = 'section'");
     assert!(matches!(f.lib.old_versions(id), Err(Error::DocumentInTrash)));
-    assert!(matches!(f.lib.restore_trash(trash_id), Err(Error::DocumentInTrash)));
-    assert!(matches!(f.lib.restore_trash(section_trash), Err(Error::TrashItemNotFound(_))), "Mục thêm ở ticket 23");
+    assert!(matches!(f.lib.restore_trash(trash_id, None), Err(Error::DocumentInTrash)));
     let path = f.file("c.md", b"# Ba");
     assert!(matches!(f.lib.import_begin(ImportTarget::DocumentId(id), &[path]), Err(Error::DocumentInTrash)));
     assert!(other > 0);

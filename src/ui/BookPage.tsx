@@ -12,6 +12,8 @@ type Props = {
   onOpen: (documentId: number) => void;
   onEdit: () => void;
   onArrange: () => void;
+  /** Bấm Xóa Sách. */
+  onDelete: () => void;
   /** Bấm Thêm file của một Mục. */
   onAddFiles: (sectionId: number) => void;
   /** Viết một Bài viết mới ở cuối Mục. */
@@ -48,7 +50,7 @@ export function kindLabel(d: Pick<DocumentItem, 'kind' | 'page_count'>): string 
  * Mở Sách: bìa, tên, mô tả, Nhãn, rồi Mục lục. Mục trống vẫn hiện, ghi "Chưa có Tài liệu" (US-08).
  * Kéo file từ File Explorer thả vào một Mục, hoặc bấm Thêm file (US-09). Mỗi Mục có nút Viết mới (US-37).
  */
-export function BookPage({ book, section, onOpen, onEdit, onArrange, onAddFiles, onNote, importing, dropSectionId }: Props) {
+export function BookPage({ book, section, onOpen, onEdit, onArrange, onDelete, onAddFiles, onNote, importing, dropSectionId }: Props) {
   const busy = importing ? 'Đang thêm file. Hãy chờ xong rồi thêm tiếp.' : undefined;
   const docs = book.sections.flatMap((s) => s.documents);
   const last = docs.find((d) => d.id === book.last_document_id);
@@ -96,6 +98,10 @@ export function BookPage({ book, section, onOpen, onEdit, onArrange, onAddFiles,
               <button type="button" role="menuitem" onClick={onArrange}>
                 <Icon name="swap" />
                 Sắp xếp Mục lục
+              </button>
+              <button type="button" role="menuitem" onClick={onDelete}>
+                <Icon name="trash" />
+                Xóa Sách
               </button>
             </MoreMenu>
           </div>

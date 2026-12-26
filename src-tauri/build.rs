@@ -21,6 +21,8 @@ const COMMANDS: &[&str] = &[
     "section_rename",
     "sections_reorder",
     "section_delete",
+    "book_delete",
+    "documents_delete",
     "document_rename",
     "documents_move",
     "import_begin",
@@ -50,7 +52,10 @@ const COMMANDS: &[&str] = &[
     "office_status",
     "office_take",
     "revisions_list",
+    "trash_list",
     "trash_restore",
+    "trash_purge_preview",
+    "trash_purge",
 ];
 
 fn main() {

@@ -5,34 +5,39 @@ import { Arrange } from './Arrange';
 import { BookDialog } from './BookDialog';
 import { BookPage } from './BookPage';
 import {
+  bookDelete,
   bookGet,
   booksList,
+  documentsDelete,
   editBegin,
   importPick,
   MAX_FILES_PER_IMPORT,
   noteCreate,
   tagsList,
   settingsGet,
+  trashRestore,
   type BookDetail,
   type BookSummary,
   type EditSession,
   type Found,
   type ImportTarget,
+  type Restored,
   type Settings,
   type TagSummary,
 } from './commands';
-import { Dialog } from './Dialog';
+import { ConfirmDialog, Dialog } from './Dialog';
 import { isFindKey } from './findKey';
 import { Home } from './Home';
 import { Icon, StatusIcon } from './icons';
-import { ImportRun, type ImportState } from './importer';
+import { ImportRun, type DupChoice, type ImportState } from './importer';
 import { useOfficeEdits } from './officeEdits';
 import { ImportTray } from './ImportTray';
 import { Reader, type FoundAt } from './Reader';
 import { Search } from './Search';
 import { SettingsDialog } from './SettingsDialog';
 import { TagsDialog } from './TagsDialog';
-import { lostBookmarksText } from './text';
+import { lostBookmarksText, restoredText } from './text';
+import { TrashPage } from './TrashPage';
 import { closeWindow, onCloseRequested, onFileDrop } from './windowEvents';
 
 // Khung soạn khá nặng, chỉ nạp khi bắt đầu viết.
@@ -41,6 +46,7 @@ const Writer = lazy(() => import('./Writer'));
 /** Màn hình đang mở ở cột giữa. */
 type View =
   | { screen: 'home' }
+  | { screen: 'trash' }
   /** `section` là Mục cần cuộn tới. */
   | { screen: 'book'; bookId: number; section?: { id: number } }
   | { screen: 'arrange'; bookId: number }
@@ -56,7 +62,11 @@ type Open =
   | { kind: 'create'; tags: TagSummary[] }
   | { kind: 'edit'; tags: TagSummary[] }
   | { kind: 'tags' }
-  | { kind: 'settings' };
+  | { kind: 'settings' }
+  | { kind: 'delete-book'; book: BookDetail };
+
+/** Câu báo ở dưới cùng: vừa xóa thì có nút Khôi phục, vừa khôi phục thì có nút Mở. */
+type Toast = { message: string; trashId?: number; open?: View };
 
 /** Dùng khi chưa đọc được cài đặt, giống mặc định của Rust. */
 const DEFAULT_SETTINGS: Settings = { books_sort: 'recent', theme: 'system', font_size: 18, pdf_zoom: 'fit-page', play_rate: 1 };
@@ -72,7 +82,8 @@ export function Library() {
   const [finding, setFinding] = useState(false);
   const lastQuery = useRef('');
   const [error, setError] = useState<ApiError | null>(null);
-  const bookId = view.screen === 'home' ? null : view.bookId;
+  const [toast, setToast] = useState<Toast | null>(null);
+  const bookId = 'bookId' in view ? view.bookId : null;
   const refresh = () => setVersion((v) => v + 1);
   /** Tài liệu vừa có bản đang dùng mới: đang đọc nó thì mở lại để đọc bản mới. */
   const reopen = (documentId: number, notice?: string) =>
@@ -81,9 +92,9 @@ export function Library() {
         ? { screen: 'read', bookId: v.bookId, documentId, notice, opened: (v.opened ?? 0) + 1 }
         : v,
     );
-  const files = useImport((documentId, replaced) => {
+  const files = useImport((documentId, changed) => {
     refresh();
-    if (replaced) reopen(documentId);
+    if (changed) reopen(documentId);
   });
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const flushReading = useRef<() => Promise<void>>(() => Promise.resolve());
@@ -138,6 +149,7 @@ export function Library() {
   const show = (next: View) => {
     setError(null);
     files.clearNotice();
+    setToast(null);
     setView(next);
   };
 
@@ -160,6 +172,38 @@ export function Library() {
     const session = await begin;
     show({ screen: 'write', bookId: session.book_id, session, back: view });
     if (session.is_new) refresh();
+  };
+
+  /** Vừa khôi phục: đọc lại mọi nơi, báo chỗ của nó kèm nút Mở. */
+  const restored = (r: Restored) => {
+    refresh();
+    const open: View =
+      r.document_id !== null
+        ? { screen: 'read', bookId: r.book_id, documentId: r.document_id }
+        : { screen: 'book', bookId: r.book_id, section: r.section_id === null ? undefined : { id: r.section_id } };
+    setToast({ message: restoredText(r), open });
+  };
+  const undoDelete = (trashId: number) => {
+    setToast(null);
+    trashRestore(trashId).then(restored, (e: ApiError) => setToast({ message: e.message }));
+  };
+  const deleteBook = async (b: BookDetail) => {
+    setOpen(null);
+    try {
+      const trashId = await bookDelete(b.id);
+      show({ screen: 'home' });
+      refresh();
+      setToast({ message: 'Đã chuyển vào Thùng rác.', trashId });
+    } catch (e) {
+      setError(e as ApiError);
+    }
+  };
+  /** Xóa Tài liệu đang đọc rồi về Sách. Lỗi thì ném ra cho màn hình Đọc báo. */
+  const deleteDocument = async (bookId: number, documentId: number) => {
+    const trashId = await documentsDelete([documentId]);
+    show({ screen: 'book', bookId });
+    refresh();
+    setToast({ message: 'Đã chuyển vào Thùng rác.', trashId });
   };
 
   const find = useCallback(() => {
@@ -216,7 +260,27 @@ export function Library() {
       onManageTags={() => setOpen({ kind: 'tags' })}
     />
   );
-  if (view.screen !== 'home') {
+  if (view.screen === 'trash') {
+    crumb = (
+      <>
+        <button type="button" onClick={() => go({ screen: 'home' })}>
+          Tất cả Sách
+        </button>
+        <Icon name="next" />
+        <b>Thùng rác</b>
+      </>
+    );
+    content = (
+      <TrashPage
+        version={version}
+        onRestored={restored}
+        onPurged={(message) => {
+          refresh();
+          setToast({ message });
+        }}
+      />
+    );
+  } else if (view.screen !== 'home') {
     const title = current?.title ?? '';
     crumb =
       view.screen === 'book' ? (
@@ -255,21 +319,48 @@ export function Library() {
           onOpen={(documentId) => go({ screen: 'read', bookId: view.bookId, documentId })}
           onEdit={() => openDialog('edit')}
           onArrange={() => go({ screen: 'arrange', bookId: view.bookId })}
+          // Sách trống thì xóa ngay như một Tài liệu, có Tài liệu thì hỏi trước.
+          onDelete={() => (current.document_count ? setOpen({ kind: 'delete-book', book: current }) : void deleteBook(current))}
           onAddFiles={(sectionId) => files.pick(current, sectionId)}
           onNote={(sectionId) => void write(noteCreate({ section_id: sectionId })).catch(setError)}
           importing={files.running}
           dropSectionId={dropSectionId}
         />
       ) : (
-        <Arrange book={current} onChanged={changed} onDone={() => go({ screen: 'book', bookId: view.bookId })} />
+        <Arrange
+          book={current}
+          onChanged={changed}
+          onTrashed={(message, trashId) => setToast({ message, trashId })}
+          onDone={() => go({ screen: 'book', bookId: view.bookId })}
+        />
       ));
   }
 
   const openDocumentId =
     view.screen === 'read' ? view.documentId : view.screen === 'write' ? view.session.document_id : null;
 
-  const tray = files.state && (
-    <ImportTray state={files.state} onStop={files.stop} onDecide={files.decide} onClose={files.close} />
+  const tray = (
+    <>
+      {files.state && <ImportTray state={files.state} onStop={files.stop} onDecide={files.decide} onClose={files.close} />}
+      {toast && (
+        <div className="toast" role="alert">
+          <span>{toast.message}</span>
+          {toast.trashId !== undefined && (
+            <button type="button" onClick={() => undoDelete(toast.trashId!)}>
+              Khôi phục
+            </button>
+          )}
+          {toast.open && (
+            <button type="button" onClick={() => void go(toast.open!)}>
+              Mở
+            </button>
+          )}
+          <button type="button" className="ib" aria-label="Đóng câu báo" onClick={() => setToast(null)}>
+            <Icon name="x" />
+          </button>
+        </div>
+      )}
+    </>
   );
 
   return (
@@ -313,7 +404,12 @@ export function Library() {
             <Icon name="plus" />
             <span>Tạo Sách</span>
           </button>
-          <button type="button" className="row" disabled title="Bản này chưa có Thùng rác">
+          <button
+            type="button"
+            className="row"
+            aria-current={view.screen === 'trash' ? 'page' : undefined}
+            onClick={() => go({ screen: 'trash' })}
+          >
             <Icon name="trash" />
             <span>Thùng rác</span>
           </button>
@@ -338,6 +434,7 @@ export function Library() {
           onEdit={() => write(editBegin(view.documentId))}
           onNote={() => write(noteCreate({ after_document_id: view.documentId }))}
           onReplace={(title) => files.replace(view.documentId, title)}
+          onDelete={() => deleteDocument(view.bookId, view.documentId)}
           importing={files.running}
           taking={takings[view.documentId]}
           onOfficeDropped={() => forget(view.documentId)}
@@ -446,6 +543,15 @@ export function Library() {
       {open?.kind === 'settings' && (
         <SettingsDialog settings={settings} onChanged={setSettings} onClose={() => setOpen(null)} />
       )}
+      {open?.kind === 'delete-book' && (
+        <ConfirmDialog
+          title={`Xóa Sách ${open.book.title} và ${open.book.document_count} Tài liệu?`}
+          message="Tất cả vào Thùng rác, khôi phục được trong 30 ngày."
+          action="Xóa"
+          onClose={() => setOpen(null)}
+          onConfirm={() => void deleteBook(open.book)}
+        />
+      )}
       {open?.kind === 'tags' && <TagsDialog onClose={() => setOpen(null)} onChanged={refresh} />}
     </div>
   );
@@ -506,7 +612,7 @@ function SideBook({ book, detail, onOpen, openDocumentId, onRead }: SideBookProp
  * Lượt Thêm file đang chạy, nếu có: khung tiến độ, nút Dừng, hỏi lại khi bấm đóng cửa sổ (US-09, US-13).
  * Mỗi lúc chỉ một lượt.
  */
-function useImport(onAdded: (documentId: number, replaced: boolean) => void) {
+function useImport(onAdded: (documentId: number, changed: boolean) => void) {
   const [state, setState] = useState<ImportState | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [askClose, setAskClose] = useState(false);
@@ -524,6 +630,8 @@ function useImport(onAdded: (documentId: number, replaced: boolean) => void) {
     const r = new ImportRun(target, place, paths, {
       onChange: setState,
       onAdded: (documentId) => added.current(documentId, 'document_id' in target),
+      // Có thể vừa dùng lại một Bản cũ của Tài liệu đang đọc.
+      onRestored: (documentId) => added.current(documentId, true),
     });
     run.current = r;
     setState(r.state);
@@ -569,7 +677,7 @@ function useImport(onAdded: (documentId: number, replaced: boolean) => void) {
     notify: setNotice,
     clearNotice: () => setNotice(null),
     stop: () => run.current?.stop(),
-    decide: (choice: 'keep' | 'skip', forAll: boolean) => run.current?.decide(choice, forAll),
+    decide: (choice: DupChoice, forAll: boolean) => run.current?.decide(choice, forAll),
     close: () => setState(null),
     askToClose: () => setAskClose(true),
     keepOpen: () => setAskClose(false),

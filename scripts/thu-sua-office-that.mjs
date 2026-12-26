@@ -134,7 +134,8 @@ try {
   await press('Sửa bằng Word');
   ({ v: path } = await waitFor('bản làm việc', () => workFile('.docx')));
   await sleep(12_000);
-  const state = execFileSync('powershell', ['-NoProfile', '-Command', `$w=[Runtime.InteropServices.Marshal]::GetActiveObject('Word.Application'); "$($w.ProtectedViewWindows.Count)/$($w.Documents.Count)"; try{ $f=[IO.File]::Open('${path.replaceAll("'", "''")}','Open','Write','ReadWrite'); $f.Close(); 'ranh' }catch{ 'khoa' }; if($w.ProtectedViewWindows.Count){ $w.ProtectedViewWindows.Item(1).Close() }`], { encoding: 'utf8' }).trim().split(/\s+/);
+  const state = execFileSync('powershell', ['-NoProfile', '-Command', `$w=[Runtime.InteropServices.Marshal]::GetActiveObject('Word.Application'); "$($w.ProtectedViewWindows.Count)/$(@($w.Documents | Where-Object { $_.FullName -eq '${path.replaceAll("'", "''")}' }).Count)"; try{ $f=[IO.File]::Open('${path.replaceAll("'", "''")}','Open','Write','ReadWrite'); $f.Close(); 'ranh' }catch{ 'khoa' }; if($w.ProtectedViewWindows.Count){ $w.ProtectedViewWindows.Item(1).Close() }`], { encoding: 'utf8' }).trim().split(/\s+/);
+  // Chỉ đếm bản làm việc, vì Word có thể tự mở lại tài liệu khác của người dùng.
   console.log(`   Protected View/Documents, file: ${state.join(' ')}`);
   check('file từ mạng mở ở Protected View, lần sửa vẫn còn', state[0] === '1/0' && existsSync(path), state);
   await waitFor('hết lần sửa sau khi đóng Protected View', async () => (await bar()) === '', 20).then(

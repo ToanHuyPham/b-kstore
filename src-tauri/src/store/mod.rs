@@ -8,6 +8,7 @@ pub mod reader;
 pub mod revisions;
 pub mod search;
 pub mod settings;
+pub mod trash;
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;

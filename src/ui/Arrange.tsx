@@ -4,6 +4,7 @@ import type { ApiError } from './api';
 import {
   bookGet,
   documentRename,
+  documentsDelete,
   documentsMove,
   sectionCreate,
   sectionDelete,
@@ -19,7 +20,13 @@ import { MoveDialog } from './MoveDialog';
 import { charCount, cleanName, MAX_TITLE } from './text';
 import { useDrag } from './useDrag';
 
-type Props = { book: BookDetail; onChanged: (book: BookDetail) => void; onDone: () => void };
+type Props = {
+  book: BookDetail;
+  onChanged: (book: BookDetail) => void;
+  /** Vừa chuyển vào Thùng rác. Có `trashId` thì khôi phục được ngay. */
+  onTrashed: (message: string, trashId?: number) => void;
+  onDone: () => void;
+};
 
 type Dragged = { kind: 'section'; id: number } | { kind: 'documents'; ids: number[] };
 /** Thả Mục vào chỗ của Mục `section`; thả Tài liệu vào Mục `section`, trước Tài liệu `before` hoặc ở cuối. */
@@ -31,7 +38,7 @@ const classes = (...names: (string | false | undefined)[]) => names.filter(Boole
  * Sắp xếp Mục lục (US-08, US-25, US-26): đổi tên Mục và Tài liệu tại chỗ; kéo thả hoặc bấm Lên, Xuống để đổi thứ tự;
  * kéo Tài liệu sang Mục khác, hoặc chọn nhiều Tài liệu rồi Chuyển tới; thêm và xóa Mục. Sách luôn còn ít nhất một Mục.
  */
-export function Arrange({ book, onChanged, onDone }: Props) {
+export function Arrange({ book, onChanged, onTrashed, onDone }: Props) {
   const [error, setError] = useState<ApiError | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [newTitle, setNewTitle] = useState('');
@@ -83,6 +90,18 @@ export function Arrange({ book, onChanged, onDone }: Props) {
       await documentsMove(ids, sectionId, before);
       return bookGet(book.id);
     });
+
+  /** Xóa Tài liệu thì làm ngay, không hỏi, vì khôi phục được. */
+  async function trashDocuments(ids: number[]) {
+    let trashId = 0;
+    const done = await apply(async () => {
+      trashId = await documentsDelete(ids);
+      return bookGet(book.id);
+    });
+    if (!done) return;
+    setChosen(new Set([...chosen].filter((id) => !ids.includes(id))));
+    onTrashed(ids.length > 1 ? `Đã chuyển ${ids.length} Tài liệu vào Thùng rác.` : 'Đã chuyển vào Thùng rác.', trashId);
+  }
 
   const { drag, start } = useDrag<Dragged, Target>(
     (x, y, item) => {
@@ -176,6 +195,9 @@ export function Arrange({ book, onChanged, onDone }: Props) {
       {upDown(d.title, n === 0, n === s.documents.length - 1, (by) => {
         void moveDocuments([d.id], s.id, s.documents[by < 0 ? n - 1 : n + 2]?.id ?? null);
       })}
+      <button type="button" className="ib" aria-label={`Xóa ${d.title}`} title="Xóa Tài liệu" onClick={() => void trashDocuments([d.id])}>
+        <Icon name="trash" />
+      </button>
     </li>
   );
 
@@ -254,6 +276,9 @@ export function Arrange({ book, onChanged, onDone }: Props) {
           <button type="button" onClick={() => setChosen(new Set())}>
             Bỏ chọn
           </button>
+          <button type="button" disabled={busy} onClick={() => void trashDocuments(chosenIds)}>
+            Xóa
+          </button>
           <button type="button" onClick={() => setMoving(true)}>
             Chuyển tới…
           </button>
@@ -292,8 +317,9 @@ export function Arrange({ book, onChanged, onDone }: Props) {
           busy={busy}
           onClose={() => setDeleting(null)}
           onConfirm={async () => {
-            await apply(() => sectionDelete(deleting.id));
+            const done = await apply(() => sectionDelete(deleting.id));
             setDeleting(null);
+            if (done) onTrashed(`Đã chuyển Mục ${deleting.title} vào Thùng rác.`);
           }}
         />
       )}

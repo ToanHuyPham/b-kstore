@@ -202,18 +202,23 @@ function fakeRust() {
     },
     reading_set_status: (a) => (find(a.document_id).status = a.status as ReadStatus),
     revisions_list: (a) => find(a.document_id).olds ?? [],
+    documents_delete: (a) => {
+      const [gone] = a.document_ids as number[];
+      st.sections.forEach((s) => (s.docs = s.docs.filter((d) => d.id !== gone)));
+      return 44;
+    },
     trash_restore: (a) => {
       const d = docs().find((x) => x.olds?.some((o) => o.trash_id === a.trash_id))!;
       const back = d.olds!.find((o) => o.trash_id === a.trash_id)!;
       const now = oldVersion(d.revision ?? d.id + 80, 'restored', d.kind);
       d.olds = [now, ...d.olds!.filter((o) => o !== back)];
       Object.assign(d, { revision: back.revision_id, kind: back.kind, position: {} });
-      return { document_id: d.id, lost_bookmarks: st.lost };
+      return { book_id: 1, section_id: 10, document_id: d.id, place: 'Học Docker › Cơ bản', lost_bookmarks: st.lost };
     },
     import_pick: () => st.pick,
     import_begin: (a) => {
       const file_name = (a.paths as string[])[0].split('\\').pop()!;
-      const item = { item_id: 'i1', file_name, kind: 'md', state: 'ready', found_in: null, in_trash: false, error: null };
+      const item = { item_id: 'i1', file_name, kind: 'md', state: 'ready', found_in: null, in_trash: null, error: null };
       const error = { code: 'SAME_FILE', message: 'File này giống hệt bản đang dùng.', details: null };
       return { items: [st.same ? { ...item, item_id: null, kind: null, state: 'rejected', error } : item] };
     },
@@ -229,7 +234,7 @@ function fakeRust() {
     },
     office_take: () => {
       if (st.take === 'busy') return null;
-      const item = { item_id: 'i9', file_name: 'so.xlsx', kind: 'sheet', state: 'ready', found_in: null, in_trash: false, error: null };
+      const item = { item_id: 'i9', file_name: 'so.xlsx', kind: 'sheet', state: 'ready', found_in: null, in_trash: null, error: null };
       return st.take ? { ...item, item_id: null, kind: null, state: 'rejected', error: st.take } : item;
     },
     import_layout: () => ({ ready: true, note: null }),
@@ -701,6 +706,17 @@ describe('Đọc', () => {
     await vi.waitFor(() => expect(win.closed).toBe(1));
   });
 
+  it('Xóa: ghi Chỗ đang đọc trước, chuyển vào Thùng rác không hỏi, rồi về Sách (US-28)', async () => {
+    fakeRust();
+    await read('Tóm tắt');
+    fireEvent.click(await screen.findByRole('button', { name: 'Xóa' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Đã chuyển vào Thùng rác.');
+    expect(screen.getByRole('heading', { level: 1, name: 'Học Docker' })).toBeTruthy();
+    expect(calls('documents_delete')).toEqual([{ document_ids: [1] }]);
+    await vi.waitFor(() => expect(within(side()).queryByRole('button', { name: /Tóm tắt/ })).toBeNull());
+    expect(screen.getByRole('button', { name: 'Khôi phục' })).toBeTruthy();
+  });
+
   describe('Bản cũ (US-41)', () => {
     async function openList() {
       fireEvent.click(screen.getByRole('button', { name: 'Bản cũ' }));
@@ -756,7 +772,7 @@ describe('Đọc', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Dùng lại bản này' }));
       expect((await screen.findByRole('alert')).textContent).toContain('Đã dùng lại bản này.');
       await ends();
-      expect(calls('trash_restore')).toEqual([{ trash_id: 1070 }]);
+      expect(calls('trash_restore')).toEqual([{ trash_id: 1070, document_id: null }]);
       expect(calls('document_open').at(-1)).toEqual({ document_id: 1, revision_id: null });
       const rows = await (await openList()).findAllByRole('listitem');
       expect(rows.map((r) => r.textContent).join()).toContain('khi dùng lại bản khác');

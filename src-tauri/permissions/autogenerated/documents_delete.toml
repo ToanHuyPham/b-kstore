@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-documents-delete"
+description = "Enables the documents_delete command without any pre-configured scope."
+commands.allow = ["documents_delete"]
+
+[[permission]]
+identifier = "deny-documents-delete"
+description = "Denies the documents_delete command without any pre-configured scope."
+commands.deny = ["documents_delete"]

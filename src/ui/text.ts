@@ -42,5 +42,9 @@ export function fileSize(bytes: number): string {
   return `${n.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} ${unit}`;
 }
 
+/** Câu báo sau khi khôi phục, ví dụ "Đã khôi phục vào Học Docker › Cơ bản." */
+export const restoredText = (r: { section_id: number | null; place: string; lost_bookmarks: number }) =>
+  (r.section_id === null ? `Đã khôi phục Sách ${r.place}.` : `Đã khôi phục vào ${r.place}.`) + lostBookmarksText(r.lost_bookmarks);
+
 /** Câu nối sau câu báo đổi bản file. Trống khi không Bookmark nào vừa mất chỗ. */
 export const lostBookmarksText = (n: number) => (n ? ` ${n} Bookmark không còn đúng vị trí.` : '');

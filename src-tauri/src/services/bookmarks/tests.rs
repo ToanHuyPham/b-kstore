@@ -251,7 +251,7 @@ fn thay_file_chu_thi_do_theo_doan_chu_xung_quanh() {
     // Đã mất từ trước thì không báo lần nữa. Dùng lại bản đầu thì đúng trở lại, đúng chỗ cũ.
     assert_eq!(f.replace(id, "c.md", format!("{v2}\nThêm.\n").as_bytes()), 0);
     let olds = f.lib.old_versions(id).unwrap();
-    assert_eq!(f.lib.restore_trash(olds.last().unwrap().trash_id).unwrap().lost_bookmarks, 0);
+    assert_eq!(f.lib.restore_trash(olds.last().unwrap().trash_id, None).unwrap().lost_bookmarks, 0);
     for (b, text) in [(one, "Đoạn một"), (two, "Đoạn hai"), (three, "Đoạn ba")] {
         assert!(f.shows(id, b, V1).unwrap().starts_with(text), "{text}");
     }

@@ -31,6 +31,7 @@ import { ImageView } from './ImageView';
 import { MediaView } from './MediaView';
 import { OFFICE_NAME, type Taking } from './officeEdits';
 import { isFindKey } from './findKey';
+import { MoreMenu } from './MoreMenu';
 import { dateTime, daysLeft, OldVersions } from './OldVersions';
 import { PdfView } from './PdfView';
 import { ReadingFrame } from './ReadingFrame';
@@ -62,6 +63,8 @@ type Props = {
   onNote: () => Promise<void>;
   /** Chọn file để Thay file của Tài liệu đang đọc. */
   onReplace: (title: string) => Promise<void>;
+  /** Chuyển Tài liệu đang đọc vào Thùng rác. */
+  onDelete: () => Promise<void>;
   /** Đang thêm hay thay file khác nên chưa Thay file được. */
   importing: boolean;
   /** Đang lấy bản vừa lưu trong Office của Tài liệu này về, hoặc lần lấy gần nhất bị lỗi (US-40). */
@@ -100,7 +103,7 @@ type Content = { kind: 'text'; html: string } | { kind: 'pdf'; url: string } | {
 
 /** Màn hình Đọc: cột giữa và cột phải (US-14, US-16, US-17, US-18, US-19, US-20, US-23, US-42, US-43, US-44, US-45). Mỗi Tài liệu dựng lại từ đầu. */
 export function Reader(props: Props) {
-  const { documentId, revisionId, startNotice, find, onFind, settings, crumb, onOpen, onBook, onEdit, onNote, onReplace, importing, taking, onOfficeDropped, officeClosed, onVersion, onSettings, onSettingsChanged, onChanged, flush, children } = props;
+  const { documentId, revisionId, startNotice, find, onFind, settings, crumb, onOpen, onBook, onEdit, onNote, onReplace, onDelete, importing, taking, onOfficeDropped, officeClosed, onVersion, onSettings, onSettingsChanged, onChanged, flush, children } = props;
   const [doc, setDoc] = useState<OpenedDocument | null>(null);
   const [content, setContent] = useState<Content | null>(null);
   const [status, setStatus] = useState<ReadStatus>('unread');
@@ -356,6 +359,36 @@ export function Reader(props: Props) {
       ? 'Đang thêm file. Hãy chờ xong rồi Thay file.'
       : null;
 
+  /** Việc ít dùng: cửa sổ rộng thì là nút, hẹp thì nằm trong nút ⋯ để thanh trên không tràn. */
+  const rareActions = (role: 'button' | 'menuitem') => (
+    <>
+      <button type="button" role={role} title="Xem và lấy lại Bản cũ của Tài liệu này" onClick={() => setListing(true)}>
+        <Icon name="undo" />
+        <span>Bản cũ</span>
+      </button>
+      <button
+        type="button"
+        role={role}
+        disabled={cannotReplace !== null}
+        title={cannotReplace ?? 'Chọn một file để thay cho file đang dùng'}
+        onClick={replace}
+      >
+        <Icon name="swap" />
+        <span>Thay file…</span>
+      </button>
+      <button
+        type="button"
+        role={role}
+        disabled={editingIn !== null}
+        title={editingIn ? cannotReplace! : 'Chuyển Tài liệu này vào Thùng rác'}
+        onClick={() => void write(onDelete)}
+      >
+        <Icon name="trash" />
+        <span>Xóa</span>
+      </button>
+    </>
+  );
+
   const writeButtons = doc && !old && (
     <div className="write-acts">
       {!doc.damaged && (doc.kind === 'md' || doc.kind === 'txt') && (
@@ -379,20 +412,10 @@ export function Reader(props: Props) {
         <Icon name="plus" />
         <span>Viết mới</span>
       </button>
-      <button type="button" title="Xem và lấy lại Bản cũ của Tài liệu này" onClick={() => setListing(true)}>
-        <Icon name="undo" />
-        <span>Bản cũ</span>
-      </button>
-      {wide && (
-        <button
-          type="button"
-          disabled={cannotReplace !== null}
-          title={cannotReplace ?? 'Chọn một file để thay cho file đang dùng'}
-          onClick={replace}
-        >
-          <Icon name="swap" />
-          <span>Thay file…</span>
-        </button>
+      {wide ? (
+        rareActions('button')
+      ) : (
+        <MoreMenu label="Bản cũ, Thay file, Xóa">{rareActions('menuitem')}</MoreMenu>
       )}
     </div>
   );

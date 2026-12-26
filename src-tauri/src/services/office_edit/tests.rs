@@ -228,7 +228,7 @@ fn ban_luu_hong_hay_co_password_thi_giu_ban_dang_dung_va_lan_sua() {
 }
 
 #[test]
-fn dang_sua_thi_khong_thay_file_khong_dung_lai_ban_cu_khong_xoa_muc() {
+fn dang_sua_thi_khong_thay_file_khong_dung_lai_ban_cu_khong_xoa() {
     let mut f = Fixture::new();
     let id = f.add("word.docx", "bao-cao.docx");
     f.save_and_take(id, "lan-1");
@@ -236,14 +236,22 @@ fn dang_sua_thi_khong_thay_file_khong_dung_lai_ban_cu_khong_xoa_muc() {
 
     assert!(word(f.lib.import_plan(ImportTarget::DocumentId(id), 1).map(drop)));
     let trash_id = f.olds(id)[0].trash_id;
-    assert!(word(f.lib.restore_trash(trash_id).map(drop)));
+    assert!(word(f.lib.restore_trash(trash_id, None).map(drop)));
     let other = f.lib.create_section(f.book_id, "Mục khác").unwrap().sections[1].id;
     assert!(word(f.lib.delete_section(f.section_id).map(drop)));
     f.lib.delete_section(other).unwrap();
+    assert!(word(f.lib.delete_book(f.book_id).map(drop)));
+    assert!(word(f.lib.delete_documents(&[id]).map(drop)));
+    // Lần sửa đang mở còn cần bản trước lúc sửa, nên Dọn sạch Thùng rác chừa bản đó lại.
+    let section = f.lib.trash_lines().unwrap().into_iter().find(|l| l.kind == "section").unwrap().trash_ids[0];
+    assert!(word(f.lib.purge_preview(&[trash_id]).map(drop)));
+    assert!(word(f.lib.purge(&[trash_id]).map(drop)));
+    assert_eq!(f.lib.purge(&[section, trash_id]).unwrap().old_version_count, 0);
+    assert_eq!(f.olds(id).len(), 1);
 
     let session = f.lib.office_work_files().unwrap().remove(0).session_id;
     f.lib.end_office_edit(&session).unwrap();
-    f.lib.restore_trash(trash_id).unwrap();
+    f.lib.restore_trash(trash_id, None).unwrap();
 }
 
 #[test]

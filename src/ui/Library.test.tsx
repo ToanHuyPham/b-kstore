@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
 import { App } from './App';
-import type { BookDetail, BookSummary, BooksSort, ContinueReading, ReadStatus } from './commands';
+import type { BookDetail, BookSummary, BooksSort, ContinueReading, OldVersion, ReadStatus, Restored, TrashLine } from './commands';
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),
@@ -33,6 +33,8 @@ function fakeRust() {
     sort: 'recent' as BooksSort,
     continueReading: null as ContinueReading | null,
     coverPick: null as string | null,
+    /** `back` là khôi phục dòng đó. */
+    trash: [] as { line: TrashLine; back: () => Restored }[],
     /** Lỗi trả về cho một command, như Rust báo. */
     fail: {} as Record<string, { code: string; message: string; details: null }>,
     /** Command chờ tới khi gọi `release()`. */
@@ -82,6 +84,23 @@ function fakeRust() {
     st.books.flatMap((b) => b.sections.map((s) => ({ b, s }))).find((x) => x.s.id === sectionId)!;
   const documentOf = (documentId: unknown) =>
     st.books.flatMap((b) => b.sections.flatMap((s) => s.docs.map((d) => ({ b, d })))).find((x) => x.d.id === documentId)!;
+  /** Thêm một dòng vào Thùng rác giả, xóa lúc này, còn 30 ngày. */
+  const trash = (line: Partial<TrashLine>, back: () => Restored): number => {
+    const trashId = id();
+    const [deleted_at, expires_at] = [0, 30].map((days) => new Date(Date.now() + days * 86_400_000).toISOString());
+    const rest = { place: '', document_count: 1, partial: false, versions: [], deleted_at, expires_at };
+    st.trash.push({ line: { trash_ids: [trashId], kind: 'document', label: '', ...rest, ...line }, back });
+    return trashId;
+  };
+  const purged = (ids: number[]) => {
+    const lines = st.trash.map((t) => t.line).filter((l) => l.trash_ids.some((i) => ids.includes(i)));
+    const count = (old: boolean) => lines.filter((l) => (l.kind === 'revision') === old);
+    return {
+      document_count: count(false).reduce((n, l) => n + l.document_count, 0),
+      old_version_count: count(true).reduce((n, l) => n + l.versions.length, 0),
+      size_bytes: lines.length * 1024 ** 2,
+    };
+  };
   const created = new Map<unknown, number>();
 
   const handlers: Record<string, (a: Args) => unknown> = {
@@ -167,6 +186,41 @@ function fakeRust() {
       s.docs = next;
       return null;
     },
+    book_delete: (a) => {
+      const b = book(a.book_id);
+      st.books = st.books.filter((x) => x !== b);
+      const documents = b.sections.reduce((n, s) => n + s.docs.length, 0);
+      return trash({ kind: 'book', label: b.title, document_count: documents }, () => {
+        st.books.push(b);
+        return { book_id: b.id, section_id: null, document_id: null, place: b.title, lost_bookmarks: 0 };
+      });
+    },
+    documents_delete: (a) => {
+      const ids = a.document_ids as number[];
+      const at = ids.map((i) => documentOf(i));
+      const { b, d } = at[0];
+      const s = b.sections.find((x) => x.docs.includes(d))!;
+      const before = [...s.docs];
+      s.docs = s.docs.filter((x) => !ids.includes(x.id));
+      const place = `${b.title} › ${s.title}`;
+      return trash({ kind: 'document', label: d.title, place, document_count: ids.length }, () => {
+        s.docs = before;
+        return { book_id: b.id, section_id: s.id, document_id: d.id, place, lost_bookmarks: 0 };
+      });
+    },
+    trash_list: () => st.trash.map((t) => t.line).reverse(),
+    trash_restore: (a) => {
+      const t = st.trash.find((x) => x.line.trash_ids.includes(a.trash_id as number));
+      if (!t) throw { code: 'NOT_FOUND', message: 'Không còn mục này trong Thùng rác.', details: null };
+      st.trash = st.trash.filter((x) => x !== t);
+      return t.back();
+    },
+    trash_purge_preview: (a) => purged(a.trash_ids as number[]),
+    trash_purge: (a) => {
+      const gone = purged(a.trash_ids as number[]);
+      st.trash = st.trash.filter((t) => !t.line.trash_ids.some((i) => (a.trash_ids as number[]).includes(i)));
+      return gone;
+    },
     section_delete: (a) => {
       const { b } = sectionOf(a.section_id);
       b.sections = b.sections.filter((s) => s.id !== a.section_id);
@@ -201,7 +255,7 @@ function fakeRust() {
     return b;
   };
 
-  return { st, addBook };
+  return { st, addBook, trash };
 }
 
 const calls = (cmd: string) => invokeMock.mock.calls.filter((c) => c[0] === cmd).map((c) => c[1] as Args);
@@ -783,6 +837,149 @@ describe('Thư viện đang mở', () => {
       expect(parts).toEqual(['Mục Hai', 'Mục Một']);
       expect(screen.getByRole('region', { name: 'Mục Hai' }).textContent).toContain('Chưa có Tài liệu');
       expect(screen.getByRole('region', { name: 'Mục Một' }).textContent).toContain('1/2 đã đọc');
+    });
+  });
+
+  describe('Thùng rác (US-28, US-29, US-30)', () => {
+    const side = () => screen.getByRole('navigation', { name: 'Thư viện' });
+    const lines = () => [...document.querySelectorAll('.trash > li b')].map((b) => b.textContent);
+    const toast = async (text: string) => {
+      const span = await screen.findByText(text, { selector: '.toast span' });
+      return span.closest<HTMLElement>('.toast')!;
+    };
+    async function openTrash() {
+      // App vừa mở còn vẽ lại cột trái một lần.
+      await vi.waitFor(() => fireEvent.click(within(side()).getByRole('button', { name: 'Thùng rác' })));
+      await screen.findByRole('heading', { level: 1, name: 'Thùng rác' });
+    }
+    const deleteBook = async () => {
+      await click('Thao tác với Sách');
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Xóa Sách' }));
+    };
+
+    it('xóa Sách có Tài liệu thì hỏi trước, về màn hình chính, Khôi phục được ngay rồi Mở', async () => {
+      const { addBook } = fakeRust();
+      addBook('Học Docker', { docs: ['done', 'unread'] });
+      render(<App />);
+      await openBook('Học Docker');
+      await deleteBook();
+      const d = await dialog();
+      expect(within(d).getByRole('heading').textContent).toBe('Xóa Sách Học Docker và 2 Tài liệu?');
+      expect(calls('book_delete')).toEqual([]);
+      await click('Xóa', d);
+      const done = await toast('Đã chuyển vào Thùng rác.');
+      await vi.waitFor(() => expect(within(side()).queryByRole('button', { name: 'Học Docker' })).toBeNull());
+      await click('Khôi phục', done);
+      await click('Mở', await toast('Đã khôi phục Sách Học Docker.'));
+      expect(await screen.findByRole('heading', { level: 1, name: 'Học Docker' })).toBeTruthy();
+      expect(document.querySelector('.toast')).toBeNull();
+    });
+
+    it('xóa Sách không có Tài liệu thì làm ngay', async () => {
+      const { addBook } = fakeRust();
+      const b = addBook('Trống');
+      render(<App />);
+      await openBook('Trống');
+      await deleteBook();
+      await toast('Đã chuyển vào Thùng rác.');
+      expect(calls('book_delete')).toEqual([{ book_id: b.id }]);
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('xóa Tài liệu trong Sắp xếp Mục lục: một cái hay nhiều cái đã chọn, làm ngay, một lượt một dòng', async () => {
+      const { addBook } = fakeRust();
+      const b = addBook('Học Docker', { docs: ['done', 'unread', 'unread'] });
+      const ids = b.sections[0].docs.map((d) => d.id);
+      render(<App />);
+      await openBook('Học Docker');
+      await click('Thao tác với Sách');
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Sắp xếp Mục lục' }));
+      const docs = () => screen.queryAllByRole('textbox', { name: /^Tên Tài liệu/ }).map((i) => (i as HTMLInputElement).value);
+      await click('Xóa Tài liệu 2');
+      await toast('Đã chuyển vào Thùng rác.');
+      expect(docs()).toEqual(['Tài liệu 1', 'Tài liệu 3']);
+      await click('Khôi phục', await toast('Đã chuyển vào Thùng rác.'));
+      await toast('Đã khôi phục vào Học Docker › Nội dung.');
+      await vi.waitFor(() => expect(docs()).toEqual(['Tài liệu 1', 'Tài liệu 2', 'Tài liệu 3']));
+
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Chọn Tài liệu 1' }));
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Chọn Tài liệu 3' }));
+      await click('Xóa', screen.getByRole('group', { name: 'Tài liệu đã chọn' }));
+      await toast('Đã chuyển 2 Tài liệu vào Thùng rác.');
+      expect(calls('documents_delete')).toEqual([{ document_ids: [ids[1]] }, { document_ids: [ids[0], ids[2]] }]);
+      await openTrash();
+      expect(lines()).toEqual(['Tài liệu 1 và 1 Tài liệu khác']);
+    });
+
+    it('mỗi lượt xóa một dòng: tên, chỗ cũ, ngày xóa, còn mấy ngày; Bản cũ gom theo Tài liệu', async () => {
+      const { trash } = fakeRust();
+      const nowhere = () => ({ book_id: 1, section_id: null, document_id: null, place: '', lost_bookmarks: 0 });
+      const version = (n: number): OldVersion => ({
+        revision_id: n, trash_id: n, kind: 'md', file_name: `ban ${n}.md`, size_bytes: 2048, reason: 'edited',
+        replaced_at: new Date(2026, 11, n, 9, 5).toISOString(), expires_at: new Date(Date.now() + (n - 0.5) * 86_400_000).toISOString(),
+      });
+      trash({ kind: 'revision', label: 'Cài đặt', place: 'Học Docker › Cơ bản', trash_ids: [3, 2], versions: [version(3), version(2)] }, nowhere);
+      trash({ kind: 'section', label: 'Nâng cao', place: 'Học Docker', document_count: 4, partial: true }, nowhere);
+      trash({ kind: 'book', label: 'Học Docker', document_count: 12, deleted_at: new Date(2026, 11, 24, 8, 30).toISOString() }, nowhere);
+      render(<App />);
+      await openTrash();
+      expect(await vi.waitFor(() => (expect(lines()).toHaveLength(3), lines()))).toEqual([
+        'Sách Học Docker, 12 Tài liệu',
+        'Phần còn lại của Mục Nâng cao, 4 Tài liệu',
+        'Bản cũ của Cài đặt, 2 bản',
+      ]);
+      const text = [...document.querySelectorAll('.trash > li')].map((li) => li.querySelector('small')!.textContent);
+      expect(text[0]).toBe('Xóa lúc 08:30, 24/12/2026. Còn 30 ngày thì xóa hẳn.');
+      expect(text[1]).toContain('Học Docker. Xóa lúc');
+
+      await click('Xem các bản: Bản cũ của Cài đặt, 2 bản');
+      const list = await screen.findByRole('list', { name: 'Bản cũ của Cài đặt, 2 bản' });
+      expect(list.textContent).toContain('ban 2.md, 2 KB. Còn 2 ngày thì xóa hẳn.');
+      await click('Khôi phục bản bị thay lúc 09:05, 2/12/2026', list);
+      await vi.waitFor(() => expect(calls('trash_restore')).toEqual([{ trash_id: 2, document_id: null }]));
+    });
+
+    it('Xóa hẳn và Dọn sạch luôn hỏi lại, ghi số Tài liệu và dung lượng, chỉ xóa đúng những dòng đã hỏi', async () => {
+      const { st, addBook, trash } = fakeRust();
+      addBook('Học Docker', { docs: ['done', 'unread'] });
+      render(<App />);
+      await openBook('Học Docker');
+      await deleteBook();
+      await click('Xóa', await dialog());
+      await toast('Đã chuyển vào Thùng rác.');
+      const nowhere = () => ({ book_id: 1, section_id: 1, document_id: 1, place: '', lost_bookmarks: 0 });
+      const other = trash({ kind: 'document', label: 'Lẻ', place: 'A › B' }, nowhere);
+      await openTrash();
+      await click('Xóa hẳn Lẻ');
+      let d = await dialog();
+      expect(within(d).getByRole('heading').textContent).toBe('Xóa hẳn 1 Tài liệu, 1 MB?');
+      expect(d.textContent).toContain('Không lấy lại được trong app.');
+      await click('Hủy', d);
+      expect(calls('trash_purge')).toEqual([]);
+
+      await click('Dọn sạch Thùng rác');
+      d = await dialog();
+      expect(within(d).getByRole('heading').textContent).toBe('Xóa hẳn 3 Tài liệu, 2 MB?');
+      // Trong lúc đang hỏi, một Bản cũ mới vào Thùng rác.
+      const late = trash({ kind: 'document', label: 'Vào sau', place: 'A › B' }, nowhere);
+      await click('Xóa hẳn', d);
+      await toast('Đã xóa hẳn. Lấy lại được 2 MB.');
+      expect(calls('trash_purge')[0].trash_ids).toContain(other);
+      expect(st.trash.map((t) => t.line.trash_ids[0])).toEqual([late]);
+      await vi.waitFor(() => expect(lines()).toEqual(['Vào sau']));
+    });
+
+    it('dòng không còn thì báo và đọc lại; trống thì không có nút Dọn sạch', async () => {
+      const { st, trash } = fakeRust();
+      trash({ kind: 'document', label: 'Lẻ', place: 'A › B' }, () => ({ book_id: 1, section_id: 1, document_id: 1, place: '', lost_bookmarks: 0 }));
+      render(<App />);
+      await openTrash();
+      await button('Khôi phục Lẻ');
+      st.trash = [];
+      await click('Khôi phục Lẻ');
+      expect((await screen.findByRole('alert')).textContent).toBe('Không còn mục này trong Thùng rác.');
+      expect(await screen.findByText(/Thùng rác đang trống/)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Dọn sạch Thùng rác' })).toBeNull();
     });
   });
 });

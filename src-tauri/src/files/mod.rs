@@ -232,6 +232,21 @@ pub fn remove_dir(dir: &Path) -> Result<(), FileError> {
     }
 }
 
+/// Tổng dung lượng các file trong thư mục, kể cả thư mục con. Không có hay không đọc được thì tính là 0.
+pub fn dir_size(dir: &Path) -> u64 {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    entries
+        .flatten()
+        .map(|e| match e.metadata() {
+            Ok(m) if m.is_dir() => dir_size(&e.path()),
+            Ok(m) => m.len(),
+            Err(_) => 0,
+        })
+        .sum()
+}
+
 /// `revision_id` của mọi thư mục trong `views/`. Tên lạ thì bỏ qua.
 pub fn view_ids(library_dir: &Path) -> Vec<i64> {
     let Ok(dirs) = std::fs::read_dir(library_dir.join("views")) else {

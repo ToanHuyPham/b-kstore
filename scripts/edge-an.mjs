@@ -1,7 +1,7 @@
 /**
  * Mở app trên Edge chạy ẩn, cùng nhân với WebView2, để kiểm giao diện bằng trình duyệt thật.
  * Không mở cửa sổ, không cần Rust: command và `bookdoc://` là giả. Trang chạy với đúng CSP của bản phát hành.
- * Dùng ở các script thu-man-hinh-doc, thu-doc-pdf, thu-html, thu-bang-tinh-epub, thu-viet, thu-ban-cu, thu-sua-office, thu-bookmark, thu-tim, thu-sap-xep. Cần `dist/`, tức chạy `npm run build` trước.
+ * Dùng ở các script thu-man-hinh-doc, thu-doc-pdf, thu-html, thu-bang-tinh-epub, thu-viet, thu-ban-cu, thu-sua-office, thu-bookmark, thu-tim, thu-sap-xep, thu-thung-rac. Cần `dist/`, tức chạy `npm run build` trước.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -91,17 +91,17 @@ function fakeTauri(docs) {
       (st.olds ??= {})[d.id] = [now, ...list.filter((o) => o !== back)];
       (st.used ??= {})[d.id] = back.revision_id;
       delete st.pos[d.id];
-      return { document_id: d.id, lost_bookmarks: 0 };
+      return { book_id: 1, section_id: 1, document_id: d.id, place: 'Học Docker › Nội dung', lost_bookmarks: 0 };
     },
     import_pick: () => ['C:\\Tai\\moi.md'],
-    import_begin: () => ({ items: [{ item_id: 'i1', file_name: 'moi.md', kind: 'md', state: 'ready', found_in: null, in_trash: false, error: null }] }),
+    import_begin: () => ({ items: [{ item_id: 'i1', file_name: 'moi.md', kind: 'md', state: 'ready', found_in: null, in_trash: null, error: null }] }),
     // Sửa bằng Office: `edit_begin` mở lần sửa, `office_take` lấy bản vừa lưu, `__take` là lỗi muốn giả.
     office_status: () => ({ word: true, excel: !window.__noExcel, powerpoint: true }),
     office_take: (st, a) => {
-      if (window.__take) return { item_id: null, file_name: '', kind: null, state: 'rejected', found_in: null, in_trash: false, error: window.__take };
+      if (window.__take) return { item_id: null, file_name: '', kind: null, state: 'rejected', found_in: null, in_trash: null, error: window.__take };
       st.taking = a.document_id;
       const d = docs.find((x) => x.id === a.document_id);
-      return { item_id: 'office', file_name: d.file ?? 'a.docx', kind: d.kind, state: 'ready', found_in: null, in_trash: false, error: null };
+      return { item_id: 'office', file_name: d.file ?? 'a.docx', kind: d.kind, state: 'ready', found_in: null, in_trash: null, error: null };
     },
     import_layout: () => ({ ready: true, note: null }),
     import_commit: (st, a) => {

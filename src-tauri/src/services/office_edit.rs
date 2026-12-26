@@ -18,7 +18,7 @@ use crate::files;
 use crate::platform::{OfficeApp, OfficeFormat};
 use crate::store::edit as sql;
 use crate::store::reader::OpenRow;
-use crate::store::{Conn, reader as reader_sql};
+use crate::store::Conn;
 
 /// Nhìn bản làm việc bao lâu một lần.
 pub const WATCH_EVERY: Duration = Duration::from_secs(1);
@@ -253,16 +253,10 @@ pub fn is_passing(state: &import::ItemState) -> bool {
     matches!(state, import::ItemState::Rejected(Error::FileUnreadable { .. }))
 }
 
-/// Tài liệu trong Mục đang được sửa bằng Office, nếu có. Đang sửa thì chưa xóa được (US-40).
-pub(super) fn editing_in_section(c: &Conn, section_id: i64) -> Result<Option<OfficeApp>, Error> {
-    for s in sql::office_sessions(c)? {
-        if sql::place(c, s.document_id)?.is_some_and(|(id, _)| id == section_id)
-            && reader_sql::open_row(c, s.document_id, None)?.is_some_and(|r| !r.in_trash)
-        {
-            return Ok(app_of(&s.file_name));
-        }
-    }
-    Ok(None)
+/// App Office đang sửa một trong các Tài liệu này, nếu có. Đang sửa thì chưa xóa được (US-40).
+pub(super) fn editing_among(c: &Conn, document_ids: &[i64]) -> Result<Option<OfficeApp>, Error> {
+    let open = sql::office_sessions(c)?.into_iter().find(|s| document_ids.contains(&s.document_id));
+    Ok(open.and_then(|s| app_of(&s.file_name)))
 }
 
 #[cfg(test)]

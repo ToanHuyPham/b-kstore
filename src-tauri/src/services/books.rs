@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use super::edit::Draft;
-use super::settings::{self, BooksSort, MAX_COVER_MB, TRASH_DAYS};
-use super::{Error, Library, office_edit, text};
+use super::settings::{self, BooksSort, MAX_COVER_MB};
+use super::{Error, Library, text};
 use crate::files;
 use crate::store::books::{self as sql, BookRow, BooksOrder};
 use crate::store::{Conn, Tx};
@@ -322,23 +322,6 @@ impl Library {
         tx.commit()?;
         self.book(book_id)
     }
-
-    /// Đưa Mục và các Tài liệu trong đó vào Thùng rác. Sách luôn còn ít nhất một Mục.
-    pub fn delete_section(&mut self, id: i64) -> Result<BookDetail, Error> {
-        let days = settings::read(self.db.conn(), TRASH_DAYS)?;
-        let tx = self.db.transaction()?;
-        let section = sql::section(&tx, id)?.ok_or(Error::SectionNotFound(id))?;
-        if sql::sections(&tx, section.book_id)?.len() <= 1 {
-            return Err(Error::LastSection);
-        }
-        if let Some(app) = office_edit::editing_in_section(&tx, id)? {
-            return Err(Error::DocumentEditing(Some(app)));
-        }
-        let book = live_book(&tx, section.book_id)?;
-        sql::trash_section(&tx, &section, &book.title, days)?;
-        tx.commit()?;
-        self.book(section.book_id)
-    }
 }
 
 fn summary(row: BookRow, tags: Vec<Tag>) -> BookSummary {
@@ -357,7 +340,7 @@ fn summary(row: BookRow, tags: Vec<Tag>) -> BookSummary {
 }
 
 /// Sách đang dùng, không có hoặc đang trong Thùng rác thì báo `BookNotFound`.
-fn live_book(c: &Conn, id: i64) -> Result<BookRow, Error> {
+pub(super) fn live_book(c: &Conn, id: i64) -> Result<BookRow, Error> {
     sql::book(c, id)?.ok_or(Error::BookNotFound(id))
 }
 

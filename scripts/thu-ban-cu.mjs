@@ -53,7 +53,7 @@ try {
   await until('Mục lục', () => !!document.querySelector('.doc-row'));
   await js(() => document.querySelector('.doc-row').click());
   await showing('Đang dùng');
-  check('cột phải đủ bốn nút, không tràn', (await js(() => document.querySelectorAll('.info .write-acts button').length)) === 4 && (await fits()).length === 0, await fits());
+  check('cột phải đủ năm nút, không tràn', (await js(() => document.querySelectorAll('.info .write-acts button').length)) === 5 && (await fits()).length === 0, await fits());
   await shot('ban-cu-nut');
 
   await press('Bản cũ');
@@ -78,7 +78,8 @@ try {
   await press('Dùng lại bản này');
   await until('bản được dùng lại', () => !document.querySelector('.old-bar') && !!document.querySelector('.toast'));
   await showing('Bản cũ');
-  check('480 px: thanh trên có nút Bản cũ, không tràn', (await js(() => !!document.querySelector('.top button[title^="Xem và lấy lại"]'))) && (await fits()).length === 0, await fits());
+  await js(() => document.querySelector('.top .more button').click());
+  check('480 px: nút ⋯ trên thanh trên có Bản cũ, không tràn', (await js(() => !!document.querySelector('.top button[title^="Xem và lấy lại"]'))) && (await fits()).length === 0, await fits());
   await js(() => document.querySelector('.top button[title^="Xem và lấy lại"]').click());
   await until('danh sách', () => document.querySelector('.olds')?.textContent.includes('khi dùng lại bản khác'));
   check('480 px: hộp Bản cũ không tràn', (await fits()).length === 0, await fits());

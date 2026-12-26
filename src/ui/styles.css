@@ -1150,6 +1150,51 @@ input.inline.h {
   resize: vertical;
 }
 
+/* Thùng rác (US-28, US-29, US-30) */
+.trash,
+.trash ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.trash > li {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+.trash > li + li {
+  margin-top: 8px;
+}
+.trash ul {
+  padding: 0 0 6px 18px;
+}
+.trash-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px 10px 16px;
+}
+.trash ul .trash-line {
+  padding-block: 6px;
+  border-top: 1px solid var(--line);
+}
+.trash-line > div {
+  flex: 1 1 320px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.trash ul .trash-line > div {
+  flex-basis: 160px;
+}
+.trash-line b {
+  font-weight: 600;
+}
+.trash-line small {
+  display: block;
+  color: var(--muted);
+}
+
 /* Hộp thoại */
 .overlay {
   position: fixed;
@@ -2261,13 +2306,17 @@ img.ProseMirror-separator {
 .top .write-acts {
   gap: 0;
 }
-.top .write-acts button {
+.top .write-acts > button {
   padding: 8px;
   border: 0;
   background: none;
 }
-.top .write-acts span {
+.top .write-acts > button span {
   display: none;
+}
+.top .menu {
+  left: auto;
+  right: 0;
 }
 
 /* Bản cũ (US-41) */
@@ -2399,7 +2448,7 @@ img.ProseMirror-separator {
   .modes button {
     padding: 4px;
   }
-  .top .write-acts button,
+  .top .write-acts > button,
   .top .status-pick button {
     padding: 4px;
   }

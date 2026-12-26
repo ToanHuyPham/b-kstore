@@ -452,7 +452,7 @@ fn file_giong_het_tung_byte_thi_bao_da_co_va_chi_them_khi_chon_van_them() {
     // Khác tên vẫn là trùng: chỉ xét nội dung.
     let item = f.begin_one("Ban sao.md", b"# Lenh");
     match &item.state {
-        ItemState::Duplicate { found_in: Some(found) } => {
+        ItemState::Duplicate { found_in: found } => {
             assert_eq!(found, &FoundIn { book: "Học Docker".into(), section: "Nội dung".into() });
         }
         other => panic!("cần Duplicate, nhận {other:?}"),
@@ -497,7 +497,7 @@ fn file_chi_con_trong_thung_rac_thi_bao_dang_o_trong_thung_rac() {
     f.lib.delete_section(other).unwrap();
 
     let again = f.begin_one("a.md", b"x");
-    assert!(matches!(again.state, ItemState::Duplicate { found_in: None }), "{:?}", again.state);
+    assert!(matches!(again.state, ItemState::InTrash(Some(_))), "{:?}", again.state);
     f.commit(&again, true).unwrap();
     assert_eq!(f.titles(), ["a"]);
 }
