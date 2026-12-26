@@ -132,6 +132,17 @@ td {
   text-align: left;
   overflow-wrap: normal;
 }
+:is(td, th) > :last-child {
+  margin-bottom: 0;
+}
+/* Bảng trong bảng, hay có trong file Word: co theo ô và xuống dòng, không đẩy bảng ngoài tràn ngang. */
+:is(td, th) table {
+  display: table;
+  width: auto;
+}
+:is(td, th) table:not(:has(:is(td, th):not(:empty))) {
+  display: none;
+}
 img,
 svg {
   max-width: 100%;

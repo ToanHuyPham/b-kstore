@@ -23,6 +23,7 @@ const MD = [
   ...Array.from({ length: 80 }, (_, i) => block('p', `Đoạn ${i + 1}. ${words}`)),
   '<h2 id="cuoi">Phần cuối</h2>',
   '<table><tr>' + '<td>một ô bảng khá rộng</td>'.repeat(20) + '</tr></table>',
+  `<table id="long"><tr><td><p>Ô ngoài</p></td><td><table id="rong"><tr><td></td></tr></table><table id="trong"><tr><td><p>${words}</p></td></tr></table></td></tr></table>`,
 ].join('\n');
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="3000" height="2000"><script>top.__hacked = "svg"</script><rect width="3000" height="2000" fill="#1f5c4a"/></svg>';
 
@@ -60,6 +61,13 @@ const near = (a, b) => a && b && a.text === b.text && Math.abs(a.part - b.part) 
 
 try {
   await openFirst();
+const nested = await js(() => {
+  const at = (id) => document.querySelector('iframe').contentDocument.getElementById(id);
+  const [outer, inner] = [at('long'), at('trong')];
+  const gap = inner.closest('td').getBoundingClientRect().bottom - inner.getBoundingClientRect().bottom;
+  return { over: outer.scrollWidth - outer.clientWidth, empty: at('rong').getBoundingClientRect().height, gap };
+});
+check('bảng lồng trong bảng thì xuống dòng, không tràn ngang, bảng rỗng không hiện', nested.over <= 1 && nested.empty === 0 && nested.gap < 12, nested);
   await shot('doc-sang');
 
   const look = await js(() => {
