@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNod
 import { Alert } from './Alert';
 import type { ApiError } from './api';
 import { Arrange } from './Arrange';
+import { useBackup } from './backup';
 import { BookDialog } from './BookDialog';
 import { BookPage } from './BookPage';
 import {
@@ -24,6 +25,7 @@ import {
   type Found,
   type ImportTarget,
   type Restored,
+  type RestoredLibrary,
   type Settings,
   type TagSummary,
 } from './commands';
@@ -35,10 +37,11 @@ import { ImportRun, type DupChoice, type ImportState } from './importer';
 import { useOfficeEdits } from './officeEdits';
 import { ImportTray } from './ImportTray';
 import { Reader, type FoundAt } from './Reader';
+import { RestoreDialog } from './RestoreDialog';
 import { Search } from './Search';
 import { SettingsDialog } from './SettingsDialog';
 import { TagsDialog } from './TagsDialog';
-import { exportedText, lostBookmarksText, restoredText } from './text';
+import { backupAt, exportedText, lostBookmarksText, restoredText } from './text';
 import { TrashPage } from './TrashPage';
 import { closeWindow, onCloseRequested, onFileDrop, onJobProgress } from './windowEvents';
 
@@ -65,6 +68,7 @@ type Open =
   | { kind: 'edit'; tags: TagSummary[] }
   | { kind: 'tags' }
   | { kind: 'settings' }
+  | { kind: 'restore' }
   | { kind: 'delete-book'; book: BookDetail };
 
 /** Câu báo ở dưới cùng: vừa xóa thì có nút Khôi phục, vừa khôi phục thì có nút Mở. */
@@ -74,7 +78,7 @@ type Toast = { message: string; trashId?: number; open?: View };
 const DEFAULT_SETTINGS: Settings = { books_sort: 'recent', theme: 'system', font_size: 18, pdf_zoom: 'fit-page', play_rate: 1 };
 
 /** Thư viện đang mở: cột trái có danh sách Sách, cột giữa là màn hình chính, Sách, Sắp xếp Mục lục, Đọc hoặc Viết. */
-export function Library() {
+export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => void }) {
   const [view, setView] = useState<View>({ screen: 'home' });
   // Tăng mỗi khi Sách, Mục hay Nhãn đổi, để mọi nơi đọc lại.
   const [version, setVersion] = useState(0);
@@ -120,6 +124,7 @@ export function Library() {
   });
   /** Sách đang xuất, và đã chép được bao nhiêu file. */
   const [exporting, setExporting] = useState<{ title: string; done: number; total: number } | null>(null);
+  const backup = useBackup((message) => setToast({ message }));
   const leaveWriting = useRef<(closing: boolean) => Promise<boolean>>(() => Promise.resolve(true));
   const leaving = useRef(false);
   const close = useCloseGuard(view.screen, files.running || exporting !== null, flushReading, leaveWriting, files.askToClose);
@@ -157,15 +162,22 @@ export function Library() {
     setView(next);
   };
 
-  /** Mở màn hình khác. Đang viết thì coi như bấm Xong trước; không ghi được thì ở lại, màn hình Viết báo lý do. */
-  const go = async (next: View) => {
-    if (view.screen !== 'write') return show(next);
-    if (leaving.current) return;
+  /**
+   * Mở màn hình khác. Đang viết thì coi như bấm Xong trước; không ghi được thì ở lại, màn hình Viết báo lý do.
+   * Trả về đã chuyển chưa.
+   */
+  const go = async (next: View): Promise<boolean> => {
+    if (view.screen !== 'write') {
+      show(next);
+      return true;
+    }
+    if (leaving.current) return false;
     leaving.current = true;
     try {
-      if (!(await leaveWriting.current(false))) return;
+      if (!(await leaveWriting.current(false))) return false;
       show(next);
       refresh();
+      return true;
     } finally {
       leaving.current = false;
     }
@@ -228,6 +240,13 @@ export function Library() {
     setToast({ message: 'Đã chuyển vào Thùng rác.', trashId });
   };
 
+  /** Khôi phục xong thì app chuyển sang Thư viện khác, nên ghi xong Chỗ đang đọc và bài đang viết trước. */
+  const openRestore = async () => {
+    setOpen(null);
+    if (view.screen === 'read') await flushReading.current();
+    if (await go({ screen: 'home' })) setOpen({ kind: 'restore' });
+  };
+
   const find = useCallback(() => {
     if (!document.querySelector('[role="dialog"]')) setFinding(true);
   }, []);
@@ -280,6 +299,7 @@ export function Library() {
       onChanged={refresh}
       onCreateBook={() => openDialog('create')}
       onManageTags={() => setOpen({ kind: 'tags' })}
+      backup={backup}
     />
   );
   if (view.screen === 'trash') {
@@ -448,6 +468,7 @@ export function Library() {
             <Icon name="gear" />
             <span>Cài đặt</span>
           </button>
+          {backup.status?.last_ok && <small className="side-backup">Backup: {backupAt(backup.status.last_ok)}</small>}
         </div>
       </nav>
       {view.screen === 'read' ? (
@@ -576,7 +597,16 @@ export function Library() {
         />
       )}
       {open?.kind === 'settings' && (
-        <SettingsDialog settings={settings} onChanged={setSettings} onClose={() => setOpen(null)} />
+        <SettingsDialog
+          settings={settings}
+          onChanged={setSettings}
+          backup={backup}
+          onRestore={files.running || exporting ? null : () => void openRestore()}
+          onClose={() => setOpen(null)}
+        />
+      )}
+      {open?.kind === 'restore' && (
+        <RestoreDialog folder={backup.status?.folder ?? null} onRestored={onRestored} onClose={() => setOpen(null)} />
       )}
       {open?.kind === 'delete-book' && (
         <ConfirmDialog

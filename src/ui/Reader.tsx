@@ -144,7 +144,7 @@ export function Reader(props: Props) {
       setStatus(d.status);
       changed.current();
       if (d.damaged) {
-        setContent({ kind: 'none', message: 'File gốc của Tài liệu này không còn hoặc đã hỏng. Hãy lấy lại từ backup.' });
+        setContent({ kind: 'none', message: 'File gốc bị hỏng. Hãy khôi phục từ backup.' });
         return;
       }
       // Đọc thử Bản cũ thì không ghi Chỗ đang đọc, không tự đổi Trạng thái đọc.

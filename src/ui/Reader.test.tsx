@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
 import { App } from './App';
+import { NO_WARNING } from './testBackup';
 import type { BookDetail, Bookmark, DocKind, OfficeApp, OldVersion, Position, ReadStatus, Settings, SheetInfo, ViewMode } from './commands';
 import type { DocumentChanged } from './windowEvents';
 
@@ -13,6 +14,8 @@ const invokeMock = vi.mocked(invoke);
 
 const win = vi.hoisted(() => ({ close: null as null | (() => void), closed: 0, changed: null as null | ((e: unknown) => void) }));
 vi.mock('./windowEvents', () => ({
+  onJobProgress: () => () => {},
+  onBackupDone: () => () => {},
   onDocumentChanged: (h: (e: unknown) => void) => {
     win.changed = h;
     return () => (win.changed = null);
@@ -129,6 +132,7 @@ function fakeRust() {
         time_ms: find(st.last).position.time_ms ?? null,
       },
     }),
+    backup_status: () => NO_WARNING,
     settings_get: () => st.settings,
     settings_update: (a) => (st.settings = { ...st.settings, ...(a.changes as Partial<Settings>) }),
     books_list: () => [detail()],
@@ -392,7 +396,7 @@ describe('Đọc', () => {
     const { find } = fakeRust();
     find(1).damaged = true;
     await read('Tóm tắt');
-    expect(screen.getByRole('main').textContent).toContain('File gốc của Tài liệu này không còn hoặc đã hỏng.');
+    expect(screen.getByRole('main').textContent).toContain('File gốc bị hỏng. Hãy khôi phục từ backup.');
     expect(screen.queryByRole('radiogroup')).toBeNull();
     await key('ArrowRight');
     await vi.waitFor(() => expect(crumb()).toContain('Sơ đồ'));

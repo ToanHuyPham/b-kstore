@@ -1,3 +1,5 @@
+import type { BackupLine, BackupStatus } from './commands';
+
 /** Giới hạn của spec, giống phía Rust. Rust vẫn kiểm lại. */
 export const MAX_TITLE = 200;
 export const MAX_DESCRIPTION = 500;
@@ -56,3 +58,51 @@ export function exportedText({ folder, document_count, damaged }: { folder: stri
   const names = damaged.slice(0, 3).join(', ') + (damaged.length > 3 ? ` và ${damaged.length - 3} Tài liệu khác` : '');
   return `${done} Thiếu ${names}, vì File gốc bị hỏng. Hãy khôi phục từ backup.`;
 }
+
+/** Ví dụ "25/12/2026 08:31". */
+export function shortDateTime(iso: string): string {
+  const d = new Date(iso);
+  return `${d.toLocaleDateString('vi-VN')} ${d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false })}`;
+}
+
+export const SAME_DRIVE_TEXT = 'Nên chọn ổ khác hoặc USB, vì hỏng ổ này là mất cả hai.';
+
+/** Giờ của một lần backup, lúc xong nếu đã xong. */
+export const backupAt = (line: BackupLine) => shortDateTime(line.finished_at ?? line.started_at);
+
+/** Vì sao một lần backup không thành công. */
+function backupReason({ folder, error_code }: BackupLine): string {
+  switch (error_code) {
+    case 'BACKUP_FOLDER_MISSING':
+      return `không thấy thư mục ${folder}`;
+    case 'BACKUP_FOLDER_INVALID':
+      return 'thư mục backup nằm trong Thư viện';
+    case 'DIR_NOT_WRITABLE':
+      return `không ghi được vào ${folder}`;
+    case 'DISK_LOW':
+      return 'ổ chứa thư mục backup không đủ chỗ';
+    case 'INTERRUPTED':
+      return 'app bị đóng giữa chừng';
+    default:
+      return 'lỗi khi chép file';
+  }
+}
+
+/** Ví dụ "25/12/2026 08:31, thành công". */
+export function backupLineText(line: BackupLine): string {
+  if (line.status !== 'ok') return `${backupAt(line)}, không thành công: ${backupReason(line)}`;
+  const missing = line.files_missing ? `, thiếu ${line.files_missing} file đã mất hoặc hỏng trong Thư viện` : '';
+  return `${backupAt(line)}, thành công${missing}`;
+}
+
+/** Dải vàng ở màn hình chính (US-34). `null` là không cần cảnh báo. */
+export function backupWarning({ folder, last, warn_days }: BackupStatus): string | null {
+  if (folder === null) return 'Bạn chưa chọn thư mục backup. Nên chọn ổ khác hoặc USB, để hỏng máy vẫn còn Sách.';
+  if (warn_days === null) return null;
+  const why = last?.status === 'failed' ? ` Lý do: ${backupReason(last)}.` : '';
+  return `Đã ${warn_days} ngày chưa backup được.${why}`;
+}
+
+/** Câu báo khi khôi phục xong một Thư viện. */
+export const restoredLibraryText = (damaged: number) =>
+  damaged ? `Đã khôi phục, ${damaged} Tài liệu mất File gốc.` : 'Đã khôi phục đủ mọi Sách và Tài liệu.';

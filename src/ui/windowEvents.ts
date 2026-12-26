@@ -5,6 +5,7 @@
 import { listen as tauriListen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import type { ErrorShape } from './api';
 import type { OfficeApp } from './commands';
 
 /** Lần sửa bằng Office vừa có chuyện: `saved` là có bản vừa lưu chưa lấy về, `closed` là hết lần sửa (US-40). */
@@ -15,12 +16,17 @@ export function onDocumentChanged(handler: (e: DocumentChanged) => void): () => 
   return listen(() => tauriListen<DocumentChanged>('document:changed', ({ payload }) => handler(payload)));
 }
 
-/** Tiến độ Xuất sách: đã chép `done` trên `total` file. */
-export type JobProgress = { job: 'export'; done: number; total: number };
+/** Tiến độ Xuất sách, backup hay khôi phục: đã chép `done` trên `total` file. */
+export type JobProgress = { job: 'export' | 'backup' | 'restore'; done: number; total: number };
 
 /** Nghe tiến độ của việc dài đang chạy ở Rust. Trả về hàm thôi nghe. */
 export function onJobProgress(handler: (e: JobProgress) => void): () => void {
   return listen(() => tauriListen<JobProgress>('job:progress', ({ payload }) => handler(payload)));
+}
+
+/** Nghe Rust báo một lần backup vừa xong, kèm lỗi nếu không thành công. Trả về hàm thôi nghe. */
+export function onBackupDone(handler: (error: ErrorShape | null) => void): () => void {
+  return listen(() => tauriListen<ErrorShape | null>('backup:done', ({ payload }) => handler(payload)));
 }
 
 /** Kéo file vào cửa sổ. `x`, `y` là tọa độ CSS trong cửa sổ; `paths` chỉ có khi thả. */

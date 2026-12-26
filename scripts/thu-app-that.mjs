@@ -454,10 +454,60 @@ try {
     }
     check(`bộ nhớ tăng không quá 450 MB khi cuộn hết file (cao nhất ${peak})`, peak <= 450);
   }
+  // Backup và Khôi phục từ backup (US-33, US-35): lần mở sau app tự backup, rồi dựng lại Thư viện ở thư mục khác và mở lên.
+  const [backupDir, restoredDir] = [join(temp, 'usb'), join(temp, 'thu-vien-moi')];
+  mkdirSync(backupDir);
+  const inside = await w.invoke('settings_update', { changes: { backup_folder: join(library, 'originals') } });
+  check('thư mục backup nằm trong Thư viện thì từ chối', inside.error?.code === 'BACKUP_FOLDER_INVALID', inside);
+  await w.invoke('settings_update', { changes: { backup_folder: backupDir } });
   check('không có lỗi nào trong trang', w.problems.length === 0, w.problems);
   check('đóng app', await w.close());
+  w = await open();
+  const backedUp = async () => {
+    for (let i = 0; i < 300; i++) {
+      const { last } = (await w.invoke('backup_status')).value;
+      if (last && last.status !== 'running') return last;
+      await sleep(100);
+    }
+    return null;
+  };
+  const auto = await backedUp();
+  check('mở app thì tự backup bản của hôm nay', auto?.status === 'ok' && auto.files_missing === 0, auto);
+  await w.until('giờ backup ở cột trái', () => document.querySelector('.side-backup')?.textContent.startsWith('Backup: '));
+  await w.js(() => [...document.querySelectorAll('.side-foot button')].find((b) => b.textContent.includes('Cài đặt')).click());
+  await w.until('mục Backup', () => !!document.querySelector('.backup'));
+  await w.js(() => [...document.querySelectorAll('.backup button')].find((b) => b.textContent === 'Backup ngay').click());
+  await w.until('câu báo backup xong', () => document.querySelector('.toast span')?.textContent.startsWith('Đã backup xong.'));
+
+  const snapshots = (await w.invoke('backup_snapshots', { folder: backupDir })).value;
+  const books = (await w.invoke('books_list', { tag_id: null })).value;
+  check('có hai bản, đủ số Sách', snapshots.length === 2 && snapshots.every((s) => s.book_count === books.length), snapshots);
+  /** Mọi file của Thư viện phải có trong bản khôi phục, kèm mã băm. */
+  const contents = (dir) =>
+    ['originals', 'views', 'drafts'].flatMap((top) =>
+      (existsSync(join(dir, top)) ? readdirSync(join(dir, top), { recursive: true, withFileTypes: true }) : [])
+        .filter((e) => e.isFile())
+        .map((e) => join(e.parentPath, e.name))
+        .map((p) => `${p.slice(dir.length)} ${createHash('sha256').update(readFileSync(p)).digest('hex')}`),
+    );
+  const kept = contents(library).sort();
+  check('không khôi phục đè lên Thư viện đang dùng', (await w.invoke('backup_restore', { snapshot: snapshots[0].path, path: library })).error?.code === 'DIR_NOT_EMPTY');
+  const back = await w.invoke('backup_restore', { snapshot: snapshots[0].path, path: restoredDir });
+  check('khôi phục xong, không mất gì', back.value?.damaged.length === 0 && back.value.covers.length === 0 && back.value.missing_backup_folder === null, back);
+  check('app chuyển sang Thư viện vừa khôi phục', back.value?.state.library_path === restoredDir, back.value?.state);
+  check(`${kept.length} file giống hệt Thư viện cũ`, kept.length > 10 && JSON.stringify(contents(restoredDir).sort()) === JSON.stringify(kept));
+  check('Thư viện cũ còn nguyên', JSON.stringify(contents(library).sort()) === JSON.stringify(kept));
+  check('đóng app sau khi khôi phục', await w.close());
+  w = await open();
+  const again = (await w.invoke('books_list', { tag_id: null })).value;
+  const plain = (list) => JSON.stringify(list.map((b) => [b.title, b.document_count, b.done_count]));
+  check('mở lên đủ Sách và Tài liệu', plain(again) === plain(books), again);
+  await openDoc(w, 'Cũ');
+  await w.until('đọc được Tài liệu trong Thư viện khôi phục', () => document.querySelector('iframe')?.contentDocument?.body?.textContent.trim().length > 0);
+  check('không có lỗi nào trong trang sau khi khôi phục', w.problems.length === 0, w.problems);
+  check('đóng app lần cuối', await w.close());
   const config = join(temp, 'BookStore', 'config.json');
-  check('cấu hình nằm ở thư mục tạm', existsSync(config) && readFileSync(config, 'utf8').includes('thu-vien'));
+  check('cấu hình nằm ở thư mục tạm', existsSync(config) && readFileSync(config, 'utf8').includes('thu-vien-moi'));
 } catch (e) {
   check(e.stack, false);
 } finally {

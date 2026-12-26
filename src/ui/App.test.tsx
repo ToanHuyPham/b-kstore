@@ -24,6 +24,7 @@ const EMPTY_LIBRARY: Record<string, unknown> = {
   home_get: { continue_reading: null, drafts: [] },
   books_list: [],
   tags_list: [],
+  backup_status: { folder: null, same_drive: false, last: null, last_ok: null, warn_days: null },
   settings_get: { books_sort: 'recent' },
 };
 

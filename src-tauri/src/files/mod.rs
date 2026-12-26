@@ -245,6 +245,50 @@ pub fn remove_dir(dir: &Path) -> Result<(), FileError> {
     }
 }
 
+/// Các thư mục nằm ngay trong `dir`. Không có hay không đọc được `dir` thì trống.
+pub fn sub_dirs(dir: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    entries.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| e.path()).collect()
+}
+
+/// Mọi file trong `dir`, kể cả trong thư mục con, đường dẫn tính từ `dir`. Không đi theo link hay junction.
+pub fn walk(dir: &Path) -> Vec<PathBuf> {
+    fn into(dir: &Path, root: &Path, all: &mut Vec<PathBuf>) {
+        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        for e in entries.flatten() {
+            match e.file_type() {
+                Ok(t) if t.is_dir() => into(&e.path(), root, all),
+                Ok(t) if t.is_file() => all.extend(e.path().strip_prefix(root).map(Path::to_owned)),
+                _ => {}
+            }
+        }
+    }
+    let mut all = Vec::new();
+    into(dir, dir, &mut all);
+    all.sort();
+    all
+}
+
+/// Giờ sửa file, tính bằng mili giây từ năm 1970.
+pub fn modified_ms(path: &Path) -> Option<u64> {
+    let time = std::fs::metadata(path).ok()?.modified().ok()?;
+    u64::try_from(time.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis()).ok()
+}
+
+/// Hai đường dẫn nằm trên cùng một ổ, ví dụ cùng `C:`. Không biết thì trả `false`.
+pub fn same_drive(a: &Path, b: &Path) -> bool {
+    let drive = |p: &Path| nearest_existing(p)?.canonicalize().ok()?.components().next().map(|c| c.as_os_str().to_owned());
+    drive(a).is_some_and(|d| drive(b) == Some(d))
+}
+
+pub fn set_read_only(path: &Path) -> Result<(), FileError> {
+    let mut perms = std::fs::metadata(path).map_err(io(path))?.permissions();
+    perms.set_readonly(true);
+    std::fs::set_permissions(path, perms).map_err(io(path))
+}
+
 /// Tổng dung lượng các file trong thư mục, kể cả thư mục con. Không có hay không đọc được thì tính là 0.
 pub fn dir_size(dir: &Path) -> u64 {
     let Ok(entries) = std::fs::read_dir(dir) else {

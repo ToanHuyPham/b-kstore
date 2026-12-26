@@ -201,7 +201,7 @@ fn nang_cap_thu_vien_cu_thi_chu_da_co_cung_tim_duoc() {
     drop(f.lib);
     // Đưa về bản chưa có chỉ mục tìm kiếm, là bản 7.
     let old = rusqlite::Connection::open(library.join("library.db")).unwrap();
-    old.execute_batch("DROP TRIGGER doc_texts_added; DROP TRIGGER doc_texts_removed; DROP TABLE search_fts; PRAGMA user_version = 7;").unwrap();
+    old.execute_batch("DROP TRIGGER doc_texts_added; DROP TRIGGER doc_texts_removed; DROP TABLE search_fts; DROP TABLE backups; PRAGMA user_version = 7;").unwrap();
     drop(old);
     let db = crate::store::Db::open(&library).unwrap();
     assert_eq!(sql::matches(db.conn(), "\"may chu\"").unwrap().len(), 1);

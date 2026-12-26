@@ -1,5 +1,6 @@
 //! Câu SQL và migration.
 
+pub mod backups;
 pub mod bookmarks;
 pub mod books;
 pub mod edit;
@@ -13,7 +14,7 @@ pub mod trash;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use rusqlite::backup::{Backup, Progress};
+use rusqlite::backup::{Backup, Progress, StepResult};
 use rusqlite::config::DbConfig;
 use rusqlite::functions::FunctionFlags;
 use rusqlite::{Connection, ErrorCode, MAIN_DB, OpenFlags, TransactionBehavior};
@@ -44,6 +45,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0006-from-web.sql"),
     include_str!("migrations/0007-bookmarks.sql"),
     include_str!("migrations/0008-search.sql"),
+    include_str!("migrations/0009-backups.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -175,6 +177,26 @@ fn save_copy(conn: &Connection, copy: &Path) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     // Bản chép là một file duy nhất, mở ra xem cũng không tạo -wal bên cạnh.
     dst.pragma_update(None, "journal_mode", "DELETE").map_err(|e| e.to_string())
+}
+
+/// Chép `library.db` của Thư viện đang mở vào thư mục `to`, thành một file duy nhất.
+/// Dùng kết nối riêng và chép một lượt, nên app vẫn đọc và ghi được trong lúc đó.
+pub fn copy_database(library_dir: &Path, to: &Path) -> Result<(), StoreError> {
+    let src = Connection::open_with_flags(db_path(library_dir), OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let mut dst = Connection::open(db_path(to))?;
+    let copied = Backup::new(&src, &mut dst)?.step(-1)?;
+    if copied != StepResult::Done {
+        let busy = rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_BUSY);
+        return Err(StoreError::Sqlite(rusqlite::Error::SqliteFailure(busy, None)));
+    }
+    dst.pragma_update(None, "journal_mode", "DELETE")?;
+    Ok(())
+}
+
+/// Mở `library.db` trong `dir` chỉ để đọc, không tạo file nào bên cạnh. File phải đứng yên, ví dụ trong bản backup.
+pub fn read_only(dir: &Path) -> Result<Connection, StoreError> {
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI;
+    Ok(Connection::open_with_flags(immutable_uri(&db_path(dir)), flags)?)
 }
 
 fn migration_error(e: rusqlite::Error) -> StoreError {

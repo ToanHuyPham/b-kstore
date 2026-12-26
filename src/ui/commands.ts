@@ -128,7 +128,8 @@ export const bookDelete = (bookId: number) => call<number>('book_delete', { book
 /** Các Tài liệu vào Thùng rác trong một lượt. Trả về dòng Thùng rác, để Khôi phục ngay. */
 export const documentsDelete = (documentIds: number[]) => call<number>('documents_delete', { document_ids: documentIds });
 export const settingsGet = () => call<Settings>('settings_get');
-export const settingsUpdate = (changes: Partial<Settings>) => call<Settings>('settings_update', { changes });
+/** `backup_folder` hiện ở `backupStatus`, không nằm trong `Settings`. */
+export const settingsUpdate = (changes: Partial<Settings> & { backup_folder?: string }) => call<Settings>('settings_update', { changes });
 
 // Thêm file (US-09 tới US-13). Giao diện gửi từng file một: import_begin, đọc PDF, Word ở giao diện, rồi import_commit.
 
@@ -421,3 +422,48 @@ export type Exported = { folder: string; document_count: number; damaged: string
 /** Xuất sách thành một folder mới trong `folder` (US-32). Tiến độ ở event `job:progress`. */
 export const bookExport = (bookId: number, folder: string) =>
   call<Exported>('book_export', { book_id: bookId, folder });
+
+// Backup và Khôi phục từ backup (US-33, US-34, US-35)
+
+/** Một lần backup. `files_missing` là số file trong Thư viện mất hay hỏng từ trước, nên backup cũng không có. */
+export type BackupLine = {
+  folder: string;
+  status: 'running' | 'ok' | 'failed';
+  started_at: string;
+  finished_at: string | null;
+  files_missing: number;
+  error_code: string | null;
+};
+/** `warn_days` chỉ có khi đã quá 7 ngày chưa backup được. */
+export type BackupStatus = {
+  folder: string | null;
+  same_drive: boolean;
+  last: BackupLine | null;
+  last_ok: BackupLine | null;
+  warn_days: number | null;
+};
+/** Một bản backup. `library_path` là chỗ của Thư viện lúc backup. */
+export type Snapshot = {
+  path: string;
+  created_at: string;
+  library_path: string;
+  book_count: number;
+  document_count: number;
+  size_bytes: number;
+};
+/** Thư viện vừa khôi phục, và những gì không lấy lại được. */
+export type RestoredLibrary = {
+  state: AppState;
+  damaged: string[];
+  covers: string[];
+  /** Thư mục backup cũ không có trên máy này. */
+  missing_backup_folder: string | null;
+};
+
+export const backupStatus = () => call<BackupStatus>('backup_status');
+/** Bắt đầu backup rồi trả về ngay. Xong thì có event `backup:done`. */
+export const backupRun = () => call<null>('backup_run');
+export const backupSnapshots = (folder: string) => call<Snapshot[]>('backup_snapshots', { folder });
+/** Dựng Thư viện ở thư mục trống `path` rồi mở nó. Thư viện đang dùng vẫn nằm nguyên chỗ cũ. */
+export const backupRestore = (snapshot: string, path: string) =>
+  call<RestoredLibrary>('backup_restore', { snapshot, path });

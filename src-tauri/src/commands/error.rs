@@ -8,7 +8,7 @@ use crate::services;
 
 /// Lỗi trả cho giao diện, dạng `{code, message, details}` của spec.
 /// `message` hiện thẳng cho người dùng; `details` chứa dữ liệu thêm, hoặc `null`.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct ApiError {
     pub code: ErrorCode,
     pub message: String,
@@ -51,6 +51,12 @@ pub enum ErrorCode {
     ZipTooLarge,
     FileUnreadable,
     DiskLow,
+    BackupFolderNotSet,
+    BackupFolderMissing,
+    BackupFolderInvalid,
+    BackupRunning,
+    BackupNotFound,
+    BackupDamaged,
     DuplicateFile,
     SameFile,
     DocumentEditing,
@@ -313,6 +319,16 @@ impl From<services::Error> for ApiError {
                 ),
                 details: Some(json!({ "need_bytes": need_bytes, "free_bytes": free_bytes })),
             },
+            E::BackupFolderNotSet => plain(C::BackupFolderNotSet, "Bạn chưa chọn thư mục backup."),
+            E::BackupFolderMissing(p) => about(
+                C::BackupFolderMissing,
+                &format!("Không thấy thư mục {}. Hãy cắm ổ đĩa rồi thử lại.", p.display()),
+                p,
+            ),
+            E::BackupFolderInvalid(p) => about(C::BackupFolderInvalid, "Thư mục backup không được nằm trong Thư viện.", p),
+            E::BackupRunning => plain(C::BackupRunning, "Đang có một lần backup chạy. Hãy chờ xong rồi thử lại."),
+            E::BackupNotFound(p) => about(C::BackupNotFound, "Không thấy bản backup nào trong thư mục này.", p),
+            E::BackupDamaged(p) => about(C::BackupDamaged, "Bản backup này bị hỏng. Hãy chọn bản khác.", p),
             E::SameFile => plain(C::SameFile, "File này giống hệt bản đang dùng."),
             E::DuplicateFile => plain(C::DuplicateFile, "File này đã có trong Thư viện. Hãy chọn Bỏ qua hoặc Vẫn thêm."),
             E::ImportItemInvalid(item_id) => ApiError {
@@ -483,6 +499,16 @@ mod tests {
                 "Không đủ chỗ. Cần 1.235 MB, còn 41 MB.",
             ),
             (E::ItemInTrash, "ITEM_IN_TRASH", "Mục này đang ở trong Thùng rác."),
+            (E::BackupFolderNotSet, "BACKUP_FOLDER_NOT_SET", "Bạn chưa chọn thư mục backup."),
+            (
+                E::BackupFolderMissing(r"E:\Backup".into()),
+                "BACKUP_FOLDER_MISSING",
+                r"Không thấy thư mục E:\Backup. Hãy cắm ổ đĩa rồi thử lại.",
+            ),
+            (E::BackupFolderInvalid("x".into()), "BACKUP_FOLDER_INVALID", "Thư mục backup không được nằm trong Thư viện."),
+            (E::BackupRunning, "BACKUP_RUNNING", "Đang có một lần backup chạy. Hãy chờ xong rồi thử lại."),
+            (E::BackupNotFound("x".into()), "BACKUP_NOT_FOUND", "Không thấy bản backup nào trong thư mục này."),
+            (E::BackupDamaged("x".into()), "BACKUP_DAMAGED", "Bản backup này bị hỏng. Hãy chọn bản khác."),
             (E::SameFile, "SAME_FILE", "File này giống hệt bản đang dùng."),
             (E::DocumentEditing(None), "DOCUMENT_EDITING", "Tài liệu này đang được sửa. Hãy bấm Xong hoặc Bỏ thay đổi trước."),
             (

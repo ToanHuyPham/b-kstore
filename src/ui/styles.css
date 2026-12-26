@@ -126,6 +126,17 @@ h1 {
 .notice {
   margin: 0 0 16px;
 }
+.notice p {
+  margin: 0 0 10px;
+  overflow-wrap: anywhere;
+}
+.notice .row,
+.backup .row,
+.restore .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .muted {
   color: var(--muted);
   margin: 0 0 16px;
@@ -1231,6 +1242,7 @@ input.inline.h {
 .dlg-body {
   padding: 8px 24px 6px;
   overflow: auto;
+  overflow-wrap: break-word;
 }
 .dlg-body > .alert {
   margin-bottom: 12px;
@@ -1290,7 +1302,7 @@ input.inline.h {
   margin: 0;
 }
 .hint.warn {
-  color: #8a5a00;
+  color: light-dark(#8a5a00, #f5e2a8);
 }
 .tag-box {
   display: flex;
@@ -1373,12 +1385,6 @@ input.inline.h {
 .tag-row.confirm span {
   flex: 1;
   font-size: 13.5px;
-}
-
-@media (prefers-color-scheme: dark) {
-  .hint.warn {
-    color: #f5e2a8;
-  }
 }
 
 /* Hẹp hơn 1180 px thì ẩn cột phải; hẹp hơn 820 px thì ẩn luôn cột trái. */
@@ -2379,6 +2385,72 @@ img.ProseMirror-separator {
 .olds small {
   overflow-wrap: anywhere;
   color: var(--muted);
+}
+
+/* Backup trong Cài đặt, và hộp Khôi phục từ backup (US-33, US-35) */
+.backup {
+  margin: 18px 0 0;
+  padding: 14px 0 6px;
+  border-top: 1px solid var(--line);
+}
+.backup h3 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+.backup p {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+.restore {
+  display: grid;
+  gap: 10px;
+}
+.restore[hidden] {
+  display: none;
+}
+.restore p {
+  margin: 0;
+}
+.restore .row input {
+  flex: 1 1 240px;
+  min-width: 0;
+  font: 15px var(--font-ui);
+  color: var(--ink);
+  background: var(--layer);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 11px;
+}
+.snapshots {
+  display: grid;
+  gap: 2px;
+  max-height: 220px;
+  margin: 0;
+  padding: 6px 10px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.snapshots label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 0;
+}
+.snapshots small {
+  display: block;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.lost {
+  max-height: 240px;
+  margin: 0 0 12px;
+  padding: 0 0 0 20px;
+  overflow: auto;
+}
+.side-backup {
+  padding: 6px 10px 0;
+  font-size: 12px;
 }
 
 .choices {

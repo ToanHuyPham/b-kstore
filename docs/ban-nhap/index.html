@@ -260,6 +260,7 @@ footer{padding:28px max(5vw,16px);color:var(--mu);font-size:14px}
   <li><b>Vị trí theo nội dung, không theo pixel</b>PDF và slide nhớ số Trang, bảng tính nhớ sheet, âm thanh và video nhớ giây. Loại khác nhớ vị trí ký tự kèm một đoạn chữ xung quanh. Đổi cỡ chữ hay kích thước cửa sổ thì vẫn về đúng chỗ.</li>
   <li><b>Tìm không dấu</b>Chữ được bỏ dấu, đổi đ thành d, đổi thường trước khi đưa vào FTS5; từ khóa cũng qua đúng hàm đó. Đoạn trích lấy từ bản có dấu trong <code>doc_texts</code>: tách lại từng từ, từ nào bỏ dấu ra giống từ khóa thì tô. Trigger trên <code>doc_texts</code> giữ chỉ mục luôn khớp.</li>
   <li><b>Backup đủ mới tính</b>File <code>manifest.json</code> được ghi sau cùng. Bản không có manifest coi như chưa xong và không hiện trong danh sách khôi phục. Database được chép bằng Backup API của SQLite nên không dở dang.</li>
+  <li><b>Backup: file chỉ chép một lần</b>Trong thư mục backup, mỗi Thư viện có chỗ riêng <code>BookStore-backup/{library_id}/</code>. <code>files/</code> chứa File gốc, Bản đọc và bản nháp, tên là SHA-256 nên bảy bản dùng chung. <code>snapshots/{giờ}/</code> chứa <code>library.db</code> chép bằng Backup API của SQLite và <code>manifest.json</code> ghi sau cùng; chưa có manifest là bản dở. Xóa bản cũ thì xóa luôn file không bản nào còn dùng.</li>
   <li><b>Khôi phục không ghi đè</b>Khôi phục từ backup luôn tạo Thư viện ở một thư mục trống. Thư viện đang có vẫn nằm nguyên chỗ cũ.</li>
  </ol>
 
@@ -297,7 +298,7 @@ footer{padding:28px max(5vw,16px);color:var(--mu);font-size:14px}
  <div class="scroll"><table class="stack"><thead><tr><th>Nhóm</th><th>Khi nào</th><th>Mã</th></tr></thead><tbody id="errs"></tbody></table></div>
 </div></section>
 
-<footer>Bản v0.3, 25/12/2026, sửa cùng ngày: thêm lớp <code>platform/</code> để sau này chạy được macOS, Linux (<code>docs/adr/0003</code>), ghi rõ Tiptap 3 và công cụ kiểm thử; lúc dựng khung app (ticket 02) thêm command <code>window_backdrop</code> và mã lỗi <code>INTERNAL_ERROR</code>; lúc làm Thư viện (ticket 08) thêm command <code>folder_pick</code>, file khóa <code>library.lock</code>, và ghi rõ <code>config.json</code> hỏng thì về Bắt đầu, màn hình lỗi Thư viện có thêm nút Tạo Thư viện mới (US-02); lúc làm bộ cài (ticket 26) thêm file <code>library-before-upgrade.db</code> trong thư mục Thư viện (US-36). Lúc làm Sách, Mục, Nhãn (ticket 09) thêm command <code>cover_pick</code>, <code>book_create</code> nhận <code>request_id</code>, và migration của mô-đun <code>books</code> tạo luôn <code>blobs</code>, <code>trash_items</code>, <code>reading_states</code> vì ảnh bìa, Xóa Mục và số đã đọc cần tới. Lúc làm Thêm file (ticket 10) thêm command <code>import_pick</code> và protocol <code>bookdoc://import/{item_id}</code>; <code>import_commit</code> nhận thêm <code>failure</code>; bỏ event <code>import:progress</code> vì giao diện gửi từng file một và tự đếm tiến độ; migration của mô-đun <code>import</code> chưa tạo <code>search_fts</code>, ticket tìm kiếm dựng nó từ <code>doc_texts</code>. Lúc làm màn hình Đọc (ticket 11): Bản đọc của .md, .txt không lưu ra đĩa; <code>document_open</code> trả <code>damaged</code>; .md, .txt nhận UTF-8, UTF-16 có BOM và Windows-1258 (US-16). Lúc làm Đọc PDF (ticket 12): Vừa khung là vừa bề ngang, không quá 150%; <code>DocumentItem</code> thêm <code>has_text</code>; dữ liệu đi kèm pdf.js (bảng mã, giải nén ảnh scan) đóng gói trong app. Lúc làm HTML an toàn (ticket 13): Bản đọc của .html và ảnh trong .zip lấy thẳng từ File gốc, không lưu trong <code>views/</code>; <code>import_commit</code> thêm <code>missing_images</code>, <code>document_open</code> thêm <code>had_script</code>. Lúc làm Word, bảng tính, EPUB (ticket 14): <code>import_commit</code> nhận thêm HTML của .docx; <code>document_open</code> trả danh sách sheet; <code>views/</code> chỉ chứa Bản đọc của Word và bảng tính, ảnh vẫn nằm trong File gốc; EPUB đọc thẳng từ File gốc. Lúc làm Đúng bố cục (ticket 15) thêm command <code>import_layout</code>, <code>reading_set_view</code> và protocol <code>bookdoc://import/{item_id}/layout</code>; <code>document_open</code> trả các chế độ xem; Excel cần một máy in trong Windows mới tạo được bản PDF. Lúc làm Nghe MP3, xem MP4 (ticket 16) thêm cài đặt <code>play_rate</code>; <code>home_get</code> trả thêm <code>time_ms</code>; .mp4 chỉ có tiếng là Âm thanh. Lúc làm Viết và sửa trong app (ticket 17) thêm cột <code>is_new</code>, <code>title</code> trong <code>edit_sessions</code>, protocol <code>bookdoc://draft/</code>, tham số <code>char_offset</code> của <code>edit_finish</code>; <code>home_get</code> trả thêm bài viết dở; bấm sang chỗ khác khi đang viết cũng coi như bấm Xong. Lúc làm Bản cũ và Thay file (ticket 18) thêm cột <code>reason</code> trong <code>trash_items</code>, tham số <code>revision_id</code> của <code>document_open</code> và <code>reading_save</code>, tham số <code>multiple</code> của <code>import_pick</code>; lúc làm Sửa bằng Office (ticket 19) thêm command <code>office_take</code>, cột <code>from_web</code> trong <code>revisions</code>, bỏ setting <code>office_pickup_seconds</code> vì app xem file mỗi giây; lúc làm Bookmark (ticket 20) thêm command <code>bookmark_restore</code>, cột <code>kind</code> trong <code>bookmarks</code>; lúc làm Tìm (ticket 21) ghi rõ kết quả của <code>search</code> và hai trigger của <code>doc_texts</code>; lúc làm đổi tên và chuyển Tài liệu (ticket 22) ghi rõ <code>document_rename</code>, <code>documents_move</code>, và chỗ làm là Sắp xếp Mục lục (US-25, US-26); lúc làm Thùng rác (ticket 23) ghi rõ các command <code>trash_*</code>, <code>in_trash</code> của <code>import_begin</code>, phần còn lại sau khi khôi phục riêng và Bản cũ đi theo Tài liệu (US-28, US-29, US-30); lúc làm Lưu file gốc, Xuất sách (ticket 24) thêm command <code>document_save_pick</code>, ghi rõ kết quả của <code>book_export</code> và cách xử lý File gốc hỏng (US-31, US-32). So với v0.2: giao diện ba cột; đọc bằng cách cuộn dọc thay cho lật ngang (US-14, US-15, US-16, US-17, US-43, US-44); nền cửa sổ dùng Mica. Bản v0.2 so với v0.1: viết và sửa ngay trong app (US-37 tới US-41); đọc thêm Excel, PowerPoint, .doc, EPUB, GIF, SVG, MP3, MP4 (US-42 tới US-46); đọc bằng cách lật ngang thay cho cuộn; thêm bảng edit_sessions, sơ đồ Sửa bằng Word và hai hành trình.</footer>
+<footer>Bản v0.3, 25/12/2026, sửa cùng ngày: thêm lớp <code>platform/</code> để sau này chạy được macOS, Linux (<code>docs/adr/0003</code>), ghi rõ Tiptap 3 và công cụ kiểm thử; lúc dựng khung app (ticket 02) thêm command <code>window_backdrop</code> và mã lỗi <code>INTERNAL_ERROR</code>; lúc làm Thư viện (ticket 08) thêm command <code>folder_pick</code>, file khóa <code>library.lock</code>, và ghi rõ <code>config.json</code> hỏng thì về Bắt đầu, màn hình lỗi Thư viện có thêm nút Tạo Thư viện mới (US-02); lúc làm bộ cài (ticket 26) thêm file <code>library-before-upgrade.db</code> trong thư mục Thư viện (US-36). Lúc làm Sách, Mục, Nhãn (ticket 09) thêm command <code>cover_pick</code>, <code>book_create</code> nhận <code>request_id</code>, và migration của mô-đun <code>books</code> tạo luôn <code>blobs</code>, <code>trash_items</code>, <code>reading_states</code> vì ảnh bìa, Xóa Mục và số đã đọc cần tới. Lúc làm Thêm file (ticket 10) thêm command <code>import_pick</code> và protocol <code>bookdoc://import/{item_id}</code>; <code>import_commit</code> nhận thêm <code>failure</code>; bỏ event <code>import:progress</code> vì giao diện gửi từng file một và tự đếm tiến độ; migration của mô-đun <code>import</code> chưa tạo <code>search_fts</code>, ticket tìm kiếm dựng nó từ <code>doc_texts</code>. Lúc làm màn hình Đọc (ticket 11): Bản đọc của .md, .txt không lưu ra đĩa; <code>document_open</code> trả <code>damaged</code>; .md, .txt nhận UTF-8, UTF-16 có BOM và Windows-1258 (US-16). Lúc làm Đọc PDF (ticket 12): Vừa khung là vừa bề ngang, không quá 150%; <code>DocumentItem</code> thêm <code>has_text</code>; dữ liệu đi kèm pdf.js (bảng mã, giải nén ảnh scan) đóng gói trong app. Lúc làm HTML an toàn (ticket 13): Bản đọc của .html và ảnh trong .zip lấy thẳng từ File gốc, không lưu trong <code>views/</code>; <code>import_commit</code> thêm <code>missing_images</code>, <code>document_open</code> thêm <code>had_script</code>. Lúc làm Word, bảng tính, EPUB (ticket 14): <code>import_commit</code> nhận thêm HTML của .docx; <code>document_open</code> trả danh sách sheet; <code>views/</code> chỉ chứa Bản đọc của Word và bảng tính, ảnh vẫn nằm trong File gốc; EPUB đọc thẳng từ File gốc. Lúc làm Đúng bố cục (ticket 15) thêm command <code>import_layout</code>, <code>reading_set_view</code> và protocol <code>bookdoc://import/{item_id}/layout</code>; <code>document_open</code> trả các chế độ xem; Excel cần một máy in trong Windows mới tạo được bản PDF. Lúc làm Nghe MP3, xem MP4 (ticket 16) thêm cài đặt <code>play_rate</code>; <code>home_get</code> trả thêm <code>time_ms</code>; .mp4 chỉ có tiếng là Âm thanh. Lúc làm Viết và sửa trong app (ticket 17) thêm cột <code>is_new</code>, <code>title</code> trong <code>edit_sessions</code>, protocol <code>bookdoc://draft/</code>, tham số <code>char_offset</code> của <code>edit_finish</code>; <code>home_get</code> trả thêm bài viết dở; bấm sang chỗ khác khi đang viết cũng coi như bấm Xong. Lúc làm Bản cũ và Thay file (ticket 18) thêm cột <code>reason</code> trong <code>trash_items</code>, tham số <code>revision_id</code> của <code>document_open</code> và <code>reading_save</code>, tham số <code>multiple</code> của <code>import_pick</code>; lúc làm Sửa bằng Office (ticket 19) thêm command <code>office_take</code>, cột <code>from_web</code> trong <code>revisions</code>, bỏ setting <code>office_pickup_seconds</code> vì app xem file mỗi giây; lúc làm Bookmark (ticket 20) thêm command <code>bookmark_restore</code>, cột <code>kind</code> trong <code>bookmarks</code>; lúc làm Tìm (ticket 21) ghi rõ kết quả của <code>search</code> và hai trigger của <code>doc_texts</code>; lúc làm đổi tên và chuyển Tài liệu (ticket 22) ghi rõ <code>document_rename</code>, <code>documents_move</code>, và chỗ làm là Sắp xếp Mục lục (US-25, US-26); lúc làm Thùng rác (ticket 23) ghi rõ các command <code>trash_*</code>, <code>in_trash</code> của <code>import_begin</code>, phần còn lại sau khi khôi phục riêng và Bản cũ đi theo Tài liệu (US-28, US-29, US-30); lúc làm Lưu file gốc, Xuất sách (ticket 24) thêm command <code>document_save_pick</code>, ghi rõ kết quả của <code>book_export</code> và cách xử lý File gốc hỏng (US-31, US-32); lúc làm Backup (ticket 25) ghi rõ cách sắp file trong thư mục backup, các command <code>backup_*</code>, thêm mã lỗi <code>BACKUP_DAMAGED</code>, cột <code>files_missing</code> và cài đặt <code>created_at</code> (US-33, US-34, US-35). So với v0.2: giao diện ba cột; đọc bằng cách cuộn dọc thay cho lật ngang (US-14, US-15, US-16, US-17, US-43, US-44); nền cửa sổ dùng Mica. Bản v0.2 so với v0.1: viết và sửa ngay trong app (US-37 tới US-41); đọc thêm Excel, PowerPoint, .doc, EPUB, GIF, SVG, MP3, MP4 (US-42 tới US-46); đọc bằng cách lật ngang thay cho cuộn; thêm bảng edit_sessions, sơ đồ Sửa bằng Word và hai hành trình.</footer>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -998,8 +999,9 @@ const DB=[
  ['finished_at',TS,'NULL',''],
  ['files_copied',IN,'NOT NULL DEFAULT 0',''],
  ['bytes_copied',IN,'NOT NULL DEFAULT 0',''],
- ['error_code',TX,'NULL','Mã trong bảng lỗi']],
- ['UNIQUE (status) WHERE status = running: không có hai lần backup cùng lúc.','Lúc mở app, dòng running còn sót lại được đổi thành failed.']]];
+ ['files_missing',IN,'NOT NULL DEFAULT 0','File trong Thư viện mất hoặc hỏng từ trước, nên bản backup cũng không có'],
+ ['error_code',TX,'NULL','Mã trong bảng lỗi, hoặc INTERRUPTED khi app bị đóng giữa chừng']],
+ ['Giữ 100 dòng gần nhất và lần thành công cuối.','UNIQUE (status) WHERE status = running: không có hai lần backup cùng lúc.','Lúc mở app, dòng running còn sót lại được đổi thành failed.']]];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 $('dbh').textContent=`${DB.length} bảng SQLite, xoay quanh bảng ${HUB}`;
 $('tables').innerHTML=DB.map(([n,v,r,x])=>`<details class="tb" id="tb-${n}"${n===HUB?' open':''}><summary><code>${n}</code><span>${v}</span><span class="ref">${r.length} cột</span></summary><div class="tbb">${tbl(['Cột','Kiểu','Ràng buộc','Ghi chú'],r.map(c=>[`<code>${c[0]}</code>`,c[1],esc(c[2]),c[3]]))}<ul>${x.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></div></details>`).join('');
@@ -1025,6 +1027,7 @@ const SE=[
 ['search_min_chars','2','US-24'],
 ['search_page_size','50','US-24'],
 ['trash_days','30','US-27, US-28, US-30, US-41'],
+['created_at','lúc tạo Thư viện; Thư viện có từ trước ticket 25 thì lấy ngày tạo của Sách cũ nhất','US-34'],
 ['backup_folder','trống','US-33'],
 ['backup_keep','7','US-33'],
 ['backup_check_minutes','60','US-33'],
@@ -1043,7 +1046,7 @@ const AP=[
  ['command','settings_get','Đọc cài đặt','US-04, US-22, US-33'],
  ['command','settings_update','Đổi cài đặt','US-04, US-15, US-22, US-33']]],
 ['Sách, Mục, Nhãn',[
- ['command','home_get','Đọc tiếp, bài viết dở, cảnh báo backup','US-04, US-19, US-34, US-39'],
+ ['command','home_get','Đọc tiếp, bài viết dở','US-04, US-19, US-39'],
  ['command','books_list','Danh sách Sách; lọc theo Nhãn, sắp xếp','US-04, US-07'],
  ['command','book_get','Thông tin Sách và Mục lục','US-14'],
  ['command','book_create','Tạo Sách kèm Mục "Nội dung". Mỗi lần mở hộp Tạo Sách có một request_id; gửi lại cùng request_id thì nhận lại Sách vừa tạo','US-05'],
@@ -1107,12 +1110,12 @@ const AP=[
  ['command','document_save_pick','Hộp lưu file của Windows, điền sẵn tên file lúc thêm vào. null là bấm Hủy','US-31'],
  ['command','document_save_original','Chép File gốc của bản đang dùng của {document_id} thành file {path}, kiểm mã băm rồi mới thay file đang có. Đường dẫn nằm trong Thư viện thì báo DIR_NOT_WRITABLE','US-31'],
  ['command','book_export','Xuất sách {book_id} thành một folder mới trong {folder}, chọn bằng folder_pick. Trả folder, document_count, và damaged là tên các Tài liệu có File gốc hỏng','US-32'],
- ['command','backup_run','Backup ngay','US-33'],
- ['command','backup_status','Lần cuối, kết quả, lịch sử','US-33, US-34'],
- ['command','backup_snapshots','Các bản trong một thư mục backup','US-35'],
- ['command','backup_restore','Dựng Thư viện ở thư mục trống','US-35'],
- ['event','job:progress','Tiến độ Xuất sách, backup và khôi phục: {job, done, total}, job của Xuất sách là export','US-32, US-33, US-35'],
- ['event','backup:done','Backup xong hoặc lỗi','US-33, US-34']]]];
+ ['command','backup_run','Backup ngay ở nền. Kiểm xong thư mục backup là trả về, xong hẳn thì có backup:done','US-33'],
+ ['command','backup_status','folder, same_drive (cùng ổ với Thư viện), last và last_ok (lần cuối, lần thành công cuối), warn_days (số ngày, chỉ có khi quá backup_warn_days)','US-33, US-34'],
+ ['command','backup_snapshots','Các bản trong thư mục {folder}, mới nhất trước: path, created_at, library_path, book_count, document_count, size_bytes. Gọi được khi chưa mở Thư viện','US-35'],
+ ['command','backup_restore','Dựng Thư viện từ bản {snapshot} ở thư mục trống {path} rồi mở nó. Trả state như app_state, damaged là tên các Tài liệu mất File gốc, covers là các Sách mất ảnh bìa, missing_backup_folder. Đang sửa bằng Office thì báo DOCUMENT_EDITING','US-35'],
+ ['event','job:progress','Tiến độ Xuất sách, backup và khôi phục: {job, done, total}, job là export, backup hoặc restore','US-32, US-33, US-35'],
+ ['event','backup:done','Một lần backup vừa kết thúc: null là thành công, không thì là lỗi {code, message, details}. Giao diện gọi lại backup_status','US-33, US-34']]]];
 const nApi=AP.reduce((s,g)=>s+g[1].length,0);
 $('apih').textContent=`${nApi} lời gọi giữa giao diện và Rust, chia ${AP.length} nhóm`;
 $('apis').innerHTML=AP.map(([g,r])=>`<h3>${g}</h3>${tbl(['Loại','Tên','Việc','Story'],r.map(a=>[`<span class="m">${a[0]}</span>`,`<code>${a[1]}</code>`,a[2],usl(a[3])]))}`).join('');
@@ -1188,13 +1191,14 @@ Err
 `Err
 {"code": "BACKUP_FOLDER_MISSING",
  "message": "Không thấy thư mục E:\\\\Backup. Hãy cắm ổ đĩa rồi thử lại.",
- "details": {"last_ok_at": "2027-01-28T01:31:00Z"}}
+ "details": {"path": "E:\\\\Backup"}}
 
 Ok (khi đã cắm lại)
-{"backup_id": 27, "status": "running"}
+null
+rồi event job:progress
+{"job": "backup", "done": 1, "total": 3}
 rồi event backup:done
-{"backup_id": 27, "status": "ok",
- "files_copied": 3, "bytes_copied": 18874368}`]];
+null`]];
 $('exs').innerHTML=EX.map(([t,h,q,r],i)=>`<div class="card"><h4><span>${t}</span><button class="cp" type="button" data-i="${i}">Sao chép</button></h4><pre><b>${esc(h)}</b>\n${esc(q)}</pre><pre>${esc(r)}</pre></div>`).join('');
 $('exs').addEventListener('click',e=>{const b=e.target.closest('.cp');if(!b)return;const x=EX[b.dataset.i];
  navigator.clipboard.writeText(`${x[1]}\n${x[2]}\n\n${x[3]}`).then(()=>{b.textContent='Đã chép';setTimeout(()=>b.textContent='Sao chép',1500)},()=>{b.textContent='Không chép được'})});
@@ -1217,7 +1221,8 @@ const ER=[
 ['Khác','Lỗi chưa lường trước: command không tồn tại, lỗi không đúng dạng. details.raw giữ câu lỗi gốc','INTERNAL_ERROR'],
 ['Đọc','Link không được phép mở; File gốc mất hoặc sai mã băm','LINK_BLOCKED, ORIGINAL_DAMAGED'],
 ['Backup','Chưa chọn thư mục, không thấy thư mục, nằm trong Thư viện','BACKUP_FOLDER_NOT_SET, BACKUP_FOLDER_MISSING, BACKUP_FOLDER_INVALID'],
-['Backup','Đang có một lần backup chạy; thư mục không có bản nào','BACKUP_RUNNING, BACKUP_NOT_FOUND']];
+['Backup','Đang có một lần backup chạy; thư mục không có bản nào','BACKUP_RUNNING, BACKUP_NOT_FOUND'],
+['Backup','Database trong bản backup hỏng, không khôi phục được','BACKUP_DAMAGED']];
 $('errs').innerHTML=ER.map(e=>`<tr><td class="m">${e[0]}</td><td>${e[1]}</td><td>${e[2].split(', ').map(c=>`<code>${c}</code>`).join(' ')}</td></tr>`).join('');
 
 openHash();

@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { invoke } from '@tauri-apps/api/core';
 import type { Editor } from '@tiptap/core';
 import { App } from './App';
+import { NO_WARNING } from './testBackup';
 import type { BookDetail, Draft, EditSession, ReadStatus } from './commands';
 import { linkAddress } from './Writer';
 
@@ -15,6 +16,8 @@ const invokeMock = vi.mocked(invoke);
 type Drop = { type: 'over' | 'drop' | 'leave'; x: number; y: number; paths: string[] };
 const win = vi.hoisted(() => ({ close: null as null | (() => void), closed: 0, drop: null as null | ((e: unknown) => void) }));
 vi.mock('./windowEvents', () => ({
+  onJobProgress: () => () => {},
+  onBackupDone: () => () => {},
   onDocumentChanged: () => () => {},
   onFileDrop: (h: (e: unknown) => void) => {
     win.drop = h;
@@ -61,6 +64,7 @@ function fakeRust(body = '# A\n\nchữ cũ\n') {
     app_state: () => ({ screen: 'home', library_path: 'C:\\BookStore' }),
     window_backdrop: () => 'mica',
     home_get: () => ({ continue_reading: null, drafts: st.drafts }),
+    backup_status: () => NO_WARNING,
     settings_get: () => ({ books_sort: 'recent', theme: 'system', font_size: 20, pdf_zoom: 'fit-page', play_rate: 1 }),
     books_list: () => [detail()],
     book_get: detail,

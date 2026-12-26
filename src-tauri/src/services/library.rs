@@ -67,6 +67,10 @@ pub struct Library {
 }
 
 impl Library {
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
     /// Mở xong thì dọn phần dở của lần tắt app giữa chừng (US-13), rồi xóa hẳn thứ đã quá hạn trong Thùng rác (US-30).
     fn new(
         path: &Path,
@@ -94,6 +98,9 @@ impl Library {
             eprintln!("Chưa xóa hẳn được thứ đã quá hạn trong Thùng rác: {e}");
         }
         library.clean_leftovers();
+        if let Err(e) = library.close_interrupted_backup() {
+            eprintln!("Chưa ghi được lần backup bị tắt giữa chừng: {e}");
+        }
         library
     }
 
@@ -227,6 +234,20 @@ impl LibrarySession {
         self.enter(library)
     }
 
+    /// Mở Thư viện vừa khôi phục từ backup. Không mở được thì quay về Thư viện đang dùng.
+    pub fn open_restored(&mut self, path: &Path) -> Result<AppState, Error> {
+        self.open(path).inspect_err(|_| {
+            if let Err(e) = self.state() {
+                eprintln!("Không mở lại được Thư viện đang dùng: {e}");
+            }
+        })
+    }
+
+    /// Ổ đĩa, để kiểm chỗ trống khi chưa mở Thư viện nào.
+    pub fn disk(&self) -> Arc<dyn DiskSpace> {
+        Arc::clone(&self.around.disk)
+    }
+
     /// Đóng Thư viện lúc tắt app.
     pub fn close(&mut self) {
         self.library = None;
@@ -291,7 +312,7 @@ struct Config {
     library_path: PathBuf,
 }
 
-fn check_new_library_dir(path: &Path) -> Result<(), Error> {
+pub(super) fn check_new_library_dir(path: &Path) -> Result<(), Error> {
     if files::has_entries(path) {
         return Err(Error::DirNotEmpty(path.to_owned()));
     }
@@ -301,7 +322,7 @@ fn check_new_library_dir(path: &Path) -> Result<(), Error> {
     Ok(())
 }
 
-fn store_error(library_dir: &Path, e: StoreError) -> Error {
+pub(super) fn store_error(library_dir: &Path, e: StoreError) -> Error {
     match e {
         StoreError::Damaged(_) => Error::LibraryDamaged(library_dir.to_owned()),
         StoreError::Foreign => Error::NotALibrary(library_dir.to_owned()),

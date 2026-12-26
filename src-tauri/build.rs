@@ -59,6 +59,10 @@ const COMMANDS: &[&str] = &[
     "document_save_pick",
     "document_save_original",
     "book_export",
+    "backup_run",
+    "backup_status",
+    "backup_snapshots",
+    "backup_restore",
 ];
 
 fn main() {

@@ -1,8 +1,11 @@
 //! Cài đặt của Thư viện, nằm trong bảng `settings`. Mỗi key có giá trị mặc định ở spec.
 
+use std::path::PathBuf;
+
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+use super::backup::check_backup_folder;
 use super::{Error, Library};
 use crate::store::{self, Conn};
 
@@ -57,7 +60,7 @@ impl PdfZoom {
 /// Các tốc độ phát âm thanh, video (US-45).
 pub const PLAY_RATES: [f64; 5] = [0.75, 1.0, 1.25, 1.5, 2.0];
 
-/// Các cài đặt giao diện đổi được. Ticket sau thêm `backup_folder`.
+/// Các cài đặt giao diện đổi được.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Settings {
     pub books_sort: BooksSort,
@@ -65,6 +68,8 @@ pub struct Settings {
     pub font_size: u8,
     pub pdf_zoom: PdfZoom,
     pub play_rate: f64,
+    /// Thư mục backup (US-33). `None` là chưa chọn.
+    pub backup_folder: Option<PathBuf>,
 }
 
 /// Những cài đặt muốn đổi. Key lạ thì báo lỗi dạng dữ liệu, không lưu.
@@ -76,6 +81,7 @@ pub struct SettingsChange {
     pub font_size: Option<u8>,
     pub pdf_zoom: Option<PdfZoom>,
     pub play_rate: Option<f64>,
+    pub backup_folder: Option<PathBuf>,
 }
 
 /// Số ngày một thứ nằm trong Thùng rác.
@@ -98,6 +104,13 @@ pub(super) const OFFICE_TIMEOUT_SECONDS: (&str, u64) = ("office_timeout_seconds"
 pub(super) const MIN_FREE_GB: (&str, u64) = ("min_free_gb", 2);
 /// Ngừng gõ bao nhiêu giây thì ghi bản nháp (US-39).
 pub(super) const DRAFT_SAVE_SECONDS: (&str, u64) = ("draft_save_seconds", 2);
+/// Giữ bao nhiêu bản backup gần nhất (US-33).
+pub(super) const BACKUP_KEEP: (&str, usize) = ("backup_keep", 7);
+/// Bao nhiêu phút thì xem lại đã sang ngày mới chưa (US-33).
+pub(super) const BACKUP_CHECK_MINUTES: (&str, u64) = ("backup_check_minutes", 60);
+/// Quá bao nhiêu ngày chưa backup được thì cảnh báo (US-34).
+pub(super) const BACKUP_WARN_DAYS: (&str, u32) = ("backup_warn_days", 7);
+pub(super) const BACKUP_FOLDER: (&str, Option<PathBuf>) = ("backup_folder", None);
 const BOOKS_SORT: &str = "books_sort";
 const THEME: &str = "theme";
 const FONT_SIZE: (&str, u8) = ("font_size", 18);
@@ -127,6 +140,7 @@ impl Library {
             font_size: if FONT_SIZES.contains(&font_size) { font_size } else { FONT_SIZE.1 },
             pdf_zoom: if pdf_zoom.is_valid() { pdf_zoom } else { PDF_ZOOM.1 },
             play_rate: if PLAY_RATES.contains(&play_rate) { play_rate } else { PLAY_RATE.1 },
+            backup_folder: read(c, BACKUP_FOLDER)?,
         })
     }
 
@@ -139,6 +153,9 @@ impl Library {
         }
         if change.play_rate.is_some_and(|r| !PLAY_RATES.contains(&r)) {
             return Err(Error::PlayRateInvalid);
+        }
+        if let Some(folder) = &change.backup_folder {
+            check_backup_folder(folder, &self.path)?;
         }
         let tx = self.db.transaction()?;
         if let Some(sort) = change.books_sort {
@@ -155,6 +172,9 @@ impl Library {
         }
         if let Some(rate) = change.play_rate {
             write(&tx, PLAY_RATE.0, &rate)?;
+        }
+        if let Some(folder) = change.backup_folder {
+            write(&tx, BACKUP_FOLDER.0, &folder)?;
         }
         tx.commit()?;
         self.settings()

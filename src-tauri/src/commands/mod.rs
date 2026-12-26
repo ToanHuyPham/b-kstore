@@ -4,17 +4,20 @@ pub mod bookdoc;
 mod error;
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use tauri::{Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
+use error::ErrorCode;
 pub use error::ApiError;
 
 use crate::files;
 use crate::platform::{Backdrop, LinkOpener, OfficeApp, OfficeEditor, OfficeError, OfficePdf, Platform, WindowBackdrop};
+use crate::services::backup::BackupStatus;
 use crate::services::bookmarks::{Added, Bookmark};
 use crate::services::search::SearchPage;
 use crate::services::edit::{DraftImage, EditSession, Finished, NoteTarget};
@@ -22,6 +25,7 @@ use crate::services::export::Exported;
 use crate::services::import::{self as import, Committed, ConvertFailure, Converted, ImportItem, ImportTarget, ItemState};
 use crate::services::layout::{Layout, ViewMode};
 use crate::services::office_edit::{self, Change, Watcher};
+use crate::services::restore::{self, RestoreReport, Snapshot};
 use crate::services::revisions::{OldVersion, Restored};
 use crate::services::trash::{Purged, TrashLine};
 use crate::services::reader::{self, OpenedDocument, Position};
@@ -39,6 +43,10 @@ pub struct AppContext {
     editor: Box<dyn OfficeEditor>,
     /// Các bản làm việc đang mở trong Office.
     watcher: Mutex<Watcher>,
+    /// Đang backup hay đang khôi phục từ backup. Mỗi lúc chỉ một việc.
+    backing_up: AtomicBool,
+    /// Thư viện và lúc xem lần cuối đã tới lúc backup chưa.
+    backup_checked: Mutex<Option<(PathBuf, Instant)>>,
     /// Lỗi khi hệ điều hành không cho biết thư mục cấu hình.
     session: std::io::Result<Mutex<LibrarySession>>,
 }
@@ -50,7 +58,7 @@ impl AppContext {
             let home_dir = std::env::home_dir();
             Mutex::new(LibrarySession::new(Surroundings { config_dir, home_dir, lock, cloud, disk, region, web }))
         });
-        AppContext { backdrop, links, office, editor, watcher: Mutex::default(), session }
+        AppContext { backdrop, links, office, editor, watcher: Mutex::default(), backing_up: AtomicBool::new(false), backup_checked: Mutex::default(), session }
     }
 
     pub fn apply_backdrop(&self, window: &tauri::WebviewWindow) {
@@ -86,6 +94,27 @@ impl AppContext {
             dto
         });
         changed.collect()
+    }
+
+    /// Vừa mở Thư viện, hoặc đã qua 60 phút: hôm nay chưa backup được thì backup (US-33). Gọi vài giây một lần ở luồng riêng.
+    pub fn backup_if_due(&self, app: &AppHandle) {
+        let look = self.with_library(|lib| {
+            let every = Duration::from_secs(lib.backup_check_minutes()?.max(1) * 60);
+            let mut checked = self.backup_checked.lock().unwrap_or_else(PoisonError::into_inner);
+            if checked.as_ref().is_some_and(|(path, at)| path == lib.path() && at.elapsed() < every) {
+                return Ok(false);
+            }
+            *checked = Some((lib.path().to_owned(), Instant::now()));
+            lib.backup_due()
+        });
+        if matches!(look, Ok(true))
+            && let Err(e) = start_backup(app)
+            // Người dùng vừa bấm Backup ngay: để lần đó chạy, đừng báo là nó hỏng.
+            && !matches!(e.code, ErrorCode::BackupRunning)
+        {
+            eprintln!("Chưa backup được: {}", e.message);
+            backup_done(app, Some(e));
+        }
     }
 
     fn watcher(&self) -> MutexGuard<'_, Watcher> {
@@ -668,7 +697,7 @@ pub fn document_save_original(ctx: State<'_, AppContext>, document_id: i64, path
     Ok(plan.run(&path)?)
 }
 
-/// Tiến độ của một việc dài, gửi qua event `job:progress`.
+/// Tiến độ của một việc dài, gửi qua event `job:progress`. `job` là `export`, `backup` hoặc `restore`.
 #[derive(Debug, Clone, Serialize)]
 struct JobProgress {
     job: &'static str,
@@ -676,20 +705,117 @@ struct JobProgress {
     total: usize,
 }
 
+fn report_progress(app: &AppHandle, job: &'static str, done: usize, total: usize) {
+    if let Err(e) = app.emit("job:progress", JobProgress { job, done, total }) {
+        eprintln!("Không báo được tiến độ: {e}");
+    }
+}
+
 /// Xuất sách thành một folder mới trong `folder`.
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn book_export(
     ctx: State<'_, AppContext>,
-    window: tauri::WebviewWindow,
+    app: AppHandle,
     book_id: i64,
     folder: PathBuf,
 ) -> Result<Exported, ApiError> {
     let plan = ctx.with_library(|lib| lib.export_plan(book_id))?;
-    Ok(plan.run(&folder, |done, total| {
-        if let Err(e) = window.emit("job:progress", JobProgress { job: "export", done, total }) {
-            eprintln!("Không báo được tiến độ: {e}");
+    Ok(plan.run(&folder, |done, total| report_progress(&app, "export", done, total))?)
+}
+
+// Backup (US-33 tới US-35).
+
+/// Giữ quyền backup hay khôi phục. Bỏ giá trị này là xong việc, kể cả khi panic giữa chừng.
+struct BackupTurn(AppHandle);
+
+impl BackupTurn {
+    fn take(app: &AppHandle) -> Result<Self, ApiError> {
+        if app.state::<AppContext>().backing_up.swap(true, Ordering::AcqRel) {
+            return Err(services::Error::BackupRunning.into());
         }
-    })?)
+        Ok(BackupTurn(app.clone()))
+    }
+}
+
+impl Drop for BackupTurn {
+    fn drop(&mut self) {
+        self.0.state::<AppContext>().backing_up.store(false, Ordering::Release);
+    }
+}
+
+/// Backup ở luồng riêng. Kiểm xong thư mục backup là trả về; xong hẳn thì gửi event `backup:done`.
+fn start_backup(app: &AppHandle) -> Result<(), ApiError> {
+    let turn = BackupTurn::take(app)?;
+    let plan = app.state::<AppContext>().with_library(|lib| lib.begin_backup())?;
+    std::thread::spawn(move || {
+        let app = turn.0.clone();
+        let result = plan.run(|done, total| report_progress(&app, "backup", done, total));
+        if let Err(e) = app.state::<AppContext>().with_library(|lib| lib.end_backup(&plan, &result)) {
+            eprintln!("Chưa ghi được kết quả backup: {e:?}");
+        }
+        drop(turn);
+        backup_done(&app, result.err().map(Into::into));
+    });
+    Ok(())
+}
+
+/// Báo giao diện đọc lại tình trạng backup.
+fn backup_done(app: &AppHandle, error: Option<ApiError>) {
+    if let Err(e) = app.emit("backup:done", error) {
+        eprintln!("Không báo được cho giao diện: {e}");
+    }
+}
+
+/// Backup ngay. Trả về lúc vừa bắt đầu; xong thì có event `backup:done`.
+#[tauri::command(async)]
+pub fn backup_run(app: AppHandle) -> Result<(), ApiError> {
+    start_backup(&app)
+}
+
+/// Thư mục backup, lần gần nhất, lần thành công cuối và có cần cảnh báo không.
+#[tauri::command(async)]
+pub fn backup_status(ctx: State<'_, AppContext>) -> Result<BackupStatus, ApiError> {
+    ctx.with_library(|lib| lib.backup_status())
+}
+
+/// Các bản trong thư mục backup `folder`, mới nhất đứng đầu. Không cần đang mở Thư viện nào.
+#[tauri::command(async)]
+pub fn backup_snapshots(folder: PathBuf) -> Result<Vec<Snapshot>, ApiError> {
+    Ok(restore::snapshots(&folder)?)
+}
+
+/// Kết quả `backup_restore`.
+#[derive(Debug, Serialize)]
+pub struct BackupRestoreDto {
+    state: AppStateDto,
+    #[serde(flatten)]
+    report: RestoreReport,
+}
+
+/// Dựng Thư viện từ bản `snapshot` ở thư mục trống `path`, rồi mở nó. Thư viện đang dùng vẫn nằm nguyên chỗ cũ.
+#[tauri::command(async)]
+pub fn backup_restore(
+    app: AppHandle,
+    ctx: State<'_, AppContext>,
+    window: tauri::WebviewWindow,
+    snapshot: PathBuf,
+    path: PathBuf,
+) -> Result<BackupRestoreDto, ApiError> {
+    let _turn = BackupTurn::take(&app)?;
+    let disk = {
+        let mut session = ctx.session()?;
+        // Đổi Thư viện thì app thôi trông file đang mở trong Office, bản lưu sau đó sẽ không về Sách.
+        if let Ok(lib) = session.library()
+            && let Some(work) = lib.office_work_files()?.first()
+        {
+            return Err(services::Error::DocumentEditing(Some(work.app)).into());
+        }
+        session.disk()
+    };
+    let report = restore::restore(&snapshot, &path, &*disk, |done, total| report_progress(&app, "restore", done, total))?;
+    let state = ctx.session()?.open_restored(&path)?;
+    ctx.apply_theme(&window);
+    Ok(BackupRestoreDto { state: state.into(), report })
 }
 
 // Viết và sửa (US-37 tới US-39).

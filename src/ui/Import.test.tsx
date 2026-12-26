@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
 import { App } from './App';
+import { NO_WARNING } from './testBackup';
 import type { BookDetail, DocKind, ImportItem } from './commands';
 import type { FileDrop } from './windowEvents';
 
@@ -18,6 +19,8 @@ const win = vi.hoisted(() => ({
   closed: 0,
 }));
 vi.mock('./windowEvents', () => ({
+  onJobProgress: () => () => {},
+  onBackupDone: () => () => {},
   onDocumentChanged: () => () => {},
   onFileDrop: (h: (e: FileDrop) => void) => {
     win.drop = h;
@@ -101,6 +104,7 @@ function fakeRust(sectionTitles = ['Nội dung']) {
     app_state: () => ({ screen: 'home', library_path: 'C:\\Users\\u\\BookStore' }),
     window_backdrop: () => 'mica',
     home_get: () => ({ continue_reading: null, drafts: [] }),
+    backup_status: () => NO_WARNING,
     settings_get: () => ({ books_sort: 'recent', theme: 'system', font_size: 18, pdf_zoom: 'fit-page', play_rate: 1 }),
     books_list: () => {
       const { sections: _, ...summary } = detail();

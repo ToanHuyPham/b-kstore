@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Alert } from './Alert';
 import type { ApiError } from './api';
+import type { Backup } from './backup';
 import {
   booksList,
   editDiscard,
@@ -17,7 +18,7 @@ import {
 import { Cover } from './Cover';
 import { ConfirmDialog } from './Dialog';
 import { Icon } from './icons';
-import { clock } from './text';
+import { backupWarning, clock } from './text';
 
 type Props = {
   /** Đổi mỗi khi Sách hay Nhãn vừa đổi, để đọc lại. */
@@ -31,13 +32,14 @@ type Props = {
   onChanged: () => void;
   onCreateBook: () => void;
   onManageTags: () => void;
+  backup: Backup;
 };
 
 /**
- * Màn hình chính: bài viết dở (US-39), Đọc tiếp, lưới Sách, lọc theo Nhãn, cách xếp (US-04, US-07).
- * Lời nhắc chọn thư mục backup làm thật ở ticket 25.
+ * Màn hình chính: bài viết dở (US-39), Đọc tiếp, lưới Sách, lọc theo Nhãn, cách xếp (US-04, US-07),
+ * dải vàng khi chưa backup được (US-34).
  */
-export function Home({ version, onOpenBook, onRead, onResume, onChanged, onCreateBook, onManageTags }: Props) {
+export function Home({ version, onOpenBook, onRead, onResume, onChanged, onCreateBook, onManageTags, backup }: Props) {
   const [info, setInfo] = useState<HomeInfo | null>(null);
   const [tags, setTags] = useState<TagSummary[]>([]);
   const [sort, setSort] = useState<BooksSort | null>(null);
@@ -84,6 +86,15 @@ export function Home({ version, onOpenBook, onRead, onResume, onChanged, onCreat
     }
   }
 
+  async function act(action: () => Promise<void>) {
+    setError(null);
+    try {
+      await action();
+    } catch (e) {
+      setError(e as ApiError);
+    }
+  }
+
   async function drop(d: Draft) {
     setDropping(null);
     try {
@@ -96,13 +107,27 @@ export function Home({ version, onOpenBook, onRead, onResume, onChanged, onCreat
 
   const shownTags = tags.filter((t) => t.book_count > 0);
   const next = info?.continue_reading;
+  const warning = backup.status && backupWarning(backup.status);
+  const hasFolder = backup.status?.folder != null;
 
   return (
     <>
       <h1 className="page-title">Thư viện</h1>
-      <p className="notice" role="note">
-        Bạn chưa chọn thư mục backup. Nên chọn ổ khác hoặc USB, để hỏng máy vẫn còn Sách.
-      </p>
+      {warning && (
+        <div className="notice" role="note">
+          <p>{warning}</p>
+          <div className="row">
+            {hasFolder && (
+              <button type="button" disabled={backup.running} onClick={() => act(backup.run)}>
+                {backup.running ? 'Đang backup…' : 'Backup ngay'}
+              </button>
+            )}
+            <button type="button" disabled={backup.running} onClick={() => act(backup.choose)}>
+              {hasFolder ? 'Đổi thư mục' : 'Chọn thư mục backup'}
+            </button>
+          </div>
+        </div>
+      )}
       {error && <Alert message={error.message} />}
       {info?.drafts.map((d) => (
         <section key={d.session_id} className="now" aria-label="Bài viết dở">

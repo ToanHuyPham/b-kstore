@@ -106,6 +106,21 @@ pub enum Error {
     /// Ổ đĩa đích không đủ chỗ để lưu File gốc hay Xuất sách.
     #[error("cần {need_bytes} byte, còn {free_bytes} byte")]
     NoRoom { need_bytes: u64, free_bytes: u64 },
+    // Backup (US-33 tới US-35).
+    #[error("chưa chọn thư mục backup")]
+    BackupFolderNotSet,
+    #[error("không thấy thư mục backup {0}")]
+    BackupFolderMissing(PathBuf),
+    /// Thư mục backup nằm trong Thư viện.
+    #[error("thư mục backup {0} nằm trong Thư viện")]
+    BackupFolderInvalid(PathBuf),
+    #[error("đang có một lần backup hay khôi phục chạy")]
+    BackupRunning,
+    #[error("không có bản backup nào trong {0}")]
+    BackupNotFound(PathBuf),
+    /// `library.db` của bản backup hỏng.
+    #[error("bản backup {0} bị hỏng")]
+    BackupDamaged(PathBuf),
     /// File trùng mà chưa chọn Vẫn thêm.
     #[error("file đã có trong Thư viện")]
     DuplicateFile,

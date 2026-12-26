@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
 import { App } from './App';
+import { NO_WARNING } from './testBackup';
 import type { Found } from './commands';
 
 vi.mock('@tauri-apps/api/core', () => ({
@@ -29,6 +30,7 @@ function fakeRust() {
     app_state: () => ({ screen: 'home', library_path: 'C:\\BookStore' }),
     window_backdrop: () => 'mica',
     home_get: () => ({ drafts: [], continue_reading: null }),
+    backup_status: () => NO_WARNING,
     settings_get: () => ({ books_sort: 'recent', theme: 'system', font_size: 18, pdf_zoom: 'fit-page', play_rate: 1 }),
     books_list: () => [book],
     book_get: () => book,

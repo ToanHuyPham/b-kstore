@@ -24,6 +24,7 @@ pub fn run() {
             let window = app.get_webview_window("main").expect("không có cửa sổ main");
             app.state::<commands::AppContext>().apply_backdrop(&window);
             watch_office(app.handle().clone());
+            watch_backup(app.handle().clone());
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol("bookdoc", |ctx, req, responder| {
@@ -99,7 +100,11 @@ pub fn run() {
             commands::trash_purge,
             commands::document_save_pick,
             commands::document_save_original,
-            commands::book_export
+            commands::book_export,
+            commands::backup_run,
+            commands::backup_status,
+            commands::backup_snapshots,
+            commands::backup_restore
         ])
         .build(tauri::generate_context!())
         .expect("không mở được app")
@@ -123,6 +128,16 @@ fn watch_office(app: tauri::AppHandle) {
                     eprintln!("Không báo được cho giao diện: {e}");
                 }
             }
+        }
+    });
+}
+
+/// Backup mỗi ngày một lần ở nền (US-33). Nhìn vài giây một lần để bắt đầu ngay sau khi mở Thư viện.
+fn watch_backup(app: tauri::AppHandle) {
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(5));
+            app.state::<commands::AppContext>().backup_if_due(&app);
         }
     });
 }

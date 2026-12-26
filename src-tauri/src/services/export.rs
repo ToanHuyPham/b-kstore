@@ -196,7 +196,7 @@ fn check_target(dir: &Path, library: &Path) -> Result<(), Error> {
 }
 
 /// Không đọc được chỗ trống thì cứ chép.
-fn check_room(disk: &dyn DiskSpace, dir: &Path, need: u64) -> Result<(), Error> {
+pub(super) fn check_room(disk: &dyn DiskSpace, dir: &Path, need: u64) -> Result<(), Error> {
     match disk.free_bytes(dir) {
         Ok(free) if free < need => Err(Error::NoRoom { need_bytes: need, free_bytes: free }),
         _ => Ok(()),
