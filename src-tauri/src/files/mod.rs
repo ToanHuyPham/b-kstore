@@ -141,13 +141,19 @@ pub fn original_path(library_dir: &Path, hash: &str) -> PathBuf {
     library_dir.join("originals").join(&hash[..2]).join(hash)
 }
 
+/// File gốc `hash` có trên đĩa và đúng nội dung. Đọc hết file, nên chỉ hỏi khi thật cần.
+pub fn is_original_intact(library_dir: &Path, hash: &str) -> bool {
+    sha256_file(&original_path(library_dir, hash)).is_ok_and(|found| found == hash)
+}
+
 /// Ghi `bytes` thành File gốc có mã băm `hash`. Ghi vào `tmp/`, đẩy xuống đĩa, chuyển sang `originals/`
-/// rồi đặt chỉ đọc, nên tắt máy giữa chừng thì chỉ dư file trong `tmp/`. Đã có File gốc này thì thôi.
+/// rồi đặt chỉ đọc, nên tắt máy giữa chừng thì chỉ dư file trong `tmp/`. Đã có File gốc này, còn tốt, thì thôi.
 pub fn store_original(library_dir: &Path, hash: &str, bytes: &[u8]) -> Result<(), FileError> {
     let target = original_path(library_dir, hash);
-    if target.is_file() {
+    if is_original_intact(library_dir, hash) {
         return Ok(());
     }
+    remove_original(library_dir, hash)?;
     let tmp_dir = library_dir.join("tmp");
     create_dir(&tmp_dir)?;
     create_dir(target.parent().expect("File gốc luôn nằm trong originals/"))?;
@@ -366,13 +372,15 @@ pub fn copy_hashing(src: &Path, dir: &Path) -> Result<Copied, CopyError> {
 }
 
 /// Đưa file đã chép vào `tmp/` thành File gốc `hash`: chuyển sang `originals/` rồi đặt chỉ đọc.
-/// Đã có File gốc này thì chỉ bỏ file trong `tmp/`. Trả về `true` khi vừa tạo File gốc mới.
+/// Đã có File gốc này thì chỉ bỏ file trong `tmp/`; bản đang có bị hỏng thì file trong `tmp/` thay nó.
+/// Trả về `true` khi vừa đưa file vào.
 pub fn promote_to_original(library_dir: &Path, tmp: &Path, hash: &str) -> Result<bool, FileError> {
     let target = original_path(library_dir, hash);
-    if target.is_file() {
+    if is_original_intact(library_dir, hash) {
         remove(tmp)?;
         return Ok(false);
     }
+    remove_original(library_dir, hash)?;
     create_dir(target.parent().expect("File gốc luôn nằm trong originals/"))?;
     std::fs::rename(tmp, &target).map_err(io(&target))?;
     let mut perms = std::fs::metadata(&target).map_err(io(&target))?.permissions();

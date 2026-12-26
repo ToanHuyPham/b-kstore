@@ -262,6 +262,10 @@ impl BackupPlan {
             }
         }
         progress(wanted.len(), wanted.len());
+        // Vừa rút ổ chứa Thư viện thì file nào cũng "mất": bản này không dùng được.
+        if !files::is_file(&store::db_path(&self.library)) {
+            return Err(Error::LibraryNotFound(self.library.clone()));
+        }
 
         let database = store::db_path(snapshot);
         let manifest = Manifest {

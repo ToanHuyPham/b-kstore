@@ -147,6 +147,39 @@ fn giong_het_ban_dang_dung_thi_bao_va_khong_doi_gi() {
 }
 
 #[test]
+fn file_goc_hong_thi_thay_bang_dung_file_do_la_lay_lai_duoc() {
+    let mut f = Fixture::new();
+    let id = f.add("a.md", V1.as_bytes());
+    let library = f.dir.path().join("BookStore");
+    let hash = files::sha256_hex(V1.as_bytes());
+    let original = files::original_path(&library, &hash);
+    // Mất hẳn, rồi còn đó mà sai nội dung.
+    for broken in [None, Some("x".repeat(V1.len()))] {
+        files::remove_original(&library, &hash).unwrap();
+        if let Some(text) = broken {
+            std::fs::write(&original, text).unwrap();
+        }
+        f.replace(id, "a.md", V1.as_bytes());
+        assert_eq!(std::fs::read_to_string(&original).unwrap(), V1);
+        assert!(std::fs::metadata(&original).unwrap().permissions().readonly());
+        assert!(f.lib.old_versions(id).unwrap().is_empty(), "không sinh ra Bản cũ");
+        assert_eq!(f.tmp_files(), 0);
+    }
+}
+
+#[test]
+fn them_lai_file_dang_co_ban_hong_thi_lay_ban_tot() {
+    let mut f = Fixture::new();
+    f.add("a.md", V1.as_bytes());
+    let library = f.dir.path().join("BookStore");
+    let hash = files::sha256_hex(V1.as_bytes());
+    files::remove_original(&library, &hash).unwrap();
+    std::fs::write(files::original_path(&library, &hash), "hong").unwrap();
+    f.add("b.md", V1.as_bytes());
+    assert!(files::is_original_intact(&library, &hash));
+}
+
+#[test]
 fn trung_file_cho_khac_hay_trung_ban_cu_thi_van_thay_khong_hoi() {
     let mut f = Fixture::new();
     let (a, _) = (f.add("a.md", b"# A"), f.add("b.md", b"# B"));

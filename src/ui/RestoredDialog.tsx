@@ -52,6 +52,7 @@ export function RestoredDialog({ result, onClose }: { result: RestoredLibrary; o
           ))}
         </ul>
       )}
+      {damaged.length > 0 && <p>Còn file đó ở chỗ khác thì mở Tài liệu rồi bấm Thay file để lấy lại.</p>}
       {covers.length > 0 && <p>Sách mất ảnh bìa: {covers.join(', ')}.</p>}
       {state.screen === 'home' && <p className="hint">Thư viện nằm ở {state.library_path}.</p>}
       {missing && <p>Không thấy thư mục backup cũ {missing} trên máy này. Hãy chọn lại.</p>}

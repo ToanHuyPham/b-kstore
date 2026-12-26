@@ -408,6 +408,23 @@ fn database_trong_backup_hong_thi_bao_va_khong_de_lai_gi() {
 }
 
 #[test]
+fn rut_usb_giua_luc_khoi_phuc_thi_bao_khong_thay_thu_muc_va_khong_de_lai_gi() {
+    let mut f = Fixture::new();
+    f.add("a.md", "Bai a");
+    f.add("b.md", "Bai b");
+    f.backup().unwrap();
+    let path = snapshots(&f.usb()).unwrap()[0].path.clone();
+    let (usb, gone) = (f.usb(), f.path("da-rut"));
+    let result = restore(&path, &f.path("lai"), &test_disk::Plenty, |done, _| {
+        if done == 1 {
+            std::fs::rename(&usb, &gone).unwrap();
+        }
+    });
+    assert!(matches!(result, Err(Error::BackupFolderMissing(_))), "{result:?}");
+    assert!(!f.path("lai").exists());
+}
+
+#[test]
 fn may_khong_co_thu_muc_backup_cu_thi_nhac_chon_lai() {
     let mut f = Fixture::new();
     f.backup().unwrap();

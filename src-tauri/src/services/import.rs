@@ -328,7 +328,9 @@ impl Library {
                     continue;
                 }
             };
-            if current.as_ref() == Some(&f.hash) {
+            // File gốc đang dùng bị hỏng thì nhận, để lấy lại nó.
+            let repair = matches!(plan.target, ImportTarget::DocumentId(_)) && !files::is_original_intact(&self.path, &f.hash);
+            if current.as_ref() == Some(&f.hash) && !repair {
                 let _ = files::remove(&f.tmp);
                 f.ready.discard();
                 items.push(ImportItem { item_id: None, file_name, kind: None, state: ItemState::Rejected(Error::SameFile) });
@@ -473,7 +475,9 @@ impl Library {
             }),
         };
         let committed = written.and_then(|made| {
-            if let Some(dir) = &p.ready.view {
+            if made.repaired && files::is_dir(&files::view_dir(&self.path, made.revision_id)) {
+                p.ready.discard();
+            } else if let Some(dir) = &p.ready.view {
                 files::promote_view(&self.path, dir, made.revision_id)?;
                 new_view = Some(made.revision_id);
             }
@@ -937,6 +941,8 @@ struct Written {
     document: ImportedDocument,
     revision_id: i64,
     lost_bookmarks: u32,
+    /// Không có bản mới, chỉ lấy lại File gốc bị hỏng của bản đang dùng.
+    repaired: bool,
 }
 
 fn insert_document(tx: &Tx<'_>, section_id: i64, p: &Pending, content: &Content) -> Result<Written, Error> {
@@ -955,10 +961,11 @@ fn insert_document(tx: &Tx<'_>, section_id: i64, p: &Pending, content: &Content)
         page_count: content.page_count,
         status: ReadStatus::Unread,
     };
-    Ok(Written { document, revision_id, lost_bookmarks: 0 })
+    Ok(Written { document, revision_id, lost_bookmarks: 0, repaired: false })
 }
 
 /// Thay file (US-27): bản đang dùng vào Thùng rác, file mới lên thay. Tên, vị trí và Trạng thái đọc giữ nguyên.
+/// Đúng file đang dùng thì File gốc vừa được lấy lại, không có gì khác phải đổi.
 fn replace_file(
     tx: &Tx<'_>,
     document_id: i64,
@@ -967,6 +974,10 @@ fn replace_file(
     days: u32,
 ) -> Result<Written, Error> {
     let old = revisions::replaceable(tx, document_id)?;
+    if old.blob_hash == p.hash {
+        let document = replaced_document(tx, document_id, old.title, p.kind, content.page_count)?;
+        return Ok(Written { document, revision_id: old.revision_id, lost_bookmarks: 0, repaired: true });
+    }
     replace_revision(tx, document_id, old, &p.new_file(), content, Reason::Replaced, days)
 }
 
@@ -1023,18 +1034,22 @@ fn replace_revision(
     let revision_id = insert_revision(tx, document_id, file, origin, content)?;
     revisions::keep_place(tx, document_id, &old)?;
     let lost_bookmarks = bookmarks::refit(tx, document_id)?;
-    let (section_id, position) = edit_sql::place(tx, document_id)?.ok_or(Error::DocumentNotFound(document_id))?;
-    let (last_read_at, finished_at) = reader_sql::read_times(tx, document_id)?;
-    let document = ImportedDocument {
-        id: document_id,
-        title: old.title,
-        section_id,
-        position,
-        kind: file.kind,
-        page_count: content.page_count,
-        status: ReadStatus::of(last_read_at.as_deref(), finished_at.as_deref()),
-    };
-    Ok(Written { document, revision_id, lost_bookmarks })
+    let document = replaced_document(tx, document_id, old.title, file.kind, content.page_count)?;
+    Ok(Written { document, revision_id, lost_bookmarks, repaired: false })
+}
+
+/// Tài liệu sau khi Thay file: chỗ nằm và Trạng thái đọc như cũ.
+fn replaced_document(
+    tx: &Tx<'_>,
+    id: i64,
+    title: String,
+    kind: Kind,
+    page_count: Option<u32>,
+) -> Result<ImportedDocument, Error> {
+    let (section_id, position) = edit_sql::place(tx, id)?.ok_or(Error::DocumentNotFound(id))?;
+    let (last_read_at, finished_at) = reader_sql::read_times(tx, id)?;
+    let status = ReadStatus::of(last_read_at.as_deref(), finished_at.as_deref());
+    Ok(ImportedDocument { id, title, section_id, position, kind, page_count, status })
 }
 
 #[cfg(test)]

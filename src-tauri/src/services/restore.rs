@@ -119,11 +119,13 @@ fn rebuild(
     for (i, e) in manifest.files.iter().enumerate() {
         progress(i, manifest.files.len());
         if !copy_checked(&pool_path(root, &e.sha256), &e.sha256, &tmp, &target.join(&e.path))? {
+            still_there(root)?;
             lost.push(e);
         }
     }
     progress(manifest.files.len(), manifest.files.len());
     if !copy_checked(&store::db_path(snapshot), &manifest.database.sha256, &tmp, &store::db_path(target))? {
+        still_there(root)?;
         return Err(Error::BackupDamaged(snapshot.to_owned()));
     }
 
@@ -141,6 +143,11 @@ fn rebuild(
         }
     }
     Ok(report)
+}
+
+/// Không đọc được file có thể vì vừa rút USB, chứ không phải file đó hỏng.
+fn still_there(root: &Path) -> Result<(), Error> {
+    if files::is_dir(root) { Ok(()) } else { Err(Error::BackupFolderMissing(root.to_owned())) }
 }
 
 /// Chép `from` thành `to`, vừa chép vừa băm. `false` là `from` mất hoặc sai mã băm; khi đó không có `to`.

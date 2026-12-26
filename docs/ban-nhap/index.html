@@ -531,7 +531,7 @@ const E=[
  'Tài liệu chuyển tới nằm cuối Mục mới, hoặc đúng chỗ thả nếu kéo.']},
 {id:'27',t:'Thay file bằng bản mới',w:ME,pr:1,as:'chủ thư viện',want:'đưa bản mới của file vào đúng chỗ bản cũ',so:'giữ được tên, thứ tự và Bookmark',ac:[
  'Bấm Thay file rồi chọn một file. File mới qua đúng các bước kiểm của US-10. Loại file được phép khác bản cũ, ví dụ .docx thay bằng .pdf.',
- 'File giống hệt bản đang dùng thì báo "File này giống hệt bản đang dùng." và không đổi gì.',
+ 'File giống hệt bản đang dùng thì báo "File này giống hệt bản đang dùng." và không đổi gì. Riêng khi File gốc đang dùng bị hỏng hay mất thì app lấy file này làm lại File gốc, không sinh ra Bản cũ.',
  'Bản cũ vào Thùng rác, giữ 30 ngày. Tên Tài liệu, thứ tự và Trạng thái đọc không đổi.',
  'Bookmark được dò lại: PDF theo số Trang, loại khác theo đoạn chữ xung quanh. Đổi sang loại file khác thì mọi Bookmark thành "Không còn đúng vị trí".',
  'Xong thì báo, ví dụ "Đã thay file. 1 Bookmark không còn đúng vị trí."',
@@ -1060,7 +1060,7 @@ const AP=[
  ['command','section_rename','Đổi tên Mục','US-08'],
  ['command','sections_reorder','Lưu thứ tự Mục','US-08']]],
 ['Thêm file và Thay file',[
- ['command','import_begin','Kiểm và nhận file; đích là một Mục {section_id} hoặc một Tài liệu {document_id}. Đích là Tài liệu thì chỉ một file, giống hệt bản đang dùng thì báo SAME_FILE, trùng với chỗ khác thì không hỏi. Giao diện gửi từng file một, nên tự đếm tiến độ "Đang thêm 4/12" và dừng được giữa hai file. Phần chép vào tmp/ chạy khi đã nhả khóa Thư viện, nên vẫn đọc được trong lúc đó. File trùng chỉ còn trong Thùng rác thì in_trash cho biết trash_id, document_id để gọi trash_restore','US-09, US-10, US-11, US-12, US-27'],
+ ['command','import_begin','Kiểm và nhận file; đích là một Mục {section_id} hoặc một Tài liệu {document_id}. Đích là Tài liệu thì chỉ một file, giống hệt bản đang dùng mà File gốc còn tốt thì báo SAME_FILE, trùng với chỗ khác thì không hỏi. Giao diện gửi từng file một, nên tự đếm tiến độ "Đang thêm 4/12" và dừng được giữa hai file. Phần chép vào tmp/ chạy khi đã nhả khóa Thư viện, nên vẫn đọc được trong lúc đó. File trùng chỉ còn trong Thùng rác thì in_trash cho biết trash_id, document_id để gọi trash_restore','US-09, US-10, US-11, US-12, US-27'],
  ['command','import_commit','Ghi một file đã nhận. Kèm số Trang và chữ của PDF do pdf.js đọc, với .doc, .pptx, .ppt là đọc từ bản PDF của Office; Word .docx thì kèm HTML do mammoth.js đổi, Rust lọc rồi lưu vào views/. pdf.js hay mammoth.js không mở được file thì gửi failure (password hoặc corrupt), Rust bỏ file và báo FILE_PASSWORD hay FILE_CORRUPT. MP3, MP4 thì giao diện thử mở trước, không phát được thì gửi failure là unsupported, báo MEDIA_UNSUPPORTED','US-09, US-10, US-13, US-27'],
  ['command','import_layout','Gọi giữa import_begin và import_commit cho file Office: nhờ Office tạo bản PDF, chờ tối đa office_timeout_seconds. Trả ready, và note là lý do khi .docx, .xlsx, .xls không có Đúng bố cục. .doc, .pptx, .ppt không tạo được thì bỏ file, báo OFFICE_REQUIRED hay OFFICE_FAILED','US-10, US-16, US-42, US-43, US-46'],
  ['command','import_cancel','Dừng hoặc Bỏ qua file trùng: bỏ các file đã nhận mà chưa ghi','US-09, US-11'],

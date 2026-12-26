@@ -52,6 +52,12 @@ Giới hạn đã biết:
 - Máy tắt đột ngột khi đang khôi phục thì thư mục mới còn file dở, phải tự xóa hoặc chọn thư mục khác.
 - Mỗi lần backup không băm lại file đã có trong thư mục backup, chỉ so cỡ. File hỏng trong đó chỉ lộ ra lúc khôi phục.
 
+**2026-12-26, rà lại, đã sửa.**
+
+- File gốc đã hỏng mà Thay file bằng đúng file đó, hoặc thêm lại file đó, thì nay lấy lại được File gốc. Trước đây app báo giống hệt, hoặc bỏ bản tốt và giữ bản hỏng. Đây là việc ticket 18 để lại.
+- Rút USB giữa lúc khôi phục thì báo không thấy thư mục, không báo nhầm là bản backup hỏng.
+- Rút ổ chứa Thư viện giữa lúc backup thì lần đó tính là hỏng, không ghi thành công.
+
 **Cần người dùng chốt:**
 
 - Chưa chọn thư mục backup thì màn hình chính nhắc ngay từ đầu, không đợi 7 ngày. Đề xuất: giữ, đúng US-01.
