@@ -188,6 +188,12 @@ export const importCommit = (
   });
 /** Bỏ các file đã nhận mà chưa ghi. */
 export const importCancel = (itemIds: string[]) => call<null>('import_cancel', { item_ids: itemIds });
+/** Thư mục đọc được thành Sách: mỗi thư mục có file là một Mục. `title` là `null` với các file nằm ngay trong thư mục đã chọn. */
+export type FolderSection = { title: string | null; paths: string[] };
+/** `skipped` là các loại file app không đọc được, `ext` trống là file không có đuôi. */
+export type FolderPlan = { title: string; sections: FolderSection[]; skipped: { ext: string; count: number }[]; unreadable: number };
+/** Xem một thư mục có những file nào thêm được. Trả về `null` khi `path` không phải thư mục. */
+export const folderScan = (path: string) => call<FolderPlan | null>('folder_scan', { path });
 /** Hộp thoại chọn file của Windows, chỉ hiện các loại app đọc được. `multiple` là chọn được nhiều file. Bấm Hủy thì trả về danh sách trống. */
 export const importPick = (multiple: boolean) => call<string[]>('import_pick', { multiple });
 

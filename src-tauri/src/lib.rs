@@ -69,6 +69,7 @@ pub fn run() {
             commands::documents_delete,
             commands::document_rename,
             commands::documents_move,
+            commands::folder_scan,
             commands::import_begin,
             commands::import_layout,
             commands::import_commit,

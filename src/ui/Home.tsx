@@ -31,6 +31,10 @@ type Props = {
   /** Vừa bỏ một bản nháp. */
   onChanged: () => void;
   onCreateBook: () => void;
+  /** Bấm Thêm cả thư mục, để thư mục thành Sách mới. */
+  onAddFolder: () => void;
+  /** Đang có một lượt thêm file. */
+  importing: boolean;
   onManageTags: () => void;
   backup: Backup;
 };
@@ -39,7 +43,7 @@ type Props = {
  * Màn hình chính: bài viết dở (US-39), Đọc tiếp, lưới Sách, lọc theo Nhãn, cách xếp (US-04, US-07),
  * dải vàng khi chưa backup được (US-34).
  */
-export function Home({ version, onOpenBook, onRead, onResume, onChanged, onCreateBook, onManageTags, backup }: Props) {
+export function Home({ version, onOpenBook, onRead, onResume, onChanged, onCreateBook, onAddFolder, importing, onManageTags, backup }: Props) {
   const [info, setInfo] = useState<HomeInfo | null>(null);
   const [tags, setTags] = useState<TagSummary[]>([]);
   const [sort, setSort] = useState<BooksSort | null>(null);
@@ -107,6 +111,17 @@ export function Home({ version, onOpenBook, onRead, onResume, onChanged, onCreat
 
   const shownTags = tags.filter((t) => t.book_count > 0);
   const next = info?.continue_reading;
+  const addFolder = (
+    <button
+      type="button"
+      disabled={importing}
+      title={importing ? 'Đang thêm file. Hãy chờ xong rồi thêm tiếp.' : 'Thư mục thành Sách, mỗi thư mục con thành một Mục'}
+      onClick={onAddFolder}
+    >
+      <Icon name="folder" />
+      Thêm cả thư mục
+    </button>
+  );
   const warning = backup.status && backupWarning(backup.status);
   const hasFolder = backup.status?.folder != null;
 
@@ -179,11 +194,14 @@ export function Home({ version, onOpenBook, onRead, onResume, onChanged, onCreat
             <i />
           </div>
           <b>Chưa có Sách nào.</b>
-          <small>Một Sách gom nhiều file cùng chủ đề: PDF, Word, ghi chú, ảnh, ghi âm. Tạo một Sách rồi kéo file vào.</small>
-          <button type="button" className="primary" onClick={onCreateBook}>
-            <Icon name="plus" />
-            Tạo Sách
-          </button>
+          <small>Một Sách gom nhiều file cùng chủ đề: PDF, Word, ghi chú, ảnh, ghi âm. Tạo một Sách rồi kéo file vào, hoặc kéo cả thư mục vào đây.</small>
+          <div className="acts">
+            <button type="button" className="primary" onClick={onCreateBook}>
+              <Icon name="plus" />
+              Tạo Sách
+            </button>
+            {addFolder}
+          </div>
         </div>
       ) : (
         books && (
@@ -217,6 +235,7 @@ export function Home({ version, onOpenBook, onRead, onResume, onChanged, onCreat
                 <option value="recent">Mới đọc gần đây</option>
                 <option value="title">Tên A–Z</option>
               </select>
+              {addFolder}
             </div>
             <ul className="book-grid" aria-label="Sách">
               {books.map((b) => (

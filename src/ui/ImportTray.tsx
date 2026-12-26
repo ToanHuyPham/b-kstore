@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Icon, type IconName } from './icons';
-import { isReplace, summary, type DupChoice, type ImportState, type RowState } from './importer';
+import { summary, type DupChoice, type ImportState, type RowState } from './importer';
 
 type Props = {
   state: ImportState;
@@ -20,11 +20,11 @@ export function ImportTray({ state, onStop, onDecide, onClose }: Props) {
   const total = state.rows.length;
   const title = state.done
     ? summary(state)
-    : isReplace(state)
+    : state.replacing
       ? `Đang thay file của ${state.place}`
       : `Đang thêm ${Math.min(state.index + 1, total)}/${total} vào Mục ${state.place}`;
   return (
-    <section className="tray" role="status" aria-label={isReplace(state) ? 'Thay file' : 'Thêm file'}>
+    <section className="tray" role="status" aria-label={state.replacing ? 'Thay file' : 'Thêm file'}>
       <header>
         <b>{title}</b>
         {state.done ? (

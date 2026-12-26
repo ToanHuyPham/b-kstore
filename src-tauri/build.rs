@@ -25,6 +25,7 @@ const COMMANDS: &[&str] = &[
     "documents_delete",
     "document_rename",
     "documents_move",
+    "folder_scan",
     "import_begin",
     "import_layout",
     "import_commit",

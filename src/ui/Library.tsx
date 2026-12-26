@@ -6,6 +6,7 @@ import { useBackup } from './backup';
 import { BookDialog } from './BookDialog';
 import { BookPage } from './BookPage';
 import {
+  bookCreate,
   bookDelete,
   bookExport,
   bookGet,
@@ -13,27 +14,33 @@ import {
   documentsDelete,
   editBegin,
   folderPick,
+  folderScan,
   importPick,
   MAX_FILES_PER_IMPORT,
   noteCreate,
+  sectionCreate,
+  sectionRename,
   tagsList,
   settingsGet,
   trashRestore,
   type BookDetail,
   type BookSummary,
   type EditSession,
+  type FolderPlan,
+  type FolderSection,
   type Found,
-  type ImportTarget,
   type Restored,
   type RestoredLibrary,
   type Settings,
   type TagSummary,
 } from './commands';
 import { ConfirmDialog, Dialog } from './Dialog';
+import logo from '../../src-tauri/icons/nguon.svg';
+import { FolderDialog } from './FolderDialog';
 import { isFindKey } from './findKey';
 import { Home } from './Home';
 import { Icon, StatusIcon } from './icons';
-import { ImportRun, type DupChoice, type ImportState } from './importer';
+import { ImportRun, type DupChoice, type ImportGroup, type ImportState } from './importer';
 import { useOfficeEdits } from './officeEdits';
 import { ImportTray } from './ImportTray';
 import { Reader, type FoundAt } from './Reader';
@@ -68,6 +75,8 @@ type Open =
   | { kind: 'edit'; tags: TagSummary[] }
   | { kind: 'tags' }
   | { kind: 'settings' }
+  /** `book` là Sách nhận thư mục, `null` là tạo Sách mới. */
+  | { kind: 'folder'; plan: FolderPlan; book: BookDetail | null; requestId: string }
   | { kind: 'restore' }
   | { kind: 'delete-book'; book: BookDetail };
 
@@ -271,9 +280,67 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
   };
 
   const current = book && book.id === bookId ? book : null;
-  // Kéo file từ File Explorer chỉ có tác dụng ở màn hình Sách.
-  const dropTarget = view.screen === 'book' ? current : null;
-  const dropSectionId = useFileDrop(dropTarget, files.start, files.notify);
+  /** Mở hộp xem trước khi thêm cả thư mục (US-47). Trả về `false` khi `path` không phải thư mục. */
+  const openFolder = async (path: string, into: BookDetail | null): Promise<boolean> => {
+    try {
+      const plan = await folderScan(path);
+      if (!plan) return false;
+      if (files.running) files.notify('Đang thêm file. Hãy chờ xong rồi thêm tiếp.');
+      else setOpen({ kind: 'folder', plan, book: into, requestId: crypto.randomUUID() });
+    } catch (e) {
+      files.notify((e as ApiError).message);
+    }
+    return true;
+  };
+  const pickFolder = async (into: BookDetail | null) => {
+    try {
+      const path = await folderPick(null);
+      if (path !== null) await openFolder(path, into);
+    } catch (e) {
+      files.notify((e as ApiError).message);
+    }
+  };
+  /** Bấm Thêm trong hộp đó. Mục chỉ được tạo khi tới file đầu tiên của nó, nên bấm Dừng thì không còn Mục trống. */
+  const addFolder = async (title: string, sections: FolderSection[], into: BookDetail | null, requestId: string) => {
+    setOpen(null);
+    try {
+      const b = into ?? (await bookCreate(requestId, { title, description: '', tags: [] }));
+      if (!into) {
+        refresh();
+        show({ screen: 'book', bookId: b.id });
+      }
+      files.startFolder(
+        sections.map((s, i): ImportGroup => {
+          const first = !into && i === 0 ? b.sections[0] : null;
+          const place = s.title ?? first?.title ?? title;
+          return {
+            place,
+            paths: s.paths,
+            open: async () => {
+              // Sách mới có sẵn một Mục, dùng nó cho nhóm đầu tiên.
+              if (first && s.title === null) return { section_id: first.id };
+              if (first) await sectionRename(first.id, place);
+              const id = first?.id ?? (await sectionCreate(b.id, place)).sections.at(-1)!.id;
+              refresh();
+              return { section_id: id };
+            },
+          };
+        }),
+      );
+    } catch (e) {
+      setError(e as ApiError);
+    }
+  };
+
+  // Kéo từ File Explorer chỉ có tác dụng ở màn hình Sách và màn hình chính. Màn hình chính chỉ nhận thư mục.
+  const dropBook = view.screen === 'book' ? current : null;
+  const dropSectionId = useFileDrop(dropBook, view.screen === 'home' || dropBook !== null, async (paths, sectionId) => {
+    if (document.querySelector('[role="dialog"]')) return;
+    if (paths.length === 1 && (await openFolder(paths[0], dropBook))) return;
+    if (!dropBook) files.notify('Hãy mở một Sách rồi thả file vào Mục. Thả một thư mục ở đây thì thành Sách mới.');
+    else if (sectionId === null) files.notify('Hãy thả file vào một Mục.');
+    else files.start(dropBook, sectionId, paths);
+  });
 
   async function openDialog(kind: 'create' | 'edit') {
     try {
@@ -298,6 +365,8 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
       onResume={(documentId) => void write(editBegin(documentId)).catch(setError)}
       onChanged={refresh}
       onCreateBook={() => openDialog('create')}
+      onAddFolder={() => void pickFolder(null)}
+      importing={files.running}
       onManageTags={() => setOpen({ kind: 'tags' })}
       backup={backup}
     />
@@ -366,6 +435,7 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
           // Sách trống thì xóa ngay như một Tài liệu, có Tài liệu thì hỏi trước.
           onDelete={() => (current.document_count ? setOpen({ kind: 'delete-book', book: current }) : void deleteBook(current))}
           onAddFiles={(sectionId) => files.pick(current, sectionId)}
+          onAddFolder={() => void pickFolder(current)}
           onNote={(sectionId) => void write(noteCreate({ section_id: sectionId })).catch(setError)}
           importing={files.running}
           dropSectionId={dropSectionId}
@@ -418,9 +488,7 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
     <div className="app">
       <nav className="side" aria-label="Thư viện">
         <div className="brand">
-          <span className="logo">
-            <Icon name="book" />
-          </span>
+          <img className="logo" src={logo} alt="" />
           BookStore
         </div>
         <button type="button" className="find" onClick={find}>
@@ -605,6 +673,14 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
           onClose={() => setOpen(null)}
         />
       )}
+      {open?.kind === 'folder' && (
+        <FolderDialog
+          plan={open.plan}
+          bookTitle={open.book?.title ?? null}
+          onAdd={(title, sections) => void addFolder(title, sections, open.book, open.requestId)}
+          onClose={() => setOpen(null)}
+        />
+      )}
       {open?.kind === 'restore' && (
         <RestoreDialog folder={backup.status?.folder ?? null} onRestored={onRestored} onClose={() => setOpen(null)} />
       )}
@@ -690,11 +766,11 @@ function useImport(onAdded: (documentId: number, changed: boolean) => void) {
     if (!running) setAskClose(false);
   }, [running]);
 
-  function begin(target: ImportTarget, place: string, paths: string[]) {
+  function begin(groups: ImportGroup[], replacing = false) {
     setNotice(null);
-    const r = new ImportRun(target, place, paths, {
+    const r = new ImportRun(groups, replacing, {
       onChange: setState,
-      onAdded: (documentId) => added.current(documentId, 'document_id' in target),
+      onAdded: (documentId) => added.current(documentId, replacing),
       // Có thể vừa dùng lại một Bản cũ của Tài liệu đang đọc.
       onRestored: (documentId) => added.current(documentId, true),
     });
@@ -703,9 +779,17 @@ function useImport(onAdded: (documentId: number, changed: boolean) => void) {
     void r.run();
   }
 
+  const isBusy = () => run.current !== null && !run.current.state.done;
+
+  /** Thêm cả thư mục, mỗi nhóm vào một Mục (US-47). */
+  function startFolder(groups: ImportGroup[]) {
+    if (isBusy()) setNotice('Đang thêm file. Hãy chờ xong rồi thêm tiếp.');
+    else begin(groups);
+  }
+
   function start(book: BookDetail, sectionId: number, paths: string[]) {
     if (paths.length === 0) return;
-    if (run.current && !run.current.state.done) {
+    if (isBusy()) {
       setNotice('Đang thêm file. Hãy chờ xong rồi thêm tiếp.');
       return;
     }
@@ -714,13 +798,13 @@ function useImport(onAdded: (documentId: number, changed: boolean) => void) {
       return;
     }
     const section = book.sections.find((s) => s.id === sectionId);
-    if (section) begin({ section_id: sectionId }, section.title, paths);
+    if (section) begin([{ place: section.title, paths, open: async () => ({ section_id: sectionId }) }]);
   }
 
   /** Chọn một file rồi Thay file của Tài liệu (US-27). Kết quả hiện ở khung tiến độ; không mở được hộp chọn file thì ném lỗi. */
   async function replace(documentId: number, title: string) {
     const paths = await importPick(false);
-    if (paths.length > 0 && (!run.current || run.current.state.done)) begin({ document_id: documentId }, title, paths);
+    if (paths.length > 0 && !isBusy()) begin([{ place: title, paths, open: async () => ({ document_id: documentId }) }], true);
   }
 
   async function pick(book: BookDetail, sectionId: number) {
@@ -737,6 +821,7 @@ function useImport(onAdded: (documentId: number, changed: boolean) => void) {
     notice,
     askClose,
     start,
+    startFolder,
     pick,
     replace,
     notify: setNotice,
@@ -789,18 +874,17 @@ function useCloseGuard(
 }
 
 /**
- * Kéo file từ File Explorer vào Sách đang mở: thả lên Mục nào thì thêm vào Mục đó.
- * Sách chỉ có một Mục thì thả chỗ nào trong Sách cũng được. Trả về Mục đang được kéo qua, để tô đậm.
+ * Kéo file từ File Explorer vào cửa sổ. `onDrop` nhận Mục được thả vào: Mục ở đúng chỗ đó, hoặc Mục duy nhất của Sách.
+ * Trả về Mục đang được kéo qua, để tô đậm.
  */
 function useFileDrop(
   book: BookDetail | null,
-  start: (book: BookDetail, sectionId: number, paths: string[]) => void,
-  notify: (message: string) => void,
+  enabled: boolean,
+  onDrop: (paths: string[], sectionId: number | null) => Promise<void>,
 ): number | null {
   const [over, setOver] = useState<number | null>(null);
-  const latest = useRef({ book, start, notify });
-  latest.current = { book, start, notify };
-  const enabled = book !== null;
+  const latest = useRef({ book, onDrop });
+  latest.current = { book, onDrop };
 
   useEffect(() => {
     if (!enabled) return;
@@ -816,10 +900,7 @@ function useFileDrop(
       const id = sectionAt(e.x, e.y);
       if (e.type === 'over') return setOver(id);
       setOver(null);
-      const { book: b, start: go, notify: say } = latest.current;
-      if (!b) return;
-      if (id === null) say('Hãy thả file vào một Mục.');
-      else go(b, id, e.paths);
+      void latest.current.onDrop(e.paths, id);
     });
     return () => {
       stop();

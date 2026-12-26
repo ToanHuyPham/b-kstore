@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import logo from '../../src-tauri/icons/nguon.svg';
 import { Alert } from './Alert';
 import type { ApiError } from './api';
 import { appState, windowBackdrop, type AppState, type RestoredLibrary } from './commands';
@@ -43,7 +44,10 @@ export function App() {
   return (
     <div className="app">
       <nav className="side" aria-label="Thư viện">
-        <div className="brand">BookStore</div>
+        <div className="brand">
+          <img className="logo" src={logo} alt="" />
+          BookStore
+        </div>
         <div className="side-list" />
         <div className="side-foot">
           <span>Tạo Sách</span>

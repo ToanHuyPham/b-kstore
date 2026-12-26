@@ -22,6 +22,7 @@ use crate::services::bookmarks::{Added, Bookmark};
 use crate::services::search::SearchPage;
 use crate::services::edit::{DraftImage, EditSession, Finished, NoteTarget};
 use crate::services::export::Exported;
+use crate::services::folder::{self, FolderPlan};
 use crate::services::import::{self as import, Committed, ConvertFailure, Converted, ImportItem, ImportTarget, ItemState};
 use crate::services::layout::{Layout, ViewMode};
 use crate::services::office_edit::{self, Change, Watcher};
@@ -578,6 +579,13 @@ impl From<ImportItem> for ImportItemDto {
 #[derive(Debug, Serialize)]
 pub struct ImportBeginDto {
     items: Vec<ImportItemDto>,
+}
+
+/// Xem một thư mục có những file nào thêm được, để thêm cả thư mục. `None` là `path` không phải thư mục.
+#[tauri::command(async)]
+pub fn folder_scan(ctx: State<'_, AppContext>, path: PathBuf) -> Result<Option<FolderPlan>, ApiError> {
+    let library = ctx.with_library(|lib| Ok(lib.path().to_owned()))?;
+    Ok(folder::scan(&path, &library)?)
 }
 
 /// Kiểm và nhận file vào một Mục. Phần chép file vào `tmp/` chạy khi đã nhả khóa Thư viện,

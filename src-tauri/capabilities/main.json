@@ -28,6 +28,7 @@
     "allow-documents-delete",
     "allow-document-rename",
     "allow-documents-move",
+    "allow-folder-scan",
     "allow-import-begin",
     "allow-import-layout",
     "allow-import-commit",

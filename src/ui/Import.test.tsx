@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { invoke } from '@tauri-apps/api/core';
 import { App } from './App';
 import { NO_WARNING } from './testBackup';
-import type { BookDetail, DocKind, ImportItem } from './commands';
+import type { BookDetail, DocKind, FolderPlan, ImportItem } from './commands';
 import type { FileDrop } from './windowEvents';
 
 vi.mock('@tauri-apps/api/core', () => ({
@@ -76,7 +76,10 @@ const KINDS: Record<string, DocKind> = { pdf: 'pdf', md: 'md', txt: 'txt', png: 
 function fakeRust(sectionTitles = ['Nội dung']) {
   const st = {
     sections: sectionTitles.map((title, i) => ({ id: 10 + i, title, docs: [] as Doc[] })),
+    title: 'Học Docker',
     pick: [] as string[],
+    /** Các thư mục đang có, theo đường dẫn. */
+    folders: {} as Record<string, FolderPlan>,
     pending: new Map<string, { name: string; sectionId: number; dup: boolean }>(),
     hold: null as string | null,
     release: () => {},
@@ -84,7 +87,7 @@ function fakeRust(sectionTitles = ['Nội dung']) {
   };
   const detail = (): BookDetail => ({
     id: 1,
-    title: 'Học Docker',
+    title: st.title,
     description: '',
     cover_hash: null,
     cover_color: '#1F4E79',
@@ -113,6 +116,21 @@ function fakeRust(sectionTitles = ['Nội dung']) {
     book_get: () => detail(),
     tags_list: () => [],
     import_pick: () => st.pick,
+    folder_pick: () => st.pick[0] ?? null,
+    folder_scan: (a) => st.folders[a.path as string] ?? null,
+    book_create: (a) => {
+      st.title = a.title as string;
+      st.sections = [{ id: 10, title: 'Nội dung', docs: [] }];
+      return detail();
+    },
+    section_create: (a) => {
+      st.sections.push({ id: st.nextId++, title: a.title as string, docs: [] });
+      return detail();
+    },
+    section_rename: (a) => {
+      st.sections.find((s) => s.id === a.section_id)!.title = a.title as string;
+      return detail();
+    },
     import_begin: (a) => {
       const path = (a.paths as string[])[0];
       const name = path.split('\\').pop()!;
@@ -221,6 +239,7 @@ describe('Thêm file', () => {
       await addFiles(['D:\\Tai\\10 Mang.md', 'D:\\Tai\\2 Volume.pdf', 'D:\\Tai\\1 Cai dat.txt', 'D:\\Tai\\So do.png'], st);
 
       await done('Đã thêm 4 file.');
+      expect([...(await tray()).querySelectorAll('li small')].map((x) => x.textContent)).toEqual(Array(4).fill('Đã thêm.'));
       expect(calls('import_begin').map((a) => a.paths)).toEqual([
         ['D:\\Tai\\1 Cai dat.txt'],
         ['D:\\Tai\\2 Volume.pdf'],
@@ -366,11 +385,93 @@ describe('Thêm file', () => {
       await done('Đã thêm 1 file.');
     });
 
-    it('ở màn hình chính thì không nhận file kéo vào', async () => {
+    it('ở màn hình chính thì không nhận file lẻ, nhắc mở một Sách', async () => {
       fakeRust();
       render(<App />);
       await screen.findByRole('list', { name: 'Sách' });
-      expect(win.drop).toBeNull();
+      act(() => win.drop!({ type: 'drop', x: 1, y: 1, paths: ['D:\\Tai\\a.md'] }));
+      expect(await screen.findByText(/Hãy mở một Sách rồi thả file vào Mục/)).toBeTruthy();
+      expect(calls('import_begin')).toHaveLength(0);
+    });
+  });
+
+  describe('Thêm cả thư mục (US-47)', () => {
+    const DIR = 'D:\\Tai\\Kubernetes';
+    const plan: FolderPlan = {
+      title: 'Kubernetes',
+      sections: [
+        { title: null, paths: [`${DIR}\\Mo dau.md`] },
+        { title: 'Bài 2', paths: [`${DIR}\\Bài 2\\10.md`, `${DIR}\\Bài 2\\9.md`] },
+        { title: 'Bài 10', paths: [`${DIR}\\Bài 10\\a.md`] },
+      ],
+      skipped: [{ ext: 'exe', count: 5 }, { ext: '', count: 2 }],
+      unreadable: 1,
+    };
+    const titles = (st: ReturnType<typeof fakeRust>) => st.sections.map((s) => [s.title, s.docs.map((d) => d.title)]);
+    const dropFolder = async () => {
+      await vi.waitFor(() => expect(win.drop).not.toBeNull());
+      document.elementFromPoint = () => null;
+      act(() => win.drop!({ type: 'drop', x: 1, y: 1, paths: [DIR] }));
+      return screen.findByRole('dialog');
+    };
+
+    it('kéo vào màn hình chính: xem trước, rồi thành Sách mới, mỗi thư mục con một Mục, đúng thứ tự', async () => {
+      const st = fakeRust();
+      st.folders[DIR] = plan;
+      render(<App />);
+      const dlg = await dropFolder();
+      expect((within(dlg).getByLabelText('Tên Sách') as HTMLInputElement).value).toBe('Kubernetes');
+      expect(within(dlg).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Nội dung1 file', 'Bài 22 file', 'Bài 101 file']);
+      expect(dlg.textContent).toContain('Bỏ qua 7 file app không đọc được: .exe (5), không có đuôi (2). Không mở được 1 thư mục con.');
+      expect(calls('book_create')).toHaveLength(0);
+
+      fireEvent.click(within(dlg).getByRole('button', { name: 'Thêm 4 file' }));
+      await done('Đã thêm 4 file.');
+      expect(calls('book_create')).toHaveLength(1);
+      expect(calls('book_create')[0]).toMatchObject({ title: 'Kubernetes', tags: [] });
+      expect(titles(st)).toEqual([['Nội dung', ['Mo dau']], ['Bài 2', ['9', '10']], ['Bài 10', ['a']]]);
+      expect(await screen.findByRole('heading', { level: 1, name: 'Kubernetes' })).toBeTruthy();
+      await vi.waitFor(() => expect(docRows('Bài 10')).toEqual(['aMarkdown']));
+    });
+
+    it('bỏ chọn file nằm ngoài: Mục có sẵn của Sách mới mang tên thư mục con đầu tiên, không có Mục trống', async () => {
+      const st = fakeRust();
+      st.folders[DIR] = plan;
+      st.pick = [DIR];
+      render(<App />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Thêm cả thư mục' }));
+      const dlg = await screen.findByRole('dialog');
+      fireEvent.click(within(dlg).getByRole('checkbox', { name: /Nội dung/ }));
+      fireEvent.click(within(dlg).getByRole('button', { name: 'Thêm 3 file' }));
+      await done('Đã thêm 3 file.');
+      expect(titles(st)).toEqual([['Bài 2', ['9', '10']], ['Bài 10', ['a']]]);
+    });
+
+    it('trong Sách đang mở thì thêm Mục mới ở cuối; bấm Dừng thì không tạo các Mục còn lại', async () => {
+      const st = fakeRust();
+      st.folders[DIR] = plan;
+      await openBook();
+      const dlg = await dropFolder();
+      expect(dlg.textContent).toContain('Thêm cả thư mục vào Sách Học Docker');
+      st.hold = 'import_commit';
+      fireEvent.click(within(dlg).getByRole('button', { name: 'Thêm 4 file' }));
+      const t = await tray();
+      await vi.waitFor(() => expect(t.querySelector('header b')!.textContent).toBe('Đang thêm 1/4 vào Mục Kubernetes'));
+      await vi.waitFor(() => expect(st.hold).toBeNull());
+      fireEvent.click(within(t).getByRole('button', { name: 'Dừng' }));
+      await act(async () => st.release());
+      await done('Đã thêm 1 file.');
+      expect(calls('book_create')).toHaveLength(0);
+      expect(titles(st)).toEqual([['Nội dung', []], ['Kubernetes', ['Mo dau']]]);
+    });
+
+    it('thư mục không có file nào đọc được thì không thêm được gì', async () => {
+      const st = fakeRust();
+      st.folders[DIR] = { ...plan, sections: [], unreadable: 0 };
+      render(<App />);
+      const dlg = await dropFolder();
+      expect(dlg.textContent).toContain('Thư mục này không có file nào app đọc được.');
+      expect((within(dlg).getByRole('button', { name: 'Thêm 0 file' }) as HTMLButtonElement).disabled).toBe(true);
     });
   });
 

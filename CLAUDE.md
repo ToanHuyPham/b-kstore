@@ -45,6 +45,7 @@ Repo nằm trong OneDrive, OneDrive có thể khóa hoặc sync dở file đang 
 - `node scripts/do-ram.mjs <bookstore.exe> <PDF lớn> [cờ WebView2]`: đo RAM từng màn hình. `node scripts/thu-sap.mjs <bookstore.exe>`: làm sập WebView2 thật, xem app có tự hồi phục. Có mở cửa sổ. Chạy khi sửa `platform/windows/webview.rs` hay `open_window` trong `lib.rs`. Xem `docs/adr/0004-webview2-tiet-kiem-ram.md`.
 - `node scripts/thu-sua-office-that.mjs <bookstore.exe>`: sửa bằng Word, Excel, PowerPoint thật trên app thật, trong thư mục tạm, khoảng 2 phút. Đóng Office trước. Chạy khi sửa `services/office_edit.rs` hay `src/ui/officeEdits.ts`.
 - `powershell -ExecutionPolicy Bypass -File scripts\tao-mau-excel.ps1` và `scripts\tao-mau-word.ps1`: nhờ Office thật tạo lại file mẫu trong `src-tauri/mau/`. Chỉ chạy khi cần thêm trường hợp vào mẫu.
+- `node scripts/thu-thu-muc.mjs <bookstore.exe>`: thêm cả thư mục trên app thật, trong thư mục tạm. Có mở cửa sổ. Chạy khi sửa `services/folder.rs` hay `src/ui/importer.ts`.
 - `npm run tauri dev`: chạy app. `npm run tauri build`: ra bộ cài NSIS trong `%LOCALAPPDATA%\BookStore-dev\target\release\bundle\nsis\`.
 - Thêm command: khai báo trong `src-tauri/build.rs`, cho phép trong `src-tauri/capabilities/main.json`, ghi vào bảng API của spec.
 

@@ -259,6 +259,11 @@ impl From<services::Error> for ApiError {
                 message: format!("Mỗi lần thêm tối đa {max} file. Bạn đang chọn {count} file."),
                 details: Some(json!({ "max": max, "count": count })),
             },
+            E::FolderTooBig { max } => ApiError {
+                code: C::TooManyFiles,
+                message: format!("Thư mục này có hơn {max} file. Hãy chọn từng thư mục con bên trong."),
+                details: Some(json!({ "max": max })),
+            },
             E::FileTypeUnsupported { ext } => ApiError {
                 code: C::FileTypeUnsupported,
                 message: if ext.is_empty() {
@@ -269,7 +274,7 @@ impl From<services::Error> for ApiError {
                 details: Some(json!({ "ext": ext })),
             },
             E::FolderNotAccepted => {
-                plain(C::FileTypeUnsupported, "Không thêm được thư mục. Hãy chọn các file bên trong.")
+                plain(C::FileTypeUnsupported, "Mỗi lần thêm được một thư mục. Hãy thêm riêng thư mục này.")
             }
             E::TextNotUtf8 => plain(
                 C::FileTypeUnsupported,
@@ -517,6 +522,12 @@ mod tests {
                 "Tài liệu đang được sửa bằng Word. Hãy đóng file trong Word trước.",
             ),
             (E::OfficeMissing(OfficeApp::Excel), "OFFICE_REQUIRED", "Máy này không có Excel."),
+            (
+                E::FolderTooBig { max: 2000 },
+                "TOO_MANY_FILES",
+                "Thư mục này có hơn 2000 file. Hãy chọn từng thư mục con bên trong.",
+            ),
+            (E::FolderNotAccepted, "FILE_TYPE_UNSUPPORTED", "Mỗi lần thêm được một thư mục. Hãy thêm riêng thư mục này."),
             (E::OfficeNotOpened(OfficeApp::Word), "OFFICE_FAILED", "Không mở được Word. Hãy thử lại."),
             (E::DuplicateFile, "DUPLICATE_FILE", "File này đã có trong Thư viện. Hãy chọn Bỏ qua hoặc Vẫn thêm."),
             (E::ImportItemInvalid("x".into()), "IMPORT_ITEM_INVALID", "File này không còn trong danh sách đang thêm. Hãy thêm lại."),

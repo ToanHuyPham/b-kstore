@@ -58,6 +58,8 @@ pub enum Error {
     // Thêm file (US-09 tới US-13).
     #[error("mỗi lần thêm tối đa {max} file, đang chọn {count}")]
     TooManyFiles { max: usize, count: usize },
+    #[error("thư mục có hơn {max} file")]
+    FolderTooBig { max: usize },
     /// Đuôi file không nằm trong các loại đọc được. `ext` không có dấu chấm, rỗng khi file không có đuôi.
     #[error("chưa đọc được loại file .{ext}")]
     FileTypeUnsupported { ext: String },

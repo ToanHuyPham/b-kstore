@@ -1,6 +1,7 @@
 /** Icon nét mảnh, vẽ lại từ bản nháp hướng B. */
 const PATHS = {
   book: 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11',
+  folder: 'M4 6h6l2 3h8v10H4z',
   home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16.5 16.5 21 21',
   plus: 'M12 5v14M5 12h14',
