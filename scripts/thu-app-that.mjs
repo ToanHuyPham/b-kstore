@@ -433,6 +433,9 @@ try {
     await sleep(3000);
     const { mb: base, args } = memory(w.app.pid);
     check('cờ --disable-accelerated-2d-canvas có tới WebView2', args.includes('--disable-accelerated-2d-canvas'), args);
+    // Bước Thùng rác ở trên kết thúc ngoài Sách.
+    await w.until('Sách hoặc Mục lục', () => !!document.querySelector('.book-card, .doc-row'));
+    await w.js(() => document.querySelector('.book-card')?.click());
     const t0 = Date.now();
     await w.until('dòng PDF', () => [...document.querySelectorAll('.doc-row')].some((r) => r.textContent.includes('PDF')));
     check('PDF không có chữ mang dòng "Không tìm được bên trong"', await w.js(() => document.querySelector('main').textContent.includes('Không tìm được bên trong')));
