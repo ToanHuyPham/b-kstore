@@ -20,3 +20,6 @@ Backup API của SQLite, manifest.json ghi sau cùng, giữ 7 bản, khôi phụ
 - Lời nhắc "Bạn chưa chọn thư mục backup." ở `src/ui/Home.tsx` đang luôn hiện. Đổi thành chỉ hiện khi `backup_folder` trống.
 - `library_check_path` chưa trả chỗ trống trên ổ, US-35 cần.
 - US-34 tính 7 ngày "từ lúc tạo Thư viện" nhưng spec chưa có chỗ ghi ngày tạo. Cần chốt.
+
+**2026-12-26, từ ticket 15.**
+- Backup phải gồm cả `views/`: `layout.pdf` do Office tạo và Bản đọc của Word không tạo lại được khi máy không còn Office.

@@ -1,9 +1,19 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { Alert } from './Alert';
 import type { ApiError } from './api';
-import { originalUrl, viewBase, viewHtml } from './bookdoc';
+import { layoutUrl, originalUrl, viewBase, viewHtml } from './bookdoc';
 import { kindLabel } from './BookPage';
-import { documentOpen, linkOpen, settingsUpdate, type OpenedDocument, type ReadStatus, type Settings } from './commands';
+import {
+  documentOpen,
+  linkOpen,
+  readingSetView,
+  settingsUpdate,
+  type OpenedDocument,
+  type Position,
+  type ReadStatus,
+  type Settings,
+  type ViewMode,
+} from './commands';
 import { Icon, STATUS_LABEL, StatusIcon } from './icons';
 import { ImageView } from './ImageView';
 import { PdfView } from './PdfView';
@@ -31,9 +41,9 @@ type Props = {
 };
 
 type Heading = { text: string; level: number; go: () => void };
-type Content = { kind: 'text'; html: string } | { kind: 'pdf' } | { kind: 'sheet' } | { kind: 'image' } | { kind: 'none'; message: string };
+type Content = { kind: 'text'; html: string } | { kind: 'pdf'; url: string } | { kind: 'sheet' } | { kind: 'image' } | { kind: 'none'; message: string };
 
-/** Màn hình Đọc: cột giữa và cột phải (US-14, US-16, US-17, US-18, US-19, US-20, US-23, US-42, US-44). Mỗi Tài liệu dựng lại từ đầu. */
+/** Màn hình Đọc: cột giữa và cột phải (US-14, US-16, US-17, US-18, US-19, US-20, US-23, US-42, US-43, US-44). Mỗi Tài liệu dựng lại từ đầu. */
 export function Reader(props: Props) {
   const { documentId, settings, crumb, onOpen, onBook, onSettings, onSettingsChanged, onChanged, flush, children } = props;
   const [doc, setDoc] = useState<OpenedDocument | null>(null);
@@ -97,6 +107,33 @@ export function Reader(props: Props) {
     if (box) session.current?.atEnd(lastPart.current && box.scrollTop + box.clientHeight >= box.scrollHeight - 4);
   }, []);
 
+  /** Chỗ đang đọc của từng chế độ xem trong lần mở này, để đổi qua đổi lại vẫn về chỗ cũ. */
+  const places = useRef<Partial<Record<ViewMode, Position>>>({});
+  const moved = (position: Position) => {
+    if (doc?.view_mode) places.current[doc.view_mode] = position;
+    session.current?.moved(position);
+  };
+  async function setMode(view_mode: ViewMode) {
+    if (!doc || view_mode === doc.view_mode) return;
+    // Word nhớ riêng chỗ của từng chế độ; với bảng tính thì `position` lúc mở chỉ đúng cho chế độ lúc mở.
+    const position = places.current[view_mode] ?? (doc.kind === 'word' ? doc.position : {});
+    const next = { ...doc, view_mode, position };
+    try {
+      await session.current?.flush();
+      await readingSetView(doc.id, view_mode);
+      const shown = await loadContent(next);
+      session.current?.atEnd(false);
+      lastPart.current = true;
+      setHeadings([]);
+      setHovered(null);
+      setDoc(next);
+      setContent(shown);
+      if (places.current[view_mode]) session.current?.moved(position);
+    } catch (e) {
+      setNotice((e as ApiError).message);
+    }
+  }
+
   const go = useRef<(e: KeyboardEvent) => void>(() => {});
   go.current = (e) => {
     if (!e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return;
@@ -143,6 +180,24 @@ export function Reader(props: Props) {
             {crumb}
           </nav>
           <span className="gap" />
+          {doc && doc.modes.length > 1 && (
+            <div className="modes" role="radiogroup" aria-label="Chế độ xem">
+              {doc.modes.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  role="radio"
+                  aria-checked={doc.view_mode === m}
+                  aria-label={MODE_LABEL[m]}
+                  title={MODE_LABEL[m]}
+                  onClick={() => void setMode(m)}
+                >
+                  <Icon name={m === 'flow' ? 'flow' : 'page'} />
+                  <span>{MODE_LABEL[m]}</span>
+                </button>
+              ))}
+            </div>
+          )}
           <div className="tools" ref={setBar} />
           {!wide && statusPicker}
           <button type="button" className="ib" aria-label="Cỡ chữ, sáng tối" title="Cỡ chữ, sáng tối" onClick={onSettings}>
@@ -162,7 +217,7 @@ export function Reader(props: Props) {
               html={content.html}
               settings={settings}
               scroller={scroller}
-              onMoved={(offset) => session.current?.moved({ char_offset: offset })}
+              onMoved={(offset) => moved({ char_offset: offset })}
               onSettled={checkEnd}
               onHeadings={setHeadings}
               onHover={setHovered}
@@ -172,14 +227,16 @@ export function Reader(props: Props) {
           )}
           {doc && content?.kind === 'pdf' && (
             <PdfView
+              key={content.url}
               doc={doc}
+              url={content.url}
               zoom={settings.pdf_zoom}
               onZoom={(pdf_zoom) =>
                 settingsUpdate({ pdf_zoom }).then(onSettingsChanged, (e: ApiError) => setNotice(e.message))
               }
               scroller={scroller}
               bar={bar}
-              onMoved={(page_no, ratio) => session.current?.moved({ page_no, ratio })}
+              onMoved={(page_no, ratio) => moved({ page_no, ratio })}
               onSettled={checkEnd}
               onOutline={setHeadings}
               onHover={setHovered}
@@ -191,7 +248,7 @@ export function Reader(props: Props) {
             <SheetView
               doc={doc}
               scroller={scroller}
-              onMoved={(page_no, ratio) => session.current?.moved({ page_no, ratio })}
+              onMoved={(page_no, ratio) => moved({ page_no, ratio })}
               onSettled={(last) => {
                 lastPart.current = last;
                 checkEnd();
@@ -290,9 +347,12 @@ export function Reader(props: Props) {
   );
 }
 
+const MODE_LABEL: Record<ViewMode, string> = { flow: 'Dễ đọc', layout: 'Đúng bố cục' };
+
 async function loadContent(d: OpenedDocument): Promise<Content> {
+  if (d.view_mode === 'layout') return { kind: 'pdf', url: layoutUrl(d.revision_id) };
   if (['md', 'txt', 'html', 'word', 'epub'].includes(d.kind)) return { kind: 'text', html: await viewHtml(d.revision_id) };
-  if (d.kind === 'pdf') return { kind: 'pdf' };
+  if (d.kind === 'pdf') return { kind: 'pdf', url: originalUrl(d.revision_id) };
   if (d.kind === 'sheet') return { kind: 'sheet' };
   if (d.kind === 'image') return { kind: 'image' };
   return { kind: 'none', message: `Bản này chưa đọc được ${kindLabel({ kind: d.kind, page_count: null })}.` };

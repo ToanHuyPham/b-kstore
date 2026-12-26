@@ -1431,6 +1431,35 @@ input.inline.h {
   align-items: center;
   gap: 4px;
 }
+/* Dễ đọc hay Đúng bố cục */
+.modes {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  margin-right: 8px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.modes button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.modes button:hover {
+  background: var(--hover);
+}
+.modes button[aria-checked='true'] {
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--line);
+  font-weight: 600;
+}
 .page-box {
   display: flex;
   align-items: center;
@@ -1715,6 +1744,13 @@ input.inline.h {
   gap: 6px;
 }
 
+/* Thanh trên không đủ chỗ cho chữ thì nút chế độ xem chỉ còn hình, chữ hiện khi rê chuột */
+@media (max-width: 1499px) {
+  .modes span {
+    display: none;
+  }
+}
+
 /* Cửa sổ hẹp: Reader bỏ cột phải dưới 1180 px, cột trái ẩn dưới 820 px. */
 @media (max-width: 819px) {
   .app,
@@ -1735,5 +1771,11 @@ input.inline.h {
   }
   .page-box input {
     font-size: 14px;
+  }
+  .modes {
+    margin-right: 0;
+  }
+  .modes button {
+    padding: 4px;
   }
 }

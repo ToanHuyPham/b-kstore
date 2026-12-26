@@ -18,6 +18,10 @@ pub enum Resource {
     Cover(i64),
     /// `/import/{item_id}`: file đang thêm, nằm trong `tmp/`, để giao diện tạo Bản đọc.
     Import(uuid::Uuid),
+    /// `/import/{item_id}/layout`: bản PDF Office vừa tạo cho file đang thêm.
+    ImportLayout(uuid::Uuid),
+    /// `/layout/{revision_id}`: bản PDF do Office tạo.
+    Layout(i64),
     /// `/view/{revision_id}/index.html`: Bản đọc của .md, .txt, .html, .docx, .epub, là HTML đã lọc.
     View(i64),
     /// `/view/{revision_id}/{path}`: ảnh nằm trong .zip, .docx, .epub của Tài liệu.
@@ -141,7 +145,8 @@ fn serve<F: Into<Found>>(
 }
 
 /// Thứ được xin, từ đường dẫn `/original/{revision_id}`, `/view/{revision_id}/index.html`,
-/// `/view/{revision_id}/{path}`, `/cover/{book_id}` hoặc `/import/{item_id}`.
+/// `/view/{revision_id}/{path}`, `/cover/{book_id}`,
+/// `/layout/{revision_id}`, `/import/{item_id}` hoặc `/import/{item_id}/layout`.
 fn resource(path: &str) -> Option<Resource> {
     let id = |rest: &str| digits(rest).and_then(|n| i64::try_from(n).ok());
     if let Some(rest) = path.strip_prefix("/original/") {
@@ -156,7 +161,11 @@ fn resource(path: &str) -> Option<Resource> {
         Some(Resource::Attached(revision_id, path.into_owned()))
     } else if let Some(rest) = path.strip_prefix("/import/") {
         // Chỉ nhận dạng có gạch nối, đúng như `item_id` app cấp ra.
-        uuid::Uuid::try_parse(rest).ok().filter(|u| u.hyphenated().to_string() == rest).map(Resource::Import)
+        let (id, layout) = rest.strip_suffix("/layout").map_or((rest, false), |id| (id, true));
+        let id = uuid::Uuid::try_parse(id).ok().filter(|u| u.hyphenated().to_string() == id)?;
+        Some(if layout { Resource::ImportLayout(id) } else { Resource::Import(id) })
+    } else if let Some(rest) = path.strip_prefix("/layout/") {
+        id(rest).map(Resource::Layout)
     } else {
         id(path.strip_prefix("/cover/")?).map(Resource::Cover)
     }
@@ -188,7 +197,8 @@ impl Failure {
             let error = match *resource {
                 Resource::Original(revision_id) => ApiError::original_missing(revision_id),
                 Resource::Cover(book_id) => ApiError::cover_missing(book_id),
-                Resource::Import(_) => ApiError::bookdoc_not_found("/import/"),
+                Resource::Layout(revision_id) => ApiError::original_missing(revision_id),
+                Resource::Import(_) | Resource::ImportLayout(_) => ApiError::bookdoc_not_found("/import/"),
                 Resource::View(revision_id) | Resource::Attached(revision_id, _) => ApiError::original_missing(revision_id),
             };
             Failure::new(StatusCode::NOT_FOUND, error)

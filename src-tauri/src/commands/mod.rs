@@ -4,7 +4,7 @@ pub mod bookdoc;
 mod error;
 
 use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde::Serialize;
 use tauri::State;
@@ -13,8 +13,9 @@ use tauri_plugin_dialog::DialogExt;
 pub use error::ApiError;
 
 use crate::files;
-use crate::platform::{Backdrop, LinkOpener, Platform, WindowBackdrop};
+use crate::platform::{Backdrop, LinkOpener, OfficeError, OfficePdf, Platform, WindowBackdrop};
 use crate::services::import::{self as import, Committed, ConvertFailure, Converted, ImportItem, ImportTarget, ItemState};
+use crate::services::layout::{Layout, ViewMode};
 use crate::services::reader::{self, OpenedDocument, Position};
 use crate::services::{
     self, BookDetail, BookInput, BookSummary, Cell, Home, Library, LibrarySession, ReadStatus, Settings, SettingsChange,
@@ -26,17 +27,18 @@ use bookdoc::{Found, Original, Resource};
 pub struct AppContext {
     backdrop: Box<dyn WindowBackdrop>,
     links: Box<dyn LinkOpener>,
+    office: Arc<dyn OfficePdf>,
     /// Lỗi khi hệ điều hành không cho biết thư mục cấu hình.
     session: std::io::Result<Mutex<LibrarySession>>,
 }
 
 impl AppContext {
     pub fn new(platform: Platform) -> Self {
-        let Platform { backdrop, config, lock, cloud, disk, links, region, .. } = platform;
+        let Platform { backdrop, config, office, lock, cloud, disk, links, region } = platform;
         let session = config.config_dir().map(|config_dir| {
             Mutex::new(LibrarySession::new(Surroundings { config_dir, home_dir: std::env::home_dir(), lock, cloud, disk, region }))
         });
-        AppContext { backdrop, links, session }
+        AppContext { backdrop, links, office, session }
     }
 
     pub fn apply_backdrop(&self, window: &tauri::WebviewWindow) {
@@ -48,6 +50,11 @@ impl AppContext {
         if let Ok(mut session) = self.session() {
             session.close();
         }
+    }
+
+    /// Dừng việc đang nhờ Office làm, để không để lại Office chạy ẩn. Gọi lúc tắt app.
+    pub fn close_office(&self) {
+        self.office.shutdown();
     }
 
     /// Làm một việc với Thư viện đang mở.
@@ -76,6 +83,14 @@ impl AppContext {
             Resource::Original(revision_id) => {
                 self.with_library(|lib| lib.original_file(revision_id)).ok().flatten()
             }
+            Resource::Layout(revision_id) => {
+                self.with_library(|lib| lib.layout_file(revision_id)).ok().flatten().map(|p| (p, "application/pdf"))
+            }
+            Resource::ImportLayout(item_id) => self
+                .with_library(|lib| Ok(lib.import_layout_file(&item_id.to_string())))
+                .ok()
+                .flatten()
+                .map(|p| (p, "application/pdf")),
             Resource::Cover(book_id) => self.with_library(|lib| lib.cover_file(book_id)).ok().flatten(),
             Resource::Import(item_id) => self.with_library(|lib| Ok(lib.import_file(&item_id.to_string()))).ok().flatten(),
         };
@@ -350,6 +365,12 @@ pub fn reading_set_status(
     ctx.with_library(|lib| lib.set_read_status(document_id, status))
 }
 
+/// Đổi giữa Dễ đọc và Đúng bố cục, nhớ cho từng Tài liệu.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn reading_set_view(ctx: State<'_, AppContext>, document_id: i64, mode: ViewMode) -> Result<(), ApiError> {
+    ctx.with_library(|lib| lib.set_view_mode(document_id, mode))
+}
+
 /// Mở link người dùng vừa bấm trong Tài liệu bằng trình duyệt hay app mail của Windows.
 #[tauri::command(async)]
 pub fn link_open(ctx: State<'_, AppContext>, url: String) -> Result<(), ApiError> {
@@ -419,6 +440,48 @@ pub fn import_begin(ctx: State<'_, AppContext>, target: ImportTarget, paths: Vec
     let staged = paths.iter().map(|p| import::stage(&plan, p)).collect();
     let items = ctx.with_library(|lib| lib.import_accept(plan, staged))?;
     Ok(ImportBeginDto { items: items.into_iter().map(Into::into).collect() })
+}
+
+/// Kết quả của `import_layout`.
+#[derive(Debug, Serialize)]
+pub struct ImportLayoutDto {
+    /// Đã có bản PDF, đọc được ở `bookdoc://import/{item_id}/layout`.
+    ready: bool,
+    /// Vì sao không có Đúng bố cục, để ghi dưới tên file. File vẫn thêm được.
+    note: Option<String>,
+}
+
+impl From<Layout> for ImportLayoutDto {
+    fn from(l: Layout) -> Self {
+        let note = match l {
+            Layout::Ready | Layout::NotNeeded => None,
+            Layout::NotInstalled(app) => {
+                Some(format!("Không có Đúng bố cục vì máy này không có {}.", error::app_name(app)))
+            }
+            Layout::NoPrinter => Some(
+                "Không có Đúng bố cục: Excel cần một máy in trong Windows để tạo bản này. \
+                 Hãy bật Print Spooler hoặc thêm Microsoft Print to PDF."
+                    .into(),
+            ),
+            Layout::Failed(app) => {
+                Some(format!("Không có Đúng bố cục: {} không chuyển được file này.", error::app_name(app)))
+            }
+        };
+        ImportLayoutDto { ready: l == Layout::Ready, note }
+    }
+}
+
+/// Nhờ Office trên máy tạo bản PDF của một file đã nhận. Mỗi lúc một file, tối đa 60 giây.
+/// .doc, .pptx, .ppt mà không tạo được thì file bị bỏ và lỗi trả về là lý do.
+#[tauri::command(rename_all = "snake_case")]
+pub async fn import_layout(ctx: State<'_, AppContext>, item_id: String) -> Result<ImportLayoutDto, ApiError> {
+    let Some(plan) = ctx.with_library(|lib| lib.layout_plan(&item_id))? else {
+        return Ok(Layout::NotNeeded.into());
+    };
+    let (office, work) = (Arc::clone(&ctx.office), plan.clone());
+    let made = tauri::async_runtime::spawn_blocking(move || work.make(&*office)).await;
+    let made = made.unwrap_or_else(|e| Err(OfficeError::Failed { app: plan.app(), reason: e.to_string() }));
+    Ok(ctx.with_library(|lib| lib.layout_accept(&plan, made))?.into())
 }
 
 /// Ghi một file đã nhận. `converted` là số Trang và chữ của PDF do pdf.js đọc, hoặc HTML của .docx do mammoth.js đổi;

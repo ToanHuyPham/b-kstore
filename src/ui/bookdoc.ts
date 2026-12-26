@@ -19,6 +19,16 @@ export function importUrl(itemId: string): string {
   return `${convertFileSrc('', 'bookdoc')}import/${itemId}`;
 }
 
+/** Bản PDF Office vừa tạo cho file đang thêm. */
+export function importLayoutUrl(itemId: string): string {
+  return `${importUrl(itemId)}/layout`;
+}
+
+/** Bản PDF do Office tạo của một bản, cho chế độ Đúng bố cục. */
+export function layoutUrl(revisionId: number): string {
+  return `${convertFileSrc('', 'bookdoc')}layout/${revisionId}`;
+}
+
 /** Chỗ chứa ảnh nằm trong .zip, .docx, .epub của một bản. */
 export function viewBase(revisionId: number): string {
   return `${convertFileSrc('', 'bookdoc')}view/${revisionId}/`;

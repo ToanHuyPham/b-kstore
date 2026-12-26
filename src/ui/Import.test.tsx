@@ -34,6 +34,7 @@ vi.mock('./windowEvents', () => ({
 // pdf.js giả: file tên có "password" thì cần password, "hong" thì hỏng.
 vi.mock('../convert/pdfText', () => ({
   readPdfText: async (url: string) => {
+    read.push(url);
     const name = pdfNames.get(url.split('/').pop()!) ?? '';
     if (name.includes('password')) throw Object.assign(new Error('pw'), { reason: 'password' });
     if (name.includes('hong')) throw Object.assign(new Error('x'), { reason: 'corrupt' });
@@ -47,6 +48,8 @@ vi.mock('../convert/word', () => ({
     return { html: '<p>Docker</p>' };
   },
 }));
+/** Địa chỉ pdf.js giả đã đọc. */
+const read: string[] = [];
 const pdfNames = new Map<string, string>();
 
 type Args = Record<string, unknown>;
@@ -54,7 +57,7 @@ type Doc = { id: number; title: string; kind: DocKind; page_count: number | null
 
 /** Ảnh thiếu Rust giả báo, theo tên file. */
 const MISSING: Record<string, string[]> = { 'thiếu 3': ['images/so-do.png', 'b.png', 'c.png'], 'thiếu 1': ['a b.png'] };
-const KINDS: Record<string, DocKind> = { pdf: 'pdf', md: 'md', txt: 'txt', png: 'image', svg: 'image', docx: 'word' };
+const KINDS: Record<string, DocKind> = { pdf: 'pdf', md: 'md', txt: 'txt', png: 'image', svg: 'image', docx: 'word', doc: 'word', pptx: 'slide', xlsx: 'sheet' };
 
 /**
  * Rust giả: một Sách "Học Docker". File tên có "exe" bị từ chối, "trung" là file đã có,
@@ -123,6 +126,12 @@ function fakeRust(sectionTitles = ['Nội dung']) {
         error: null,
       };
       return { items: [item] };
+    },
+    // Office giả: tên có "loi" thì không chuyển được, "may in" thì thiếu máy in.
+    import_layout: (a) => {
+      const { name } = st.pending.get(a.item_id as string)!;
+      if (name.includes('loi')) throw { code: 'OFFICE_FAILED', message: 'PowerPoint không chuyển được file này.', details: null };
+      return name.includes('may in') ? { ready: false, note: 'Không có Đúng bố cục: Excel cần một máy in.' } : { ready: true, note: null };
     },
     import_commit: (a) => {
       const p = st.pending.get(a.item_id as string)!;
@@ -214,6 +223,29 @@ describe('Thêm file', () => {
       await vi.waitFor(() => expect(calls('import_commit')).toHaveLength(2));
       expect(calls('import_commit').map((a) => [a.converted, a.failure])).toEqual([[{ html: '<p>Docker</p>' }, null], [null, 'corrupt']]);
       expect(await screen.findByText(/có thể file đã hỏng/)).toBeTruthy();
+    });
+
+    it('PowerPoint và .doc: Office tạo PDF, chữ lấy từ bản đó; chuyển lỗi thì không thêm, file khác vẫn chạy (US-46)', async () => {
+      const st = fakeRust();
+      await openBook();
+      read.length = 0;
+      await addFiles(['D:\\Tai\\1 bai.pptx', 'D:\\Tai\\2 loi.pptx', 'D:\\Tai\\3 cu.doc'], st);
+      await done('Đã thêm 2 file. 1 file không thêm được.');
+      expect(calls('import_layout')).toHaveLength(3);
+      expect(read).toHaveLength(2);
+      expect(read.every((url) => url.endsWith('/layout'))).toBe(true);
+      expect(calls('import_commit').map((a) => (a.converted as { page_count: number }).page_count)).toEqual([3, 3]);
+      expect((await tray()).textContent).toContain('PowerPoint không chuyển được file này.');
+      await vi.waitFor(() => expect(docRows('Nội dung')).toEqual(['1 baiPowerPoint, 3 slide', '3 cuWord']));
+    });
+
+    it('.xlsx không có Đúng bố cục vẫn thêm được, và nói vì sao (US-46)', async () => {
+      const st = fakeRust();
+      await openBook();
+      await addFiles(['D:\\Tai\\may in.xlsx'], st);
+      await done('Đã thêm 1 file.');
+      expect((await tray()).textContent).toContain('Đã thêm. Không có Đúng bố cục: Excel cần một máy in.');
+      expect(calls('import_commit')[0].converted).toBeNull();
     });
 
     it('trong lúc thêm có "Đang thêm 1/2" và nút Dừng; Dừng thì file đã xong được giữ, file còn lại bỏ qua', async () => {

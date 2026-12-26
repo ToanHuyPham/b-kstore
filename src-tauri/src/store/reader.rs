@@ -31,6 +31,10 @@ pub struct OpenRow {
     pub size_bytes: u64,
     pub added_at: String,
     pub had_script: bool,
+    /// Có bản PDF do Office tạo.
+    pub has_layout: bool,
+    /// Chế độ xem đã chọn: `flow` hoặc `layout`.
+    pub view_mode: Option<String>,
     pub position: Position,
 }
 
@@ -39,7 +43,7 @@ pub fn open_row(c: &Connection, id: i64) -> rusqlite::Result<Option<OpenRow>> {
     c.query_row(
         "SELECT d.title, d.trash_id IS NOT NULL OR s.trash_id IS NOT NULL OR b.trash_id IS NOT NULL,
                 s.title, b.id, b.title, v.id, v.kind, v.file_name, v.page_count, v.blob_hash, f.size_bytes,
-                d.created_at, r.page_no, r.ratio, r.time_ms, r.char_offset, v.had_script
+                d.created_at, r.page_no, r.ratio, r.time_ms, r.char_offset, v.had_script, v.has_layout, r.view_mode
          FROM documents d JOIN sections s ON s.id = d.section_id JOIN books b ON b.id = s.book_id
          JOIN revisions v ON v.document_id = d.id AND v.trash_id IS NULL
          JOIN blobs f ON f.hash = v.blob_hash
@@ -61,6 +65,8 @@ pub fn open_row(c: &Connection, id: i64) -> rusqlite::Result<Option<OpenRow>> {
                 size_bytes: r.get::<_, i64>(10)? as u64,
                 added_at: r.get(11)?,
                 had_script: r.get(16)?,
+                has_layout: r.get(17)?,
+                view_mode: r.get(18)?,
                 position: Position {
                     page_no: r.get(12)?,
                     ratio: r.get(13)?,
@@ -96,12 +102,14 @@ pub fn mark_opened(c: &Connection, id: i64) -> rusqlite::Result<()> {
 }
 
 /// Ghi Chỗ đang đọc. Tài liệu chưa mở, hay vừa đổi về Chưa đọc, thì không ghi gì.
-/// `position` là `None` thì giữ vị trí cũ. `finished` là đã đọc tới cuối.
+/// `position` là `None` thì giữ vị trí cũ, cột nào `None` cũng vậy: Word nhớ cả chỗ ở Dễ đọc (`char_offset`)
+/// lẫn chỗ ở Đúng bố cục (`page_no`, `ratio`). `finished` là đã đọc tới cuối.
 /// Không đổi `last_read_at`: lần ghi lúc rời Tài liệu có thể tới sau khi Tài liệu kế tiếp đã mở.
 pub fn save_position(c: &Connection, id: i64, position: Option<Position>, finished: bool) -> rusqlite::Result<()> {
     if let Some(p) = position {
         c.execute(
-            "UPDATE reading_states SET page_no = ?2, ratio = ?3, time_ms = ?4, char_offset = ?5
+            "UPDATE reading_states SET page_no = coalesce(?2, page_no), ratio = coalesce(?3, ratio),
+                    time_ms = coalesce(?4, time_ms), char_offset = coalesce(?5, char_offset)
              WHERE document_id = ?1 AND last_read_at IS NOT NULL",
             params![id, p.page_no, p.ratio, p.time_ms, p.char_offset],
         )?;
@@ -127,6 +135,22 @@ pub fn set_unread(c: &Connection, id: i64) -> rusqlite::Result<()> {
         [id],
     )?;
     Ok(())
+}
+
+/// Nhớ chế độ xem. `forget_place` là bỏ `page_no` và `ratio`, vì chúng có nghĩa khác ở chế độ mới.
+pub fn set_view_mode(c: &Connection, id: i64, mode: &str, forget_place: bool) -> rusqlite::Result<()> {
+    c.execute(
+        "INSERT INTO reading_states (document_id, view_mode) VALUES (?1, ?2)
+         ON CONFLICT (document_id) DO UPDATE SET view_mode = excluded.view_mode,
+             page_no = iif(?3, NULL, page_no), ratio = iif(?3, NULL, ratio)",
+        params![id, mode, forget_place],
+    )?;
+    Ok(())
+}
+
+/// Bản `revision_id` có bản PDF do Office tạo không. `None` khi không có bản này.
+pub fn has_layout(c: &Connection, revision_id: i64) -> rusqlite::Result<Option<bool>> {
+    c.query_row("SELECT has_layout FROM revisions WHERE id = ?1", [revision_id], |r| r.get(0)).optional()
 }
 
 /// Về Đang đọc, giữ Chỗ đang đọc.

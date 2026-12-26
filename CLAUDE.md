@@ -37,7 +37,7 @@ Repo nằm trong OneDrive, OneDrive có thể khóa hoặc sync dở file đang 
 
 ## Lệnh
 - `npm test`: Vitest. `cd src-tauri; cargo test`: test Rust.
-- `cd src-tauri; cargo test office -- --ignored`: test với Word, Excel, PowerPoint thật, có mở cửa sổ Office, mất khoảng 2 phút. Chạy khi sửa `platform/windows/`. Phần Excel tạo PDF cần máy có máy in.
+- `cd src-tauri; cargo test office -- --ignored`: test với Word, Excel, PowerPoint thật, có mở cửa sổ Office, mất khoảng 2 phút. Chạy khi sửa `platform/windows/`. Phần Excel tạo PDF cần máy có máy in, không có thì 5 test Excel trượt vì lý do đó.
 - `npm run typecheck`: TypeScript.
 - `.\scripts\thu-cua-so.ps1`: kiểm một cửa sổ và nhớ vị trí trên app thật, sau khi build. Đóng BookStore trước khi chạy.
 - `npm run build; node scripts/thu-man-hinh-doc.mjs; node scripts/thu-doc-pdf.mjs; node scripts/thu-html.mjs; node scripts/thu-bang-tinh-epub.mjs`: kiểm màn hình Đọc, PDF, HTML, Word, bảng tính và EPUB trên Edge chạy ẩn, với CSP thật. Chạy khi sửa Khung đọc, PDF, `styles.css` hay CSP.

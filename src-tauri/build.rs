@@ -22,6 +22,7 @@ const COMMANDS: &[&str] = &[
     "sections_reorder",
     "section_delete",
     "import_begin",
+    "import_layout",
     "import_commit",
     "import_cancel",
     "import_pick",
@@ -31,6 +32,7 @@ const COMMANDS: &[&str] = &[
     "sheet_rows",
     "reading_save",
     "reading_set_status",
+    "reading_set_view",
     "link_open",
 ];
 

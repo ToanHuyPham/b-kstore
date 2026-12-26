@@ -16,6 +16,8 @@ pub struct NewRevision<'a> {
     pub is_zip: bool,
     pub page_count: Option<u32>,
     pub has_text: bool,
+    /// Có bản PDF do Office tạo.
+    pub has_layout: bool,
     pub had_script: bool,
     /// JSON, danh sách ảnh thiếu.
     pub missing_images: &'a str,
@@ -66,11 +68,12 @@ pub fn insert_revision(c: &Connection, r: &NewRevision<'_>) -> rusqlite::Result<
     c.execute(
         &format!(
             "INSERT INTO revisions (document_id, blob_hash, file_name, kind, origin, page_count, has_text, is_zip,
-                                    had_script, missing_images, created_at)
-             VALUES (?1, ?2, ?3, ?4, 'import', ?5, ?6, ?7, ?8, ?9, {NOW})"
+                                    had_script, missing_images, has_layout, created_at)
+             VALUES (?1, ?2, ?3, ?4, 'import', ?5, ?6, ?7, ?8, ?9, ?10, {NOW})"
         ),
         params![
-            r.document_id, r.blob_hash, r.file_name, r.kind, r.page_count, r.has_text, r.is_zip, r.had_script, r.missing_images
+            r.document_id, r.blob_hash, r.file_name, r.kind, r.page_count, r.has_text, r.is_zip, r.had_script, r.missing_images,
+            r.has_layout
         ],
     )?;
     Ok(c.last_insert_rowid())

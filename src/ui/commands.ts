@@ -147,6 +147,12 @@ export const MAX_FILES_PER_IMPORT = 100;
 
 export const importBegin = (sectionId: number, paths: string[]) =>
   call<{ items: ImportItem[] }>('import_begin', { target: { section_id: sectionId }, paths });
+/**
+ * Nhờ Office trên máy tạo bản PDF của file đã nhận, tối đa 60 giây. `ready` là đã có PDF ở `importLayoutUrl`;
+ * `note` là vì sao không có, file vẫn thêm được. .doc, .pptx, .ppt mà không tạo được thì ném lỗi và file bị bỏ.
+ */
+export const importLayout = (itemId: string) =>
+  call<{ ready: boolean; note: string | null }>('import_layout', { item_id: itemId });
 export const importCommit = (
   itemId: string,
   allowDuplicate: boolean,
@@ -174,6 +180,8 @@ export type Position = {
   char_offset?: number | null;
 };
 export type Neighbor = { id: number; title: string };
+/** `flow` là Dễ đọc, `layout` là Đúng bố cục: bản PDF do Office tạo. */
+export type ViewMode = 'flow' | 'layout';
 /** Một sheet của bảng tính. `widths` là số ký tự dài nhất của từng cột; `truncated` là file còn dòng nữa không hiện. */
 export type SheetInfo = { name: string; rows: number; widths: number[]; truncated: boolean };
 /** Ô có chữ: cột (đếm từ 0), chữ, và có phải số không. */
@@ -201,6 +209,9 @@ export type OpenedDocument = {
   damaged: boolean;
   /** Các sheet của bảng tính. Loại khác thì trống. */
   sheets: SheetInfo[];
+  /** Các chế độ xem của Word, Excel, PowerPoint. Loại khác thì trống. */
+  modes: ViewMode[];
+  view_mode: ViewMode | null;
 };
 
 /** Mở Tài liệu: Trạng thái đọc thành Đang đọc, trừ khi đã là Đã đọc. */
@@ -208,6 +219,9 @@ export const documentOpen = (documentId: number) => call<OpenedDocument>('docume
 /** `count` dòng của sheet thứ `sheet` (đếm từ 1), từ dòng `from` (đếm từ 0). Ô trống không có trong danh sách. */
 export const sheetRows = (revisionId: number, sheet: number, from: number, count: number) =>
   call<SheetCell[][]>('sheet_rows', { revision_id: revisionId, sheet, from, count });
+/** Đổi giữa Dễ đọc và Đúng bố cục, nhớ cho từng Tài liệu. */
+export const readingSetView = (documentId: number, mode: ViewMode) =>
+  call<null>('reading_set_view', { document_id: documentId, mode });
 /** Ghi Chỗ đang đọc. `finished` là đã ở cuối đủ lâu. Trả về Trạng thái đọc sau khi ghi. */
 export const readingSave = (documentId: number, position: Position | null, finished: boolean) =>
   call<ReadStatus>('reading_save', { document_id: documentId, position, finished });

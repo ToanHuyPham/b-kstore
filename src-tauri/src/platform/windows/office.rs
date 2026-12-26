@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::thread;
@@ -30,11 +30,15 @@ pub struct ComOffice {
     /// chuyển, nên mỗi lúc chỉ chuyển một file.
     unfinished: Mutex<HashMap<OfficeApp, Unfinished>>,
     clean_up_time: Duration,
+    /// Kiểm trước là Windows có máy in, vì thiếu thì Excel không tạo được PDF.
+    needs_printer: bool,
+    /// App sắp tắt.
+    closing: AtomicBool,
 }
 
 impl Default for ComOffice {
     fn default() -> Self {
-        ComOffice { unfinished: Mutex::default(), clean_up_time: CLEAN_UP_TIME }
+        ComOffice { unfinished: Mutex::default(), clean_up_time: CLEAN_UP_TIME, needs_printer: true, closing: AtomicBool::new(false) }
     }
 }
 
@@ -53,6 +57,10 @@ impl OfficePdf for ComOffice {
         timeout: Duration,
     ) -> Result<(), OfficeError> {
         let app = format.app();
+        // Biết trước là không được thì không mở Excel ra làm gì.
+        if self.needs_printer && app == OfficeApp::Excel && is_installed(app) && !has_printer() {
+            return Err(OfficeError::NoPrinter);
+        }
         let mut unfinished = self.unfinished.lock().unwrap_or_else(PoisonError::into_inner);
         let deadline = Instant::now() + timeout;
         // Lần trước dọn xong mới được làm tiếp: nó còn phải trả lại cài đặt macro cho app này. Quá giờ dọn
@@ -72,7 +80,7 @@ impl OfficePdf for ComOffice {
             let job = job.clone();
             thread::spawn(move || work_with_office(&job, report));
         }
-        let outcome = match reports.recv_timeout(time_left(deadline)) {
+        let outcome = match self.wait(&reports, deadline) {
             Ok(result) => result.map_err(|e| office_error(app, e)),
             Err(RecvTimeoutError::Timeout) => {
                 job.stop(&reports);
@@ -88,6 +96,38 @@ impl OfficePdf for ComOffice {
         outcome?;
         fs::rename(&job.made, pdf).map_err(|source| OfficeError::Io { path: pdf.to_owned(), source })
     }
+
+    fn shutdown(&self) {
+        self.closing.store(true, Ordering::Relaxed);
+        // Khóa này được giữ suốt một lần chuyển: lấy được là lần đó đã dừng và dọn xong.
+        drop(self.unfinished.lock().unwrap_or_else(PoisonError::into_inner));
+    }
+}
+
+impl ComOffice {
+    /// Chờ kết quả đầu tiên. App sắp tắt thì coi như hết giờ ngay.
+    fn wait(&self, reports: &Reports, deadline: Instant) -> Result<ComResult<()>, RecvTimeoutError> {
+        loop {
+            match reports.recv_timeout(time_left(deadline).min(Duration::from_millis(100))) {
+                Err(RecvTimeoutError::Timeout) if !time_left(deadline).is_zero() && !self.closing.load(Ordering::Relaxed) => {}
+                result => return result,
+            }
+        }
+    }
+}
+
+fn is_installed(app: OfficeApp) -> bool {
+    windows_registry::CLASSES_ROOT.open(prog_id(app)).is_ok()
+}
+
+/// Windows có máy in nào không, kể cả máy in ảo. Dịch vụ Print Spooler tắt thì cũng coi như không.
+fn has_printer() -> bool {
+    use windows::Win32::Graphics::Printing::{EnumPrintersW, PRINTER_ENUM_CONNECTIONS, PRINTER_ENUM_LOCAL};
+    let (mut bytes, mut count) = (0, 0);
+    // SAFETY: không đưa vùng nhớ nào để chứa kết quả, Windows chỉ ghi cỡ cần dùng vào `bytes`.
+    let _ = unsafe { EnumPrintersW(PRINTER_ENUM_LOCAL | PRINTER_ENUM_CONNECTIONS, None, 4, None, &mut bytes, &mut count) };
+    // Có máy in thì lời gọi này báo thiếu chỗ chứa và cho biết cần bao nhiêu byte.
+    bytes > 0
 }
 
 /// Kết quả của luồng gọi Office. Gửi kết quả ngay khi có PDF; kênh đóng lại là đã dọn xong.

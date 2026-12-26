@@ -85,6 +85,8 @@ pub(super) const MAX_FILE_MB: (&str, u64) = ("max_file_mb", 300);
 pub(super) const MAX_ZIP_ENTRIES: (&str, usize) = ("max_zip_entries", 500);
 /// Mỗi sheet hiện tối đa bao nhiêu dòng (US-42).
 pub(super) const MAX_SHEET_ROWS: (&str, u32) = ("max_sheet_rows", 50_000);
+/// Office có tối đa bấy nhiêu giây để tạo PDF cho một file (US-46).
+pub(super) const OFFICE_TIMEOUT_SECONDS: (&str, u64) = ("office_timeout_seconds", 60);
 /// Thêm file xong phải còn ít nhất bấy nhiêu GB trống (US-13).
 pub(super) const MIN_FREE_GB: (&str, u64) = ("min_free_gb", 2);
 const BOOKS_SORT: &str = "books_sort";

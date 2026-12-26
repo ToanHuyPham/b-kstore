@@ -365,7 +365,7 @@ fn anh_dung_duoi_khac_loai_anh_van_nhan_vi_van_la_anh() {
 #[test]
 fn loai_chua_doc_duoc_thi_bao_theo_duoi() {
     let mut f = Fixture::new();
-    for (name, ext) in [("setup.exe", "exe"), ("Bao cao.docm", "docm"), ("Bao cao.DOC", "doc"), ("README", "")] {
+    for (name, ext) in [("setup.exe", "exe"), ("Bao cao.docm", "docm"), ("Bao cao.RTF", "rtf"), ("README", "")] {
         match f.rejected(name, b"noi dung") {
             Error::FileTypeUnsupported { ext: e } => assert_eq!(e, ext, "{name}"),
             other => panic!("{name}: cần FileTypeUnsupported, nhận {other:?}"),

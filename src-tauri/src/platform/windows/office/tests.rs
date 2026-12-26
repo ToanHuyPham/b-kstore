@@ -20,6 +20,11 @@ use crate::platform::{OfficeApp, OfficeError, OfficeFormat, OfficePdf};
 
 const ENOUGH: Duration = Duration::from_secs(60);
 
+/// Không kiểm máy in trước, để những test Excel không cần PDF vẫn chạy được trên máy không có máy in.
+fn office() -> ComOffice {
+    ComOffice { needs_printer: false, ..Default::default() }
+}
+
 fn sample(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/mau-office").join(name)
 }
@@ -37,7 +42,7 @@ fn converted(name: &str, format: OfficeFormat) -> String {
 fn converted_file(source: &Path, format: OfficeFormat) -> String {
     let dir = TempDir::new().unwrap();
     let pdf = dir.path().join("layout.pdf");
-    ComOffice::default().export_pdf(source, format, &pdf, ENOUGH).unwrap();
+    office().export_pdf(source, format, &pdf, ENOUGH).unwrap();
     text_of(&pdf)
 }
 
@@ -310,7 +315,7 @@ fn password_is_refused(name: &str, format: OfficeFormat) {
     let dir = TempDir::new().unwrap();
     let pdf = dir.path().join("layout.pdf");
     let start = Instant::now();
-    let result = ComOffice::default().export_pdf(&sample(name), format, &pdf, Duration::from_secs(15));
+    let result = office().export_pdf(&sample(name), format, &pdf, Duration::from_secs(15));
     match result {
         Err(OfficeError::Failed { reason, .. }) if reason.contains("password") => {}
         other => panic!("cần Failed vì password, nhận {other:?} sau {:?}", start.elapsed()),
@@ -404,7 +409,7 @@ fn word_het_gio_thi_chi_tat_tien_trinh_do_app_mo() {
     let pdf = dir.path().join("layout.pdf");
 
     let start = Instant::now();
-    let result = ComOffice::default().export_pdf(&file, OfficeFormat::Docx, &pdf, Duration::from_secs(4));
+    let result = office().export_pdf(&file, OfficeFormat::Docx, &pdf, Duration::from_secs(4));
     let took = start.elapsed();
 
     assert!(matches!(result, Err(OfficeError::TimedOut(OfficeApp::Word))), "{result:?}");
@@ -424,7 +429,7 @@ fn word_het_gio_luc_dang_khoi_dong_thi_van_thoat() {
     let dir = TempDir::new().unwrap();
     let pdf = dir.path().join("layout.pdf");
     let result =
-        ComOffice::default().export_pdf(&sample("word.docx"), OfficeFormat::Docx, &pdf, Duration::from_millis(50));
+        office().export_pdf(&sample("word.docx"), OfficeFormat::Docx, &pdf, Duration::from_millis(50));
     assert!(matches!(result, Err(OfficeError::TimedOut(OfficeApp::Word))), "{result:?}");
     wait_for(30, "Word do app mở đã thoát", || no_new_process(OfficeApp::Word, &before));
     assert!(!pdf.exists());
@@ -450,7 +455,7 @@ fn word_treo_luc_khoi_dong_thi_bi_tat() {
     wait_for(30, "Word của test trước đã thoát", || com_pids(OfficeApp::Word).is_empty());
     let dir = TempDir::new().unwrap();
     let pdf = dir.path().join("layout.pdf");
-    let office = ComOffice::default();
+    let office = office();
     let export = |timeout| office.export_pdf(&sample("word.docx"), OfficeFormat::Docx, &pdf, timeout);
 
     let start = Instant::now();
@@ -483,7 +488,7 @@ fn word_treo_han_khi_giu_file_nguoi_dung_thi_lan_sau_van_chay() {
     let dir = TempDir::new().unwrap();
     let file = long_docx(&dir, 30_000);
     let pdf = dir.path().join("layout.pdf");
-    let office = ComOffice { clean_up_time: Duration::from_secs(2), ..Default::default() };
+    let office = ComOffice { clean_up_time: Duration::from_secs(2), ..office() };
 
     let (first, hung, user) = std::thread::scope(|s| {
         let first = s.spawn(|| office.export_pdf(&file, OfficeFormat::Docx, &pdf, Duration::from_secs(10)));
@@ -532,7 +537,7 @@ fn word_bi_tat_ngang_thi_lan_sau_khong_hien_lai_ban_chep() {
     let dir = TempDir::new().unwrap();
     let file = long_docx(&dir, 30_000);
     let pdf = dir.path().join("layout.pdf");
-    let result = ComOffice::default().export_pdf(&file, OfficeFormat::Docx, &pdf, Duration::from_secs(4));
+    let result = office().export_pdf(&file, OfficeFormat::Docx, &pdf, Duration::from_secs(4));
     assert!(matches!(result, Err(OfficeError::TimedOut(_))), "{result:?}");
 
     let _user = UserFile::open("word.docx", OfficeFormat::Docx);
@@ -648,7 +653,7 @@ fn powerpoint_het_gio_thi_khong_tat_app_nguoi_dung_dang_mo() {
     let pdf = dir.path().join("layout.pdf");
 
     let start = Instant::now();
-    let result = ComOffice::default().export_pdf(&file, OfficeFormat::Pptx, &pdf, Duration::from_millis(1500));
+    let result = office().export_pdf(&file, OfficeFormat::Pptx, &pdf, Duration::from_millis(1500));
     let took = start.elapsed();
 
     assert!(matches!(result, Err(OfficeError::TimedOut(OfficeApp::PowerPoint))), "{result:?}");
@@ -667,7 +672,7 @@ fn user_joins_hidden_word(paragraphs: usize, timeout: Duration) -> Result<(), Of
     let pdf = dir.path().join("layout.pdf");
     let before = com_pids(OfficeApp::Word);
     let (result, user) = std::thread::scope(|s| {
-        let export = s.spawn(|| ComOffice::default().export_pdf(&file, OfficeFormat::Docx, &pdf, timeout));
+        let export = s.spawn(|| office().export_pdf(&file, OfficeFormat::Docx, &pdf, timeout));
         wait_for(10, "Word ẩn đã chạy", || !no_new_process(OfficeApp::Word, &before));
         sleep(Duration::from_millis(200));
         let user = UserFile::start_opening("word.docx", OfficeFormat::Docx);
@@ -705,6 +710,39 @@ fn word_het_gio_thi_khong_dong_file_nguoi_dung_vua_mo() {
     assert!(matches!(result, Err(OfficeError::TimedOut(_))), "{result:?}");
 }
 
+/// Tắt app lúc đang chuyển file: Word ẩn không được chạy tiếp, và lần gọi đang chờ phải trả về ngay.
+#[test]
+#[ignore = "cần Word"]
+fn tat_app_luc_dang_chuyen_thi_word_an_thoat_theo() {
+    let _turn = alone(OfficeApp::Word);
+    let dir = TempDir::new().unwrap();
+    let file = long_docx(&dir, 12_000);
+    let pdf = dir.path().join("layout.pdf");
+    let before = com_pids(OfficeApp::Word);
+    let office = office();
+    std::thread::scope(|s| {
+        let export = s.spawn(|| office.export_pdf(&file, OfficeFormat::Docx, &pdf, ENOUGH));
+        wait_for(10, "Word ẩn đã chạy", || !no_new_process(OfficeApp::Word, &before));
+        let start = Instant::now();
+        office.shutdown();
+        assert!(start.elapsed() < Duration::from_secs(16), "chờ {:?}", start.elapsed());
+        assert!(matches!(export.join().unwrap(), Err(OfficeError::TimedOut(_))));
+    });
+    // Word đã nhận lệnh thoát, chỉ còn chờ nó tắt hẳn.
+    wait_for(5, "Word ẩn đã thoát", || no_new_process(OfficeApp::Word, &before));
+}
+
+#[test]
+#[ignore = "cần Excel, và Windows không có máy in nào"]
+fn excel_khong_co_may_in_thi_bao_ngay_khong_mo_excel() {
+    let _turn = alone(OfficeApp::Excel);
+    let dir = TempDir::new().unwrap();
+    let start = Instant::now();
+    let result = ComOffice::default().export_pdf(&sample("excel.xlsx"), OfficeFormat::Xlsx, &dir.path().join("a.pdf"), ENOUGH);
+    assert!(matches!(result, Err(OfficeError::NoPrinter)), "{result:?}");
+    assert!(start.elapsed() < Duration::from_secs(2));
+}
+
 /// File .xlsx có `rows` dòng, càng nhiều thì Excel mở càng lâu.
 fn long_xlsx(dir: &TempDir, rows: usize) -> PathBuf {
     let file = dir.path().join("dai.xlsx");
@@ -734,7 +772,7 @@ fn excel_het_gio_thi_chi_tat_tien_trinh_do_app_mo() {
     let file = long_xlsx(&dir, 300_000);
 
     let pdf = dir.path().join("layout.pdf");
-    let result = ComOffice::default().export_pdf(&file, OfficeFormat::Xlsx, &pdf, Duration::from_millis(1500));
+    let result = office().export_pdf(&file, OfficeFormat::Xlsx, &pdf, Duration::from_millis(1500));
 
     assert!(matches!(result, Err(OfficeError::TimedOut(OfficeApp::Excel))), "{result:?}");
     wait_for(10, "Excel do app mở đã bị tắt", || no_new_process(OfficeApp::Excel, &before));
@@ -749,7 +787,7 @@ fn powerpoint_het_gio_thi_tat_tien_trinh_do_app_mo() {
     let dir = TempDir::new().unwrap();
     let file = long_pptx(&dir, 2_000);
     let pdf = dir.path().join("layout.pdf");
-    let result = ComOffice::default().export_pdf(&file, OfficeFormat::Pptx, &pdf, Duration::from_millis(2500));
+    let result = office().export_pdf(&file, OfficeFormat::Pptx, &pdf, Duration::from_millis(2500));
     assert!(matches!(result, Err(OfficeError::TimedOut(OfficeApp::PowerPoint))), "{result:?}");
     assert!(com_pids(OfficeApp::PowerPoint).is_empty(), "còn tiến trình PowerPoint do app mở");
 }
@@ -760,7 +798,7 @@ fn leaves_nothing_running(name: &str, format: OfficeFormat) {
     let _turn = alone(app);
     wait_for(30, "Office của test trước đã thoát", || com_pids(app).is_empty());
     let dir = TempDir::new().unwrap();
-    let _ = ComOffice::default().export_pdf(&sample(name), format, &dir.path().join("layout.pdf"), ENOUGH);
+    let _ = office().export_pdf(&sample(name), format, &dir.path().join("layout.pdf"), ENOUGH);
     wait_for(30, "Office do app mở đã thoát", || com_pids(app).is_empty());
 }
 
@@ -797,7 +835,7 @@ fn word_giu_nguyen_cai_dat_cap_nhat_link_cua_nguoi_dung() {
     let before = updates_links();
     let own = com_pids(OfficeApp::Word);
     let dir = TempDir::new().unwrap();
-    ComOffice::default()
+    office()
         .export_pdf(&sample("word.docx"), OfficeFormat::Docx, &dir.path().join("layout.pdf"), ENOUGH)
         .unwrap();
     wait_for(30, "Word đã thoát và lưu cài đặt", || no_new_process(OfficeApp::Word, &own) || com_pids(OfficeApp::Word).is_empty());

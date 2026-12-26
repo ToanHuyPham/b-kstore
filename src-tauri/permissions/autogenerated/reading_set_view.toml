@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-reading-set-view"
+description = "Enables the reading_set_view command without any pre-configured scope."
+commands.allow = ["reading_set_view"]
+
+[[permission]]
+identifier = "deny-reading-set-view"
+description = "Denies the reading_set_view command without any pre-configured scope."
+commands.deny = ["reading_set_view"]

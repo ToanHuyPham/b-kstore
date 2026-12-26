@@ -1,5 +1,5 @@
 /**
- * Kiểm màn hình Đọc PDF trên Edge chạy ẩn (US-15). PDF mẫu được tạo ngay trong file này.
+ * Kiểm màn hình Đọc PDF, slide và Đúng bố cục trên Edge chạy ẩn (US-15, US-16, US-43). PDF mẫu được tạo ngay trong file này.
  * Chạy: npm run build, rồi node scripts/thu-doc-pdf.mjs [thư mục lưu ảnh chụp]
  * Bộ nhớ khi đọc PDF lớn thì đo trên app thật bằng scripts/thu-app-that.mjs.
  */
@@ -66,6 +66,7 @@ function samplePdf() {
   return Buffer.concat(parts);
 }
 
+const WORD = `<!doctype html><html><body>${Array.from({ length: 80 }, (_, i) => `<p data-sourcepos="${i * 10}">Đoạn ${i + 1}</p>`).join('')}</body></html>`;
 const sample = samplePdf();
 const total = sample.length;
 let bytesRead = 0;
@@ -74,9 +75,12 @@ const app = await openApp({
   docs: [
     { id: 1, title: 'Handbook', kind: 'pdf', page_count: 12 },
     { id: 2, title: 'Hỏng', kind: 'pdf', page_count: 3 },
+    { id: 3, title: 'Báo cáo', kind: 'word', modes: ['flow', 'layout'] },
+    { id: 4, title: 'Bài giảng', kind: 'slide', page_count: 12, modes: ['layout'] },
   ],
   // Như Rust: chỉ trả từng đoạn, tối đa 8 MiB.
   bookdoc: (url, req) => {
+    if (url.pathname === '/view/3/index.html') return { type: 'text/html; charset=utf-8', body: WORD };
     const m = /^bytes=(\d+)-(\d+)$/.exec(req.headers.range ?? '');
     if (!m) return { status: 416, type: 'application/json', body: '{}' };
     const size = url.pathname.endsWith('/2') ? 1000 : total;
@@ -285,6 +289,38 @@ async function verify() {
   check('PDF hỏng thì báo', true);
   await sleep(3500);
   check('PDF hỏng không tự thành Đã đọc', (await js(() => JSON.parse(sessionStorage.st).status[2])) === 'reading');
+
+  // Word có hai chế độ, slide chỉ có một
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false });
+  const mode = (name) => js((n) => [...document.querySelectorAll('.modes button')].find((b) => b.textContent === n).click(), name);
+  const checked = () => js(() => document.querySelector('.modes [aria-checked=true]').textContent);
+  await key('ArrowRight', 39, 2);
+  await until('Word ở Dễ đọc', () => document.querySelector('iframe')?.style.visibility === 'visible' && !!document.querySelector('.modes'));
+  check('Word mở ở Dễ đọc', (await checked()) === 'Dễ đọc');
+  await shot('word-de-doc');
+  await mode('Đúng bố cục');
+  await inked(1);
+  check('Đúng bố cục hiện bản PDF, có ô số Trang', (await checked()) === 'Đúng bố cục' && (await js(() => document.querySelector('.page-box').textContent)) === 'Trang/12');
+  await typePage('6');
+  await shot('word-dung-bo-cuc');
+  for (const width of [900, 480]) {
+    await send('Emulation.setDeviceMetricsOverride', { width, height: 820, deviceScaleFactor: 1, mobile: false });
+    await sleep(500);
+    check(`${width} px: có cả nút chế độ xem, thanh trên vẫn không tràn`, await fits());
+    await shot(`word-${width}`);
+  }
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false });
+  await mode('Dễ đọc');
+  await until('Khung đọc', () => document.querySelector('iframe')?.style.visibility === 'visible');
+  check('về Dễ đọc thì bỏ hết phần PDF', await js(() => !document.querySelector('.pdf-page, .page-box')));
+  await mode('Đúng bố cục');
+  await inked(6);
+  check('đổi qua đổi lại vẫn ở Trang 6', (await shownPage()) === 6, await shownPage());
+  await key('ArrowRight', 39, 2);
+  await until('slide', () => document.querySelector('.page-box')?.textContent.startsWith('Slide'));
+  await inked(1);
+  check('slide có ô "Slide 1/12", không có nút chế độ xem', await js(() => document.querySelector('.page-box').textContent === 'Slide/12' && !document.querySelector('.modes')));
+  await shot('slide');
 }
 
 try {

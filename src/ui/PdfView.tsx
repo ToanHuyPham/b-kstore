@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { originalUrl } from './bookdoc';
 import type { OpenedDocument, PdfZoom } from './commands';
 import { Icon } from './icons';
 import { nextZoom } from './read/pageLayout';
@@ -8,6 +7,8 @@ import type { OutlineItem, PdfPages } from './read/pdfPages';
 
 type Props = {
   doc: OpenedDocument;
+  /** File PDF: File gốc, hoặc bản PDF do Office tạo. */
+  url: string;
   zoom: PdfZoom;
   onZoom: (zoom: PdfZoom) => void;
   scroller: { readonly current: HTMLDivElement | null };
@@ -21,25 +22,26 @@ type Props = {
   onError: (message: string) => void;
 };
 
-/** Đọc PDF (US-15): các Trang nối dọc, ô số Trang, phóng to thu nhỏ. Phần vẽ nằm ở `read/pdfPages.ts`. */
+/** Đọc PDF (US-15), slide (US-43) và bản Đúng bố cục (US-16, US-42): các Trang nối dọc, ô số Trang, phóng to thu nhỏ. Phần vẽ nằm ở `read/pdfPages.ts`. */
 export function PdfView(props: Props) {
-  const { doc, zoom, onZoom, scroller, bar } = props;
+  const { doc, url, zoom, onZoom, scroller, bar } = props;
   const root = useRef<HTMLDivElement>(null);
   const pages = useRef<PdfPages | null>(null);
   const [shown, setShown] = useState({ page: doc.position.page_no ?? 1, percent: 100 });
+  const [count, setCount] = useState(1);
   const [drawn, setDrawn] = useState(false);
   const latest = useRef(props);
   latest.current = props;
 
   useEffect(() => {
     let alive = true;
-    const fail = () => alive && latest.current.onError('Không hiện được PDF này. File có thể đã hỏng.');
+    const fail = () => alive && latest.current.onError(doc.kind === 'pdf' ? 'Không hiện được PDF này. File có thể đã hỏng.' : 'Không hiện được bản PDF do Office tạo. File có thể đã hỏng hoặc không còn.');
     // pdf.js nặng nên chỉ nạp khi mở PDF.
     import('./read/pdfPages').then(({ PdfPages }) => {
       if (!alive) return;
       const start = { page: doc.position.page_no ?? 1, ratio: doc.position.ratio ?? 0 };
-      const url = originalUrl(doc.revision_id);
       pages.current = new PdfPages(scroller.current!, root.current!, url, start, latest.current.zoom, {
+        onCount: setCount,
         onDrawn: () => setDrawn(true),
         onOutline: (items) => latest.current.onOutline(items),
         onShown: (page, percent) =>
@@ -56,7 +58,7 @@ export function PdfView(props: Props) {
       pages.current?.destroy();
       pages.current = null;
     };
-  }, [doc, scroller]);
+  }, [doc, url, scroller]);
 
   useEffect(() => pages.current?.setZoom(zoom), [zoom]);
 
@@ -73,7 +75,7 @@ export function PdfView(props: Props) {
       {bar &&
         createPortal(
           <>
-            <PageBox page={shown.page} count={doc.page_count ?? 1} onGo={goTo} />
+            <PageBox unit={doc.kind === 'slide' ? 'Slide' : 'Trang'} page={shown.page} count={count} onGo={goTo} />
             <button
               type="button"
               className="ib"
@@ -103,7 +105,7 @@ export function PdfView(props: Props) {
         )}
       {!drawn && (
         <p className="hint pdf-wait" role="status">
-          Đang mở PDF…
+          {doc.kind === 'pdf' ? 'Đang mở PDF…' : 'Đang mở…'}
         </p>
       )}
       <div className="pdf-pages" ref={root} />
@@ -111,14 +113,14 @@ export function PdfView(props: Props) {
   );
 }
 
-type PageBoxProps = { page: number; count: number; onGo: (page: number) => void };
+type PageBoxProps = { unit: string; page: number; count: number; onGo: (page: number) => void };
 
-/** Ô "Trang 47/60": gõ số rồi Enter để nhảy tới. Số ngoài khoảng, hay bỏ dở, thì trở về số cũ. */
-export function PageBox({ page, count, onGo }: PageBoxProps) {
+/** Ô "Trang 47/60", "Slide 4/18": gõ số rồi Enter để nhảy tới. Số ngoài khoảng, hay bỏ dở, thì trở về số cũ. */
+export function PageBox({ unit, page, count, onGo }: PageBoxProps) {
   const [typed, setTyped] = useState<string | null>(null);
   return (
     <label className="page-box">
-      Trang
+      {unit}
       <input
         type="text"
         inputMode="numeric"

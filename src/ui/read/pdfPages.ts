@@ -22,6 +22,8 @@ const PX_PER_POINT = 96 / 72;
 export type OutlineItem = { text: string; level: number; go: () => void };
 
 type Hooks = {
+  /** Đã mở được file, có bấy nhiêu Trang. */
+  onCount: (pages: number) => void;
   /** Có Trang vừa vẽ xong. */
   onDrawn: () => void;
   onOutline: (items: OutlineItem[]) => void;
@@ -87,6 +89,7 @@ export class PdfPages {
     if (this.destroyed) return source.close();
     this.source = source;
     const { doc } = source;
+    this.hooks.onCount(doc.numPages);
     if (this.at.page > doc.numPages) this.at = { page: doc.numPages, ratio: 0 };
     const page = await doc.getPage(this.at.page);
     if (this.destroyed) return;

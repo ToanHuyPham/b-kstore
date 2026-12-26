@@ -19,6 +19,8 @@ const PATHS = {
   alert: 'M12 4l9 16H3zM12 10v4M12 17h.01',
   dup: 'M8 8h12v12H8zM4 16V4h12',
   minus: 'M5 12h14',
+  flow: 'M4 6h16M4 11h16M4 16h10',
+  page: 'M6 3h9l4 4v14H6zM15 3v4h4M9 12h7M9 16h7',
   text: 'M3 18l5-12 5 12M4.7 14h6.6M14.5 18l3-7 3 7M15.6 15.5h3.8',
 } as const;
 

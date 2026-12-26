@@ -61,6 +61,7 @@ pub fn run() {
             commands::sections_reorder,
             commands::section_delete,
             commands::import_begin,
+            commands::import_layout,
             commands::import_commit,
             commands::import_cancel,
             commands::import_pick,
@@ -70,6 +71,7 @@ pub fn run() {
             commands::sheet_rows,
             commands::reading_save,
             commands::reading_set_status,
+            commands::reading_set_view,
             commands::link_open
         ])
         .build(tauri::generate_context!())
@@ -77,7 +79,9 @@ pub fn run() {
         .run(|app, event| {
             // Tauri thoát thẳng, không drop state. Không đóng ở đây thì mỗi lần tắt để lại library.db-wal.
             if let tauri::RunEvent::Exit = event {
-                app.state::<commands::AppContext>().close_library();
+                let ctx = app.state::<commands::AppContext>();
+                ctx.close_library();
+                ctx.close_office();
             }
         });
 }

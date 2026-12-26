@@ -140,10 +140,14 @@ function memory(pid) {
   return { mb: out, args };
 }
 
-async function addFile(w, sectionId, path, converted = null) {
+async function addFile(w, sectionId, path, converted = null, office = false) {
   const begin = await w.invoke('import_begin', { target: { section_id: sectionId }, paths: [path] });
   const item = begin.value?.items[0];
   if (!item || item.state !== 'ready') return { error: begin.error ?? item?.error ?? item };
+  if (office) {
+    const layout = await w.invoke('import_layout', { item_id: item.item_id });
+    if (!layout.value?.ready) return { error: layout.error ?? layout.value };
+  }
   return w.invoke('import_commit', { item_id: item.item_id, allow_duplicate: false, converted, failure: null });
 }
 
@@ -169,6 +173,10 @@ async function addWord(w, sectionId, path) {
     worker,
   );
   if (converted.error) return converted;
+  // Có Word trên máy thì có thêm Đúng bố cục.
+  const layout = await w.invoke('import_layout', { item_id: item.item_id });
+  if (layout.error) return layout;
+  console.log(`   Đúng bố cục của Word: ${layout.value.ready ? 'có' : layout.value.note}`);
   return w.invoke('import_commit', { item_id: item.item_id, allow_duplicate: false, converted, failure: null });
 }
 
@@ -257,6 +265,11 @@ try {
   }
   const word = await addWord(w, section, join(SAMPLES, 'mau.docx'));
   check('thêm mau.docx qua Web Worker', !word.error, word.error);
+  const OFFICE = join(import.meta.dirname, '../src-tauri/tests/mau-office');
+  const slides = await addFile(w, section, join(OFFICE, 'powerpoint.pptx'), { page_count: 1, texts: [] }, true);
+  check('PowerPoint: thêm được, có bản PDF do Office tạo', !slides.error, slides.error);
+  const oldWord = await addFile(w, section, join(OFFICE, 'word.doc'), { page_count: 1, texts: [] }, true);
+  check('.doc: thêm được, có bản PDF do Office tạo', !oldWord.error, oldWord.error);
   const locked = await addFile(w, section, join(SAMPLES, 'mat-khau.xlsx'));
   check('.xlsx có password bị từ chối', locked.error?.code === 'FILE_PASSWORD', locked);
   check('File gốc nằm trong originals/', readdirSync(join(library, 'originals'), { recursive: true }).length >= 3);
@@ -326,6 +339,14 @@ try {
   await w.until('Word', () => document.querySelector('iframe')?.style.visibility === 'visible' && document.querySelector('iframe').contentDocument?.querySelector('table'));
   await w.until('ảnh trong .docx', () => document.querySelector('iframe').contentDocument.querySelector('img')?.naturalWidth > 0);
   check('Word: tiêu đề, danh sách, bảng, ảnh', await w.js(() => ['h1', 'h2', 'ul', 'ol', 'table', 'img', 'strong', 'em'].every((t) => document.querySelector('iframe').contentDocument.querySelector(t))));
+
+  await w.js(() => [...document.querySelectorAll('.modes button')].find((b) => b.textContent === 'Đúng bố cục').click());
+  await w.until('Đúng bố cục của Word', () => document.querySelectorAll('.pdf-page .textLayer span').length > 5);
+  check('Word: đổi sang Đúng bố cục thì hiện bản PDF do Word tạo', true);
+
+  await openRow('powerpoint');
+  await w.until('slide', () => document.querySelector('.pdf-page')?.textContent.includes('Quyển sách mẫu PowerPoint'));
+  check('PowerPoint: hiện slide, ô "Slide 1/1"', await w.js(() => document.querySelector('.page-box').textContent === 'Slide/1'));
 
   await openRow('Truyện');
   await w.until('EPUB', () => document.querySelector('iframe')?.contentDocument?.body?.textContent.includes('Chữ chương hai') && document.querySelector('iframe').contentDocument.querySelector('img')?.naturalWidth === 40);

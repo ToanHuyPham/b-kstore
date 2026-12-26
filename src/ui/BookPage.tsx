@@ -31,11 +31,11 @@ const KIND_LABEL: Record<string, string> = {
   video: 'Video',
 };
 
-/** Loại file của Tài liệu, ví dụ "PDF, 24 Trang", "Bảng tính, 3 sheet". */
+/** Loại file của Tài liệu, ví dụ "PDF, 24 Trang", "PowerPoint, 18 slide". */
 export function kindLabel(d: Pick<DocumentItem, 'kind' | 'page_count'>): string {
   if (!d.kind) return '';
   const label = KIND_LABEL[d.kind] ?? d.kind;
-  const unit = d.kind === 'pdf' ? 'Trang' : d.kind === 'sheet' ? 'sheet' : null;
+  const unit = { pdf: 'Trang', sheet: 'sheet', slide: 'slide' }[d.kind as string];
   return unit && d.page_count ? `${label}, ${d.page_count} ${unit}` : label;
 }
 
@@ -120,7 +120,7 @@ export function BookPage({ book, onOpen, onEdit, onArrange, onAddFiles, importin
               <div className="drop">
                 <Icon name="plus" />
                 <b>Kéo file vào đây</b>
-                <small>PDF, Word .docx, Excel, CSV, EPUB, Markdown, Text, HTML, ảnh PNG, JPG, WEBP, GIF, SVG, và .zip gồm bài kèm ảnh</small>
+                <small>PDF, Word, Excel, PowerPoint, CSV, EPUB, Markdown, Text, HTML, ảnh PNG, JPG, WEBP, GIF, SVG, và .zip gồm bài kèm ảnh</small>
                 <button type="button" disabled={importing} title={busy} onClick={() => onAddFiles(s.id)}>
                   Chọn file…
                 </button>

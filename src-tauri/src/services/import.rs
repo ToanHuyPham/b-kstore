@@ -15,15 +15,16 @@ use super::books::{MAX_TITLE, ReadStatus};
 use super::archive::{Archive, Limits};
 use super::bundle::Bundle;
 use super::settings::{self, MAX_FILE_MB, MAX_FILES_PER_IMPORT, MAX_SHEET_ROWS, MAX_ZIP_ENTRIES, MIN_FREE_GB};
-use super::{Error, Library, epub, sheet, text, view};
+use super::{Error, Library, epub, layout, sheet, text, view};
 use crate::files::{self, CopyError};
-use crate::platform::{DiskSpace, Region};
+use crate::platform::{DiskSpace, OfficeFormat, Region};
 use crate::store::import::{self as sql, FoundIn, NewRevision, TextPart};
 use crate::store::{Tx, books as books_sql};
 
 /// Đuôi file Thêm file nhận ở bản này. Loại khác thêm ở ticket đọc của loại đó.
 pub const ACCEPTED_EXTENSIONS: &[&str] = &[
-    "pdf", "docx", "xlsx", "xls", "csv", "epub", "md", "txt", "html", "htm", "zip", "png", "jpg", "jpeg", "webp", "gif", "svg",
+    "pdf", "docx", "doc", "xlsx", "xls", "csv", "pptx", "ppt", "epub", "md", "txt", "html", "htm", "zip", "png", "jpg", "jpeg",
+    "webp", "gif", "svg",
 ];
 
 /// Loại file của một bản, như cột `revisions.kind`.
@@ -34,6 +35,8 @@ pub enum Kind {
     Word,
     /// Excel và CSV.
     Sheet,
+    /// PowerPoint.
+    Slide,
     Epub,
     Md,
     Html,
@@ -47,6 +50,7 @@ impl Kind {
             Kind::Pdf => "pdf",
             Kind::Word => "word",
             Kind::Sheet => "sheet",
+            Kind::Slide => "slide",
             Kind::Epub => "epub",
             Kind::Md => "md",
             Kind::Html => "html",
@@ -58,7 +62,8 @@ impl Kind {
     fn from_extension(ext: &str) -> Option<Kind> {
         match ext {
             "pdf" => Some(Kind::Pdf),
-            "docx" => Some(Kind::Word),
+            "docx" | "doc" => Some(Kind::Word),
+            "pptx" | "ppt" => Some(Kind::Slide),
             "xlsx" | "xls" | "csv" => Some(Kind::Sheet),
             "epub" => Some(Kind::Epub),
             "md" => Some(Kind::Md),
@@ -101,6 +106,7 @@ struct StagedFile {
     size: u64,
     kind: Kind,
     is_zip: bool,
+    office: Option<OfficeFormat>,
     ready: Ready,
 }
 
@@ -143,16 +149,34 @@ pub enum ItemState {
 
 /// File đã nhận, chưa ghi vào Thư viện.
 #[derive(Debug)]
-struct Pending {
+pub(super) struct Pending {
     section_id: i64,
-    tmp: PathBuf,
+    pub(super) tmp: PathBuf,
     hash: String,
     size: u64,
     kind: Kind,
     is_zip: bool,
     file_name: String,
     duplicate: bool,
+    /// Loại file Office, để nhờ Office tạo bản PDF.
+    pub(super) office: Option<OfficeFormat>,
+    /// Đã có `layout.pdf` trong thư mục Bản đọc.
+    pub(super) layout: bool,
     ready: Ready,
+}
+
+impl Pending {
+    /// Thư mục Bản đọc trong `tmp/`, chưa có thì tạo.
+    pub(super) fn view_dir(&mut self, library_dir: &Path) -> Result<PathBuf, Error> {
+        if self.ready.view.is_none() {
+            self.ready.view = Some(files::new_view_dir(library_dir)?);
+        }
+        Ok(self.ready.view.clone().expect("vừa tạo"))
+    }
+
+    pub(super) fn ready_view(&self) -> Option<&Path> {
+        self.ready.view.as_deref()
+    }
 }
 
 /// Các file đang thêm của Thư viện đang mở. Mất khi tắt app; file trong `tmp/` được dọn lần mở sau.
@@ -270,6 +294,8 @@ impl Library {
                     is_zip: f.is_zip,
                     file_name: file_name.clone(),
                     duplicate: !matches!(state, ItemState::Ready),
+                    office: f.office,
+                    layout: false,
                     ready: f.ready,
                 },
             );
@@ -300,7 +326,7 @@ impl Library {
         if let Some(done) = self.imports.done.get(item_id) {
             return Ok(done.clone());
         }
-        let p = self.imports.pending.get(item_id).ok_or_else(|| Error::ImportItemInvalid(item_id.to_owned()))?;
+        let p = self.pending(item_id)?;
         if let Some(f) = failure {
             self.import_cancel(&[item_id.to_owned()]);
             return Err(match f {
@@ -316,6 +342,13 @@ impl Library {
         let mut word = None;
         match p.kind {
             Kind::Pdf => (content.page_count, content.texts) = pdf_texts(converted)?,
+            // Chỉ đọc bằng bản PDF, nên số Trang và chữ cũng lấy từ đó.
+            _ if layout::only_layout(p.office) => {
+                if !p.layout {
+                    return Err(Error::ConvertedInvalid("chưa có bản PDF của Office"));
+                }
+                (content.page_count, content.texts) = pdf_texts(converted)?;
+            }
             Kind::Word => {
                 let html = converted.and_then(|c| c.html.as_deref()).ok_or(Error::ConvertedInvalid("Word cần HTML"))?;
                 let mut v = view::word_view(&p.tmp, html)?;
@@ -333,13 +366,10 @@ impl Library {
         if let Some(ready) = p.ready.content.take() {
             content = ready;
         }
-        let result = match word.map(|html| self.save_word_view(&html)).transpose() {
-            Ok(dir) => {
-                p.ready.view = dir.or(p.ready.view);
-                self.write_document(&p, &content)
-            }
-            Err(e) => Err(e),
-        };
+        let saved = word.map_or(Ok(()), |html| {
+            Ok(files::write_new(&p.view_dir(&self.path)?.join(view::FILE), html.as_bytes())?)
+        });
+        let result = saved.and_then(|()| self.write_document(&p, &content));
         if result.is_err() {
             // File trong tmp/ có thể đã chuyển đi rồi; còn lại thì bỏ.
             let _ = files::remove(&p.tmp);
@@ -351,11 +381,13 @@ impl Library {
         Ok(done)
     }
 
-    /// Ghi Bản đọc của Word vào một thư mục mới trong `tmp/`.
-    fn save_word_view(&self, html: &str) -> Result<PathBuf, Error> {
-        let dir = files::new_view_dir(&self.path)?;
-        files::write_new(&dir.join(view::FILE), html.as_bytes())?;
-        Ok(dir)
+    /// File đã nhận, chưa ghi.
+    pub(super) fn pending(&self, item_id: &str) -> Result<&Pending, Error> {
+        self.imports.pending.get(item_id).ok_or_else(|| Error::ImportItemInvalid(item_id.to_owned()))
+    }
+
+    pub(super) fn pending_mut(&mut self, item_id: &str) -> Result<&mut Pending, Error> {
+        self.imports.pending.get_mut(item_id).ok_or_else(|| Error::ImportItemInvalid(item_id.to_owned()))
     }
 
     /// Chuyển file sang `originals/`, rồi ghi Tài liệu, bản file, chữ và Bản đọc trong một giao dịch.
@@ -412,7 +444,6 @@ impl Library {
         let mime = match r.kind.as_str() {
             _ if r.is_zip => "application/zip",
             "pdf" => kind_mime(Kind::Pdf),
-            "word" | "sheet" | "epub" => "application/octet-stream",
             "md" => kind_mime(Kind::Md),
             "html" => kind_mime(Kind::Html),
             "txt" => kind_mime(Kind::Txt),
@@ -515,7 +546,8 @@ fn stage_file(plan: &StagePlan, path: &Path) -> Result<StagedFile, Error> {
         check_text(kind, &ext, &bytes).map_err(discard)?;
     }
     let ready = prepare(plan, kind, &ext, &copied.path).map_err(discard)?;
-    Ok(StagedFile { tmp: copied.path, hash: copied.sha256, size: copied.len, kind, is_zip, ready })
+    let office = OfficeFormat::from_extension(&ext);
+    Ok(StagedFile { tmp: copied.path, hash: copied.sha256, size: copied.len, kind, is_zip, office, ready })
 }
 
 /// Giới hạn của gói .docx, .xlsx, .epub sau khi bung.
@@ -524,7 +556,10 @@ const PACKAGE_LIMITS: Limits = Limits { max_files: 50_000, max_bytes: GIB };
 /// Kiểm kỹ .docx, .xlsx, .xls, .csv, .epub, và đọc luôn nội dung của bảng tính và EPUB.
 fn prepare(plan: &StagePlan, kind: Kind, ext: &str, path: &Path) -> Result<Ready, Error> {
     match kind {
+        Kind::Word if ext == "doc" => check_old_office(path, "WordDocument", "Word").map(|()| Ready::default()),
+        Kind::Slide if ext == "ppt" => check_old_office(path, "PowerPoint Document", "PowerPoint").map(|()| Ready::default()),
         Kind::Word => check_office(path, "wordprocessingml.document", "Word").map(|()| Ready::default()),
+        Kind::Slide => check_office(path, "presentationml.presentation", "PowerPoint").map(|()| Ready::default()),
         Kind::Epub => {
             let mut v = epub::epub_view(path, Some(PACKAGE_LIMITS))?;
             v.html.clear();
@@ -570,7 +605,31 @@ fn check_office(path: &Path, kind: &str, name: &'static str) -> Result<(), Error
     if types.contains(&format!("{kind}.main+xml")) { Ok(()) } else { Err(mismatch()) }
 }
 
-/// Chữ ký của file Office kiểu cũ (.doc, .xls).
+/// Kiểm .doc, .ppt: có luồng `stream` của đúng app đó, và không có password.
+fn check_old_office(path: &Path, stream: &str, name: &'static str) -> Result<(), Error> {
+    let file = std::fs::File::open(path).map_err(|e| Error::Io { path: path.to_owned(), reason: e.to_string() })?;
+    let mut package = cfb::CompoundFile::open(file).map_err(|_| Error::FileCorrupt)?;
+    if package.exists("EncryptedPackage") {
+        return Err(Error::FilePassword);
+    }
+    if !package.is_stream(stream) {
+        return Err(Error::FileTypeMismatch { expected: name });
+    }
+    let mut start = |stream: &str, len: usize| -> Option<Vec<u8>> {
+        let mut bytes = vec![0; len];
+        std::io::Read::read_exact(&mut package.open_stream(stream).ok()?, &mut bytes).ok()?;
+        Some(bytes)
+    };
+    let locked = match name {
+        // Bit fEncrypted trong phần đầu của luồng WordDocument (MS-DOC, FibBase).
+        "Word" => start(stream, 12).ok_or(Error::FileCorrupt)?[11] & 1 == 1,
+        // Dấu hiệu file có password trong luồng Current User (MS-PPT, CurrentUserAtom).
+        _ => start("Current User", 16).ok_or(Error::FileCorrupt)?[12..] == 0xF3D1_C4DF_u32.to_le_bytes(),
+    };
+    if locked { Err(Error::FilePassword) } else { Ok(()) }
+}
+
+/// Chữ ký của file Office kiểu cũ (.doc, .xls, .ppt).
 const OLE: &[u8] = b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1";
 
 impl From<view::View> for Content {
@@ -598,6 +657,7 @@ fn expected_name(kind: Kind, ext: &str) -> &'static str {
         (Kind::Word, _) => "Word",
         (Kind::Sheet, "csv") => "file CSV",
         (Kind::Sheet, _) => "Excel",
+        (Kind::Slide, _) => "PowerPoint",
         (Kind::Epub, _) => "EPUB",
         (Kind::Md, _) => "Markdown",
         (Kind::Html, _) => "HTML",
@@ -614,7 +674,8 @@ fn check_head(kind: Kind, ext: &str, head: &[u8]) -> Result<(), Error> {
         (Kind::Pdf, _) => head[..head.len().min(1024)].windows(5).any(|w| w == b"%PDF-"),
         (Kind::Image, "svg") => true,
         (Kind::Image, _) => raster_mime(head).is_some(),
-        (Kind::Word, _) | (Kind::Sheet, "xlsx") => head.starts_with(b"PK\x03\x04") || head.starts_with(OLE),
+        (Kind::Word, "doc") | (Kind::Slide, "ppt") => head.starts_with(OLE),
+        (Kind::Word | Kind::Slide, _) | (Kind::Sheet, "xlsx") => head.starts_with(b"PK\x03\x04") || head.starts_with(OLE),
         (Kind::Sheet, "xls") => head.starts_with(OLE),
         (Kind::Epub, _) => head.starts_with(b"PK\x03\x04"),
         (Kind::Md | Kind::Txt | Kind::Html | Kind::Sheet, _) => true,
@@ -696,7 +757,7 @@ fn kind_mime(kind: Kind) -> &'static str {
         Kind::Txt => "text/plain; charset=utf-8",
         // File lạ: để trình duyệt không bao giờ coi đây là một trang web. Bản đọc đi qua bookdoc://view/.
         Kind::Html => "text/plain; charset=utf-8",
-        Kind::Word | Kind::Sheet | Kind::Epub | Kind::Image => "application/octet-stream",
+        Kind::Word | Kind::Sheet | Kind::Slide | Kind::Epub | Kind::Image => "application/octet-stream",
     }
 }
 
@@ -761,6 +822,7 @@ fn insert_document(tx: &Tx<'_>, p: &Pending, content: &Content) -> Result<(Impor
         is_zip: p.is_zip,
         page_count: content.page_count,
         has_text,
+        has_layout: p.layout,
         had_script: content.had_script,
         missing_images: &serde_json::to_string(&content.missing_images).expect("danh sách chữ luôn đổi được ra JSON"),
     };

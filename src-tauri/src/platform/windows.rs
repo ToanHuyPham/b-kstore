@@ -17,7 +17,7 @@ pub fn platform() -> Platform {
     Platform {
         backdrop: Box::new(Mica { applied: AtomicBool::new(false) }),
         config: Box::new(AppData),
-        office: Box::new(office::ComOffice::default()),
+        office: std::sync::Arc::new(office::ComOffice::default()),
         lock: Box::new(ExclusiveFile),
         cloud: Box::new(OneDrive),
         disk: std::sync::Arc::new(Volume),

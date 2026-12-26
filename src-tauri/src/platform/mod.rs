@@ -37,7 +37,6 @@ pub enum OfficeApp {
 }
 
 /// Loại file Office mà app nhận. Không có loại chứa macro theo đuôi (.docm, .xlsm, .pptm).
-#[cfg_attr(not(test), expect(dead_code, reason = "ticket 15 dùng khi thêm file Office"))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OfficeFormat {
     Docx,
@@ -55,6 +54,12 @@ impl OfficeFormat {
             OfficeFormat::Xlsx | OfficeFormat::Xls => OfficeApp::Excel,
             OfficeFormat::Pptx | OfficeFormat::Ppt => OfficeApp::PowerPoint,
         }
+    }
+
+    /// Theo đuôi file viết thường. `None` khi không phải file Office mà app nhận.
+    pub fn from_extension(ext: &str) -> Option<Self> {
+        use OfficeFormat::*;
+        [Docx, Doc, Xlsx, Xls, Pptx, Ppt].into_iter().find(|f| f.extension() == ext)
     }
 
     /// Đuôi file, không có dấu chấm.
@@ -75,6 +80,9 @@ pub enum OfficeError {
     /// Máy không có app Office cần dùng.
     #[error("máy không có {0:?}")]
     NotInstalled(OfficeApp),
+    /// Excel chỉ tạo được PDF khi hệ điều hành có ít nhất một máy in, kể cả máy in ảo.
+    #[error("hệ điều hành không có máy in nào")]
+    NoPrinter,
     /// Quá giờ. Việc đã dừng, file người dùng đang mở trong Office không bị ảnh hưởng.
     #[error("{0:?} chưa làm xong trong thời gian cho phép")]
     TimedOut(OfficeApp),
@@ -96,7 +104,6 @@ pub trait OfficePdf: Send + Sync {
     ///
     /// `pdf` phải là đường dẫn tuyệt đối, nằm trong `tmp/` của thư viện; xong thì nơi gọi chuyển nó về chỗ
     /// chính thức. Có lỗi thì không để lại `pdf` dở dang, nhưng app bị tắt ngang thì bản chép tạm còn lại cạnh `pdf`.
-    #[cfg_attr(not(test), expect(dead_code, reason = "ticket 15 dùng khi thêm file Office"))]
     fn export_pdf(
         &self,
         source: &Path,
@@ -104,6 +111,10 @@ pub trait OfficePdf: Send + Sync {
         pdf: &Path,
         timeout: Duration,
     ) -> Result<(), OfficeError>;
+
+    /// App sắp tắt: dừng file đang chuyển, chờ Office do app mở thoát, tối đa khoảng 15 giây.
+    /// Không gọi thì Office ẩn còn chạy tiếp sau khi app tắt.
+    fn shutdown(&self);
 }
 
 pub trait LibraryLock: Send + Sync {
@@ -156,8 +167,7 @@ pub trait RegionFormat: Send + Sync {
 pub struct Platform {
     pub backdrop: Box<dyn WindowBackdrop>,
     pub config: Box<dyn ConfigDir>,
-    #[expect(dead_code, reason = "ticket 15 dùng khi thêm file Office")]
-    pub office: Box<dyn OfficePdf>,
+    pub office: std::sync::Arc<dyn OfficePdf>,
     pub lock: Box<dyn LibraryLock>,
     pub cloud: Box<dyn CloudFolders>,
     pub disk: std::sync::Arc<dyn DiskSpace>,

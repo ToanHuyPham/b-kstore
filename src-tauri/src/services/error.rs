@@ -1,5 +1,7 @@
 use std::path::PathBuf;
 
+use crate::platform::OfficeApp;
+
 /// Lỗi của services. `commands` đổi mỗi lỗi thành mã và câu báo cho người dùng.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -67,6 +69,14 @@ pub enum Error {
     /// Nội dung không khớp đuôi. `expected` là tên loại theo đuôi, ví dụ "PDF".
     #[error("file này không phải {expected}")]
     FileTypeMismatch { expected: &'static str },
+    /// Loại này chỉ đọc được qua Office mà máy không có app đó.
+    #[error("cần {app:?} để thêm file .{ext}")]
+    OfficeRequired { app: OfficeApp, ext: &'static str },
+    #[error("{0:?} không chuyển được file")]
+    OfficeFailed(OfficeApp),
+    /// Tài liệu không có chế độ xem này.
+    #[error("Tài liệu không có chế độ xem này")]
+    ViewModeInvalid,
     #[error("file nặng {size_mb} MB, tối đa {max_mb} MB")]
     FileTooLarge { size_mb: u64, max_mb: u64 },
     #[error("file không có nội dung")]

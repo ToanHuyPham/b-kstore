@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::platform::OfficeApp;
 use crate::services;
 
 /// Lỗi trả cho giao diện, dạng `{code, message, details}` của spec.
@@ -43,6 +44,8 @@ pub enum ErrorCode {
     FilePassword,
     FileCorrupt,
     FileDrm,
+    OfficeRequired,
+    OfficeFailed,
     ZipContentInvalid,
     ZipTooLarge,
     FileUnreadable,
@@ -50,6 +53,15 @@ pub enum ErrorCode {
     DuplicateFile,
     ImportItemInvalid,
     LinkBlocked,
+}
+
+/// Tên app Office trong câu báo.
+pub(super) fn app_name(app: OfficeApp) -> &'static str {
+    match app {
+        OfficeApp::Word => "Word",
+        OfficeApp::Excel => "Excel",
+        OfficeApp::PowerPoint => "PowerPoint",
+    }
 }
 
 impl ApiError {
@@ -248,6 +260,11 @@ impl From<services::Error> for ApiError {
             E::FileEmpty => plain(C::FileEmpty, "File không có nội dung."),
             E::FilePassword => plain(C::FilePassword, "File này có password. Hãy bỏ password rồi thêm lại."),
             E::FileDrm => plain(C::FileDrm, "File EPUB này có khóa bản quyền, app không mở được."),
+            E::OfficeRequired { app, ext } => {
+                plain(C::OfficeRequired, &format!("Cần cài {} trên máy này để thêm file .{ext}.", app_name(app)))
+            }
+            E::OfficeFailed(app) => plain(C::OfficeFailed, &format!("{} không chuyển được file này.", app_name(app))),
+            E::ViewModeInvalid => plain(C::ValidationError, "Tài liệu này không có chế độ xem đó."),
             E::FileCorrupt => plain(C::FileCorrupt, "Không mở được file, có thể file đã hỏng."),
             E::ZipContentInvalid => plain(C::ZipContentInvalid, "File .zip phải có đúng một file .md hoặc .html."),
             E::ZipTooLarge { max_files, max_mb } => ApiError {
@@ -389,6 +406,12 @@ mod tests {
             (E::FileEmpty, "FILE_EMPTY", "File không có nội dung."),
             (E::FilePassword, "FILE_PASSWORD", "File này có password. Hãy bỏ password rồi thêm lại."),
             (E::FileDrm, "FILE_DRM", "File EPUB này có khóa bản quyền, app không mở được."),
+            (
+                E::OfficeRequired { app: OfficeApp::PowerPoint, ext: "pptx" },
+                "OFFICE_REQUIRED",
+                "Cần cài PowerPoint trên máy này để thêm file .pptx.",
+            ),
+            (E::OfficeFailed(OfficeApp::Word), "OFFICE_FAILED", "Word không chuyển được file này."),
             (E::FileCorrupt, "FILE_CORRUPT", "Không mở được file, có thể file đã hỏng."),
             (
                 E::FileUnreadable { reason: "sharing violation".into() },

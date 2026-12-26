@@ -7,6 +7,7 @@ mod epub;
 mod error;
 mod html;
 pub mod import;
+pub mod layout;
 mod library;
 mod numfmt;
 pub mod reader;

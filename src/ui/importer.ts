@@ -1,11 +1,12 @@
 /**
  * Một lượt Thêm file (US-09, US-10, US-11, US-13): chạy từng file một, file lỗi không kéo theo file khác.
- * Mỗi file: `import_begin` (Rust kiểm, chép vào tmp/), PDF thì pdf.js đọc số Trang và chữ, Word thì mammoth.js đổi sang HTML, rồi `import_commit`.
+ * Mỗi file: `import_begin` (Rust kiểm, chép vào tmp/), PDF thì pdf.js đọc số Trang và chữ, Word thì mammoth.js đổi sang HTML,
+ * file Office thì nhờ Office tạo bản PDF (US-46), rồi `import_commit`.
  * Gặp file trùng thì dừng chờ người dùng chọn Vẫn thêm hay Bỏ qua, để thứ tự trong Mục giữ đúng thứ tự tên.
  */
 import type { ApiError } from './api';
-import { importUrl } from './bookdoc';
-import { importBegin, importCancel, importCommit, type ConvertFailure, type Converted } from './commands';
+import { importLayoutUrl, importUrl } from './bookdoc';
+import { importBegin, importCancel, importCommit, importLayout, type ConvertFailure, type Converted, type DocKind } from './commands';
 
 export type RowState = 'wait' | 'run' | 'ok' | 'dup' | 'skip' | 'bad';
 
@@ -41,6 +42,8 @@ async function readDocx(url: string): Promise<Converted> {
   const { readWord } = await import('../convert/word');
   return readWord(url);
 }
+
+const OFFICE_APP: Partial<Record<DocKind, string>> = { word: 'Word', sheet: 'Excel', slide: 'PowerPoint' };
 
 const collator = new Intl.Collator('vi', { numeric: true, sensitivity: 'base' });
 
@@ -118,15 +121,30 @@ export class ImportRun {
       }
       let converted: Converted | null = null;
       let failure: ConvertFailure | null = null;
-      const read = item.kind === 'pdf' ? readPdf : item.kind === 'word' ? readDocx : null;
-      if (read) {
-        this.row(r, 'run', item.kind === 'pdf' ? 'Đang đọc PDF…' : 'Đang đọc Word…');
+      const read = async (reader: (url: string) => Promise<Converted>, url: string) => {
         try {
-          converted = await read(importUrl(itemId));
+          converted = await reader(url);
         } catch (e) {
           // PdfUnreadable cho biết lý do; lỗi khác cũng coi như không mở được file.
           failure = (e as { reason?: unknown }).reason === 'password' ? 'password' : 'corrupt';
         }
+      };
+      // PowerPoint và .doc chỉ đọc bằng bản PDF, nên số Trang và chữ lấy từ bản đó.
+      const onlyLayout = item.kind === 'slide' || /\.doc$/i.test(item.file_name);
+      if (item.kind === 'pdf') {
+        this.row(r, 'run', 'Đang đọc PDF…');
+        await read(readPdf, importUrl(itemId));
+      } else if (item.kind === 'word' && !onlyLayout) {
+        this.row(r, 'run', 'Đang đọc Word…');
+        await read(readDocx, importUrl(itemId));
+      }
+      const app = item.kind && OFFICE_APP[item.kind];
+      let note = '';
+      if (app && !failure && !this.state.stopping) {
+        if (!/\.csv$/i.test(item.file_name)) this.row(r, 'run', `Đang nhờ ${app} tạo bản Đúng bố cục…`);
+        const layout = await importLayout(itemId);
+        if (layout.note) note = ` ${layout.note}`;
+        if (onlyLayout) await read(readPdf, importLayoutUrl(itemId));
       }
       if (this.state.stopping && !failure) {
         await importCancel([itemId]);
@@ -134,7 +152,7 @@ export class ImportRun {
         return false;
       }
       const { missing_images } = await importCommit(itemId, allow, converted, failure);
-      this.row(r, 'ok', (allow ? 'Đã thêm. Trên đĩa vẫn một File gốc.' : 'Đã thêm.') + missingNote(missing_images));
+      this.row(r, 'ok', (allow ? 'Đã thêm. Trên đĩa vẫn một File gốc.' : 'Đã thêm.') + missingNote(missing_images) + note);
       this.hooks.onAdded();
       return false;
     } catch (e) {

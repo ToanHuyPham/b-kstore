@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
 import { App } from './App';
-import type { BookDetail, DocKind, Position, ReadStatus, Settings, SheetInfo } from './commands';
+import type { BookDetail, DocKind, Position, ReadStatus, Settings, SheetInfo, ViewMode } from './commands';
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),
@@ -33,14 +33,16 @@ const frameProps = () => frame.props as FrameProps;
 
 /** PdfPages giả: vẽ thật cần trình duyệt thật, xem scripts/thu-doc-pdf.mjs. */
 type Hooks = Record<'onDrawn' | 'onError', () => void> & {
+  onCount: (pages: number) => void;
   onShown: (page: number, percent: number) => void;
   onMoved: (page: number, ratio: number) => void;
 };
-const pdf = vi.hoisted(() => ({ hooks: null as unknown, start: null as unknown, went: [] as number[], zooms: [] as unknown[], destroyed: 0 }));
+const pdf = vi.hoisted(() => ({ hooks: null as unknown, start: null as unknown, url: '', count: 60, went: [] as number[], zooms: [] as unknown[], destroyed: 0 }));
 vi.mock('./read/pdfPages', () => ({
   PdfPages: class {
-    constructor(_box: unknown, _root: unknown, _url: string, start: unknown, zoom: unknown, hooks: Hooks) {
-      Object.assign(pdf, { hooks, start, went: [], zooms: [zoom] });
+    constructor(_box: unknown, _root: unknown, url: string, start: unknown, zoom: unknown, hooks: Hooks) {
+      Object.assign(pdf, { hooks, start, url, went: [], zooms: [zoom] });
+      hooks.onCount(pdf.count);
       hooks.onDrawn();
     }
     goTo(page: number) {
@@ -55,7 +57,7 @@ vi.mock('./read/pdfPages', () => ({
   },
 }));
 
-type Doc = { id: number; title: string; kind: DocKind; status: ReadStatus; position: Position; damaged?: boolean; has_text?: boolean; page_count?: number; sheets?: SheetInfo[] };
+type Doc = { id: number; title: string; kind: DocKind; status: ReadStatus; position: Position; damaged?: boolean; has_text?: boolean; page_count?: number; sheets?: SheetInfo[]; modes?: ViewMode[]; view_mode?: ViewMode };
 type Args = Record<string, unknown>;
 
 /** Rust giả: một Sách, hai Mục có Tài liệu và một Mục trống ở giữa. */
@@ -65,7 +67,7 @@ function fakeRust() {
     sections: [
       { id: 10, title: 'Cơ bản', docs: [doc(1, 'Tóm tắt', 'md'), doc(2, 'Sơ đồ', 'image')] },
       { id: 11, title: 'Trống', docs: [] as Doc[] },
-      { id: 12, title: 'Nâng cao', docs: [doc(3, 'Truyện', 'slide')] },
+      { id: 12, title: 'Nâng cao', docs: [doc(3, 'Truyện', 'audio')] },
     ],
     settings: { books_sort: 'recent', theme: 'system', font_size: 18, pdf_zoom: 'fit-page' } as Settings,
     last: null as number | null,
@@ -132,6 +134,8 @@ function fakeRust() {
         next: near(all[i + 1]),
         damaged: d.damaged ?? false,
         sheets: d.sheets ?? [],
+        modes: d.modes ?? [],
+        view_mode: d.view_mode ?? d.modes?.[0] ?? null,
       };
     },
     sheet_rows: (a) =>
@@ -144,6 +148,10 @@ function fakeRust() {
       if (a.position) d.position = a.position as Position;
       if (a.finished) d.status = 'done';
       return d.status;
+    },
+    reading_set_view: (a) => {
+      find(a.document_id).view_mode = a.mode as ViewMode;
+      return null;
     },
     reading_set_status: (a) => (find(a.document_id).status = a.status as ReadStatus),
     link_open: (a) => {
@@ -228,7 +236,7 @@ describe('Đọc', () => {
     await vi.waitFor(() => expect(crumb()).toContain('Sơ đồ'));
     fireEvent.click(await (await ends()).findByRole('button', { name: /Tiếp ?Truyện/ }));
     await vi.waitFor(() => expect(crumb()).toContain('Truyện'));
-    expect(await screen.findByText('Bản này chưa đọc được PowerPoint.')).toBeTruthy();
+    expect(await screen.findByText('Bản này chưa đọc được Âm thanh.')).toBeTruthy();
     vi.useFakeTimers();
     scrollTo(1500, 2000);
     await act(() => vi.advanceTimersByTimeAsync(5000));
@@ -281,6 +289,55 @@ describe('Đọc', () => {
     expect(screen.queryByRole('radiogroup')).toBeNull();
     await key('ArrowRight');
     await vi.waitFor(() => expect(crumb()).toContain('Sơ đồ'));
+  });
+
+  describe('Đúng bố cục và slide (US-16, US-42, US-43)', () => {
+    const mode = (name: string) => screen.findByRole('radio', { name });
+
+    it('Word đổi qua lại giữa Dễ đọc và Đúng bố cục, nhớ chế độ và chỗ của từng chế độ', async () => {
+      const { find } = fakeRust();
+      Object.assign(find(3), { title: 'Báo cáo', kind: 'word', modes: ['flow', 'layout'], position: { char_offset: 40, page_no: 2, ratio: 0.5 } });
+      await read('Báo cáo');
+      expect((await screen.findByTestId('frame')).textContent).toBe('Bản đọc');
+      expect((await mode('Dễ đọc')).getAttribute('aria-checked')).toBe('true');
+
+      pdf.hooks = null;
+      fireEvent.click(await mode('Đúng bố cục'));
+      await vi.waitFor(() => expect(pdf.hooks).not.toBeNull());
+      expect([pdf.url, pdf.start]).toEqual(['http://bookdoc.localhost/layout/83', { page: 2, ratio: 0.5 }]);
+      expect(find(3).view_mode).toBe('layout');
+      expect(screen.queryByTestId('frame')).toBeNull();
+      expect((await screen.findByRole('textbox', { name: /Trang/ })).closest('label')!.textContent).toContain('/60');
+
+      act(() => (pdf.hooks as Hooks).onMoved(7, 0.1));
+      fireEvent.click(await mode('Dễ đọc'));
+      expect(await screen.findByTestId('frame')).toBeTruthy();
+      expect(find(3).position).toEqual({ page_no: 7, ratio: 0.1 });
+      fireEvent.click(await mode('Đúng bố cục'));
+      await vi.waitFor(() => expect(pdf.start).toEqual({ page: 7, ratio: 0.1 }));
+    });
+
+    it('bảng tính sang Đúng bố cục thì không lấy thứ tự sheet làm số Trang', async () => {
+      const { find } = fakeRust();
+      const sheets = [1, 2].map((n) => ({ name: `T${n}`, rows: 3, widths: [5], truncated: false }));
+      Object.assign(find(3), { title: 'Chi tiêu', kind: 'sheet', sheets, modes: ['flow', 'layout'], position: { page_no: 2, ratio: 0.5 } });
+      await read('Chi tiêu');
+      await screen.findByText('S2 dòng 1');
+      fireEvent.click(await mode('Đúng bố cục'));
+      await vi.waitFor(() => expect(pdf.start).toEqual({ page: 1, ratio: 0 }));
+    });
+
+    it('slide có ô "Slide 4/18", không có nút đổi chế độ; .docx chỉ có Dễ đọc thì cũng không', async () => {
+      const { find } = fakeRust();
+      Object.assign(find(3), { title: 'Bài giảng', kind: 'slide', page_count: 18, modes: ['layout'], position: { page_no: 4 } });
+      pdf.count = 18;
+      await read('Bài giảng');
+      const box = (await screen.findByRole('textbox', { name: /Slide/ })) as HTMLInputElement;
+      pdf.count = 60;
+      expect(box.value + box.closest('label')!.textContent).toBe('4Slide/18');
+      expect(screen.queryByRole('radiogroup', { name: 'Chế độ xem' })).toBeNull();
+      expect(screen.getByRole('complementary').textContent).toContain('PowerPoint, 18 slide');
+    });
   });
 
   describe('Bảng tính (US-42)', () => {

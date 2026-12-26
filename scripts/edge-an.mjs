@@ -42,7 +42,8 @@ function fakeTauri(docs) {
       return {
         ...docs[i], book_id: 1, book_title: 'Học Docker', section_title: 'Cơ bản', revision_id: docs[i].id, file_name: 'a', page_count: docs[i].page_count ?? null,
         size_bytes: 1000, added_at: '2026-12-25T00:00:00Z', status: st.status[a.document_id], position: st.pos[a.document_id] ?? {},
-        had_script: docs[i].had_script ?? false, previous: near(docs[i - 1]), next: near(docs[i + 1]), damaged: false, sheets: docs[i].sheets ?? [],
+        had_script: docs[i].had_script ?? false, previous: near(docs[i - 1]), next: near(docs[i + 1]), damaged: false, sheets: docs[i].sheets ?? [], modes: docs[i].modes ?? [],
+        view_mode: st.view?.[a.document_id] ?? docs[i].modes?.[0] ?? null,
       };
     },
     reading_save: (st, a) => {
@@ -58,6 +59,7 @@ function fakeTauri(docs) {
         return widths.map((_, c) => (r === 1 ? [c, `Cột ${c + 1}`, false] : c === 0 ? [c, `S${a.sheet} dòng ${r}`, false] : [c, `${r}.${c + 1}`, true]));
       });
     },
+    reading_set_view: (st, a) => void ((st.view ??= {})[a.document_id] = a.mode),
     link_open: () => null,
   };
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };

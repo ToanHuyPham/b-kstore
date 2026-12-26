@@ -8,6 +8,7 @@ use super::books::ReadStatus;
 use super::archive::Archive;
 use super::bundle::Bundle;
 use super::import::{self, Kind};
+use super::layout::{self, ViewMode};
 use super::settings::{self, MAX_SHEET_ROWS};
 use super::sheet::{self, Cell, SheetInfo};
 use super::{Error, Library, view};
@@ -79,6 +80,10 @@ pub struct OpenedDocument {
     pub damaged: bool,
     /// Các sheet của bảng tính. Loại khác thì trống.
     pub sheets: Vec<SheetInfo>,
+    /// Các chế độ xem của Word, Excel, PowerPoint. Loại khác thì trống.
+    pub modes: Vec<ViewMode>,
+    /// Chế độ đang dùng.
+    pub view_mode: Option<ViewMode>,
 }
 
 impl Library {
@@ -101,6 +106,7 @@ impl Library {
         } else {
             Vec::new()
         };
+        let modes = layout::view_modes(&row.kind, &row.file_name, row.has_layout);
         let p = row.position;
         Ok(OpenedDocument {
             id,
@@ -121,6 +127,8 @@ impl Library {
             next: neighbor(at.checked_add(1)),
             damaged,
             sheets,
+            view_mode: layout::current_mode(&modes, row.view_mode.as_deref()),
+            modes,
         })
     }
 
@@ -227,7 +235,7 @@ fn checked(p: Position) -> Result<sql::Position, Error> {
 }
 
 /// Tài liệu đang dùng: không có thì `DocumentNotFound`, nằm trong Thùng rác (kể cả theo Mục, Sách) thì `DocumentInTrash`.
-fn live_document(c: &Conn, id: i64) -> Result<OpenRow, Error> {
+pub(super) fn live_document(c: &Conn, id: i64) -> Result<OpenRow, Error> {
     let row = sql::open_row(c, id)?.ok_or(Error::DocumentNotFound(id))?;
     if row.in_trash { Err(Error::DocumentInTrash) } else { Ok(row) }
 }
