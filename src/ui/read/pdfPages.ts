@@ -90,10 +90,10 @@ export class PdfPages {
     this.source = source;
     const { doc } = source;
     this.hooks.onCount(doc.numPages);
+    const page = await doc.getPage(Math.min(this.at.page, doc.numPages));
+    if (this.destroyed) return;
     // Chỉ xảy ra khi vừa Thay file: chỗ cũ không còn thì về đầu (US-27).
     if (this.at.page > doc.numPages) this.at = { page: 1, ratio: 0 };
-    const page = await doc.getPage(this.at.page);
-    if (this.destroyed) return;
     this.layout = new PageLayout(doc.numPages, sizeOf(page));
     for (let i = 0; i < doc.numPages; i++) {
       const slot = document.createElement('div');
@@ -135,9 +135,9 @@ export class PdfPages {
 
   /** Nhảy tới Trang `page`. */
   goTo(page: number, ratio = 0) {
-    if (!this.layout) return;
     this.at = { page, ratio };
-    this.place();
+    // Chưa mở xong thì `start` sẽ hiện ra ở chỗ này.
+    if (this.layout) this.place();
     this.hooks.onMoved(page, ratio);
   }
 

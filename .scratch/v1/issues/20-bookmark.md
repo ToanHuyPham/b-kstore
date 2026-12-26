@@ -48,3 +48,7 @@ Giới hạn đã biết:
 - Đánh dấu lại đúng chỗ đã có Bookmark thì mở ghi chú của Bookmark đó, không thêm cái thứ hai. Đề xuất: giữ.
 - Bookmark không còn đúng vị trí nằm cuối danh sách. Đề xuất: giữ.
 - Cửa sổ nhỏ dưới 600 px, Word ở Đúng bố cục bỏ nút Vừa khung, để còn chỗ cho đường về Sách. Đề xuất: giữ.
+
+**2026-12-26, sửa sau khi xong.** Bấm Bookmark lúc PDF chưa mở xong thì app báo nhầm "không còn đúng vị trí". Đã sửa: PDF mở ra ở đúng chỗ đó.
+
+Test Vitest "mở app sau khi tắt giữa chừng" của màn hình Viết trượt một lần ngay sau khi merge. Chạy lại hơn 25 lượt, kể cả 6 lượt song song, không gặp lại nên chưa rõ lý do. Gặp lại thì chép nguyên câu lỗi vào đây.

@@ -29,6 +29,9 @@ export function PdfView(props: Props) {
   const { doc, url, zoom, onZoom, scroller, bar } = props;
   const root = useRef<HTMLDivElement>(null);
   const pages = useRef<PdfPages | null>(null);
+  const start = useRef({ page: doc.position.page_no ?? 1, ratio: doc.position.ratio ?? 0 });
+  /** Số Trang, `null` khi PDF chưa mở xong. */
+  const total = useRef<number | null>(null);
   const [shown, setShown] = useState({ page: doc.position.page_no ?? 1, percent: 100 });
   const [count, setCount] = useState(1);
   const [drawn, setDrawn] = useState(false);
@@ -41,9 +44,11 @@ export function PdfView(props: Props) {
     // pdf.js nặng nên chỉ nạp khi mở PDF.
     import('./read/pdfPages').then(({ PdfPages }) => {
       if (!alive) return;
-      const start = { page: doc.position.page_no ?? 1, ratio: doc.position.ratio ?? 0 };
-      pages.current = new PdfPages(scroller.current!, root.current!, url, start, latest.current.zoom, {
-        onCount: setCount,
+      pages.current = new PdfPages(scroller.current!, root.current!, url, start.current, latest.current.zoom, {
+        onCount: (n) => {
+          total.current = n;
+          setCount(n);
+        },
         onDrawn: () => setDrawn(true),
         onOutline: (items) => latest.current.onOutline(items),
         onShown: (page, percent) =>
@@ -67,8 +72,11 @@ export function PdfView(props: Props) {
   useImperativeHandle(props.place, () => ({
     here: () => pages.current?.here() ?? null,
     go: ({ page_no, ratio }) => {
-      if (!pages.current?.here() || (page_no ?? 1) > count) return false;
-      pages.current.goTo(page_no ?? 1, ratio ?? 0);
+      const to = { page: page_no ?? 1, ratio: ratio ?? 0 };
+      if (total.current !== null && to.page > total.current) return false;
+      // PDF chưa mở xong thì mở ra ở chỗ này luôn.
+      start.current = to;
+      pages.current?.goTo(to.page, to.ratio);
       return true;
     },
   }));

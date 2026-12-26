@@ -889,13 +889,15 @@ describe('Đọc', () => {
   describe('Bookmark (US-21)', () => {
     const marks = () => [...document.querySelectorAll('.marks li')].map((li) => li.textContent);
     const note = () => screen.queryByRole<HTMLInputElement>('textbox', { name: 'Ghi chú của Bookmark' });
+    /** PDF giả đã mở xong. */
+    const opened = () => vi.waitFor(() => expect(document.querySelector('.page-box')?.textContent).toContain('/60'));
     const toast = () => document.querySelector('.toast')?.textContent;
 
     it('Ctrl + B đánh dấu Trang đang xem, gõ ghi chú rồi Enter là lưu', async () => {
       const { find } = fakeRust();
       Object.assign(find(1), { kind: 'pdf', page_count: 60 });
       await read('Tóm tắt');
-      await vi.waitFor(() => expect(pdf.start).toBeTruthy());
+      await opened();
       expect(screen.getByText('Chưa có Bookmark. Bấm Ctrl + B để đánh dấu chỗ đang xem.')).toBeTruthy();
       await key('b');
       expect(calls('bookmark_add')).toEqual([{ document_id: 1, revision_id: 81, position: { page_no: 1, ratio: 0 } }]);
@@ -912,6 +914,7 @@ describe('Đọc', () => {
       const { find } = fakeRust();
       Object.assign(find(1), { kind: 'pdf', page_count: 60 });
       await read('Tóm tắt');
+      await opened();
       await key('b');
       fireEvent.change(note()!, { target: { value: 'bỏ' } });
       await act(async () => void fireEvent.keyDown(note()!, { key: 'Escape' }));
@@ -925,6 +928,7 @@ describe('Đọc', () => {
       Object.assign(find(1), { kind: 'pdf', page_count: 60, bookmarks: [at(1, 47), at(3, 80), at(2, 90, true)] });
       await read('Tóm tắt');
       await vi.waitFor(() => expect(marks()).toEqual(['Ghi 1Trang 47', 'Ghi 3Trang 80', 'Ghi 2Trang 90Không còn đúng vị trí']));
+      await opened();
       const press = (n: number) => act(async () => void fireEvent.click(document.querySelector(`[data-id="${n}"] .mark`)!));
       await press(1);
       expect(pdf.went).toEqual([47]);
@@ -935,6 +939,17 @@ describe('Đọc', () => {
       // Bản PDF do Office tạo có thể ngắn đi mà Rust không biết số Trang.
       await press(3);
       expect(pdf.went).toEqual([47, 1, 1]);
+    });
+
+    it('bấm lúc PDF chưa mở xong thì PDF mở ra ở đúng chỗ đó', async () => {
+      const { find } = fakeRust();
+      Object.assign(find(1), { kind: 'pdf', page_count: 60, bookmarks: [{ id: 1, position: { page_no: 47, ratio: 0.5 }, quote: '', note: '', is_lost: false }] });
+      pdf.start = null;
+      await read('Tóm tắt');
+      fireEvent.click(await vi.waitFor(() => document.querySelector('.marks .mark')!));
+      await opened();
+      expect(pdf.went.length ? pdf.went : [(pdf.start as unknown as { page: number }).page]).toEqual([47]);
+      expect(toast()).toBeUndefined();
     });
 
     it('xóa thì có Hoàn tác ngay trong câu báo', async () => {
