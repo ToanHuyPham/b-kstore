@@ -19,11 +19,16 @@ export function importUrl(itemId: string): string {
   return `${convertFileSrc('', 'bookdoc')}import/${itemId}`;
 }
 
-/** Bản đọc của .md, .txt: HTML Rust đã lọc. Lỗi nào cũng là `ApiError`. */
+/** Chỗ chứa ảnh nằm trong .zip của một bản. */
+export function viewBase(revisionId: number): string {
+  return `${convertFileSrc('', 'bookdoc')}view/${revisionId}/`;
+}
+
+/** Bản đọc của .md, .txt, .html: HTML Rust đã lọc. Lỗi nào cũng là `ApiError`. */
 export async function viewHtml(revisionId: number): Promise<string> {
   let error: ErrorShape | null = null;
   try {
-    const res = await fetch(`${convertFileSrc('', 'bookdoc')}view/${revisionId}/index.html`, { cache: 'no-store' });
+    const res = await fetch(`${viewBase(revisionId)}index.html`, { cache: 'no-store' });
     if (res.ok) return await res.text();
     error = (await res.json()) as ErrorShape;
   } catch {

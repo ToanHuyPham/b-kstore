@@ -119,7 +119,7 @@ export function BookPage({ book, onOpen, onEdit, onArrange, onAddFiles, importin
               <div className="drop">
                 <Icon name="plus" />
                 <b>Kéo file vào đây</b>
-                <small>PDF, Markdown, Text, ảnh PNG, JPG, WEBP, GIF, SVG</small>
+                <small>PDF, Markdown, Text, HTML, ảnh PNG, JPG, WEBP, GIF, SVG, và .zip gồm bài kèm ảnh</small>
                 <button type="button" disabled={importing} title={busy} onClick={() => onAddFiles(s.id)}>
                   Chọn file…
                 </button>

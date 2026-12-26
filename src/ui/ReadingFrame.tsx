@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useRef } from 'react';
 import type { Theme } from './commands';
-import { frameHtml } from './read/frameHtml';
+import { applySheets, frameHtml, VH } from './read/frameHtml';
 
 type Props = {
   /** Bản đọc Rust đã lọc. */
   html: string;
+  /** Địa chỉ ảnh đi kèm Tài liệu, xem `viewBase`. */
+  base: string;
+  /** File .html: giữ màu, chữ và bố cục của file, không theo sáng tối và cỡ chữ của app. */
+  own: boolean;
   title: string;
   theme: Theme;
   fontSize: number;
@@ -27,13 +31,13 @@ type Props = {
  *
  * Khung cao đúng bằng nội dung, phần cuộn nằm ở ngoài.
  */
-export function ReadingFrame({ html, title, theme, fontSize, ...events }: Props) {
+export function ReadingFrame({ html, base, own, title, theme, fontSize, ...events }: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
   const latest = useRef(events);
   latest.current = events;
   const looks = useRef({ theme, fontSize });
   looks.current = { theme, fontSize };
-  const srcDoc = useMemo(() => frameHtml(html), [html]);
+  const page = useMemo(() => frameHtml(html, base, own), [html, base, own]);
 
   useEffect(() => {
     const el = frame.current!;
@@ -42,7 +46,8 @@ export function ReadingFrame({ html, title, theme, fontSize, ...events }: Props)
       const doc = el.contentDocument;
       if (!doc?.body) return;
       observer?.disconnect();
-      dress(doc, looks.current);
+      if (own) applySheets(doc, page.sheets);
+      else dress(doc, looks.current);
       const linkOf = (e: Event) => (e.target as Element | null)?.closest?.('a[href]') ?? null;
       const click = (e: Event) => {
         const a = linkOf(e);
@@ -58,33 +63,51 @@ export function ReadingFrame({ html, title, theme, fontSize, ...events }: Props)
       doc.documentElement.addEventListener('mouseleave', () => latest.current.onHover(null));
       doc.addEventListener('keydown', (e) => latest.current.onKeyDown(e));
       observer = new ResizeObserver(() => {
-        el.style.height = `${Math.ceil(doc.body.getBoundingClientRect().height)}px`;
+        if (own) fitPage(el, doc);
+        else el.style.height = `${Math.ceil(doc.body.getBoundingClientRect().height)}px`;
         latest.current.onLayout(el);
       });
       observer.observe(doc.body);
+      // Bố cục của .html còn tùy bề rộng và chiều cao vùng đọc, dù <body> không đổi cỡ.
+      const area = own && el.closest('.scroll');
+      if (area) observer.observe(area);
     };
     el.addEventListener('load', attach);
     return () => {
       el.removeEventListener('load', attach);
       observer?.disconnect();
     };
-  }, []);
+  }, [own, page]);
 
   useEffect(() => {
     const doc = frame.current?.contentDocument;
-    if (doc) dress(doc, { theme, fontSize });
-  }, [theme, fontSize]);
+    if (doc && !own) dress(doc, { theme, fontSize });
+  }, [own, theme, fontSize]);
 
   return (
     <iframe
       ref={frame}
       className="reading-frame"
-      srcDoc={srcDoc}
+      srcDoc={page.srcDoc}
       title={title}
       sandbox="allow-same-origin"
       referrerPolicy="no-referrer"
     />
   );
+}
+
+/**
+ * Cỡ khung cho .html: rộng bằng vùng đọc, hoặc rộng hơn khi file cố định bề rộng (vùng đọc kéo ngang được);
+ * cao bằng nội dung, tính cả phần đặt vị trí tuyệt đối nằm ngoài <body>.
+ */
+function fitPage(el: HTMLIFrameElement, doc: Document) {
+  const root = doc.documentElement;
+  const area = el.closest('.scroll');
+  if (area) root.style.setProperty(VH, `${area.clientHeight / 100}px`);
+  el.style.width = '100%';
+  el.style.height = '0';
+  if (root.scrollWidth > root.clientWidth + 1) el.style.width = `${root.scrollWidth}px`;
+  el.style.height = `${root.scrollHeight}px`;
 }
 
 function dress(doc: Document, { theme, fontSize }: { theme: Theme; fontSize: number }) {

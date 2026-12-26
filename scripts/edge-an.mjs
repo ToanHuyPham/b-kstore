@@ -42,7 +42,7 @@ function fakeTauri(docs) {
       return {
         ...docs[i], book_id: 1, book_title: 'Học Docker', section_title: 'Cơ bản', revision_id: docs[i].id, file_name: 'a', page_count: docs[i].page_count ?? null,
         size_bytes: 1000, added_at: '2026-12-25T00:00:00Z', status: st.status[a.document_id], position: st.pos[a.document_id] ?? {},
-        previous: near(docs[i - 1]), next: near(docs[i + 1]), damaged: false,
+        had_script: docs[i].had_script ?? false, previous: near(docs[i - 1]), next: near(docs[i + 1]), damaged: false,
       };
     },
     reading_save: (st, a) => {

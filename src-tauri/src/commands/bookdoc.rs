@@ -10,7 +10,7 @@ use super::ApiError;
 use crate::{files, services};
 
 /// Thứ được xin qua `bookdoc://`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Resource {
     /// `/original/{revision_id}`: File gốc của một bản.
     Original(i64),
@@ -18,14 +18,17 @@ pub enum Resource {
     Cover(i64),
     /// `/import/{item_id}`: file đang thêm, nằm trong `tmp/`, để giao diện tạo Bản đọc.
     Import(uuid::Uuid),
-    /// `/view/{revision_id}/index.html`: Bản đọc của .md, .txt, là HTML đã lọc.
+    /// `/view/{revision_id}/index.html`: Bản đọc của .md, .txt, .html, là HTML đã lọc.
     View(i64),
+    /// `/view/{revision_id}/{path}`: ảnh nằm trong .zip của Tài liệu.
+    Attached(i64, String),
 }
 
 /// Thứ tìm được cho một `Resource`.
 pub enum Found {
     File(Original),
-    Html(String),
+    /// Cả nội dung đã nằm trong bộ nhớ, kèm kiểu MIME.
+    Bytes(&'static str, Vec<u8>),
     Failed(ApiError),
 }
 
@@ -80,7 +83,7 @@ pub fn respond<F: Into<Found>>(
 
 /// Chỉ cửa sổ app (origin `app_origin`) đọc được nội dung và header `Content-Range` bằng `fetch`.
 /// Khung đọc là iframe sandbox, origin "null", nên không đọc được bằng `fetch`. Nó vẫn tải được qua
-/// `<img>` hay `<video>`; chặn việc đó là CSP của Bản đọc (ticket 13).
+/// `<img>` hay `<video>`; chặn việc đó là CSP của Khung đọc (`frameHtml.ts`): chỉ ảnh của chính Tài liệu đang mở.
 fn allow_app_origin(res: &mut Response<Vec<u8>>, req: &Request<Vec<u8>>, app_origin: &str) {
     let h = res.headers_mut();
     h.insert(header::VARY, HeaderValue::from_static("Origin"));
@@ -97,20 +100,20 @@ fn serve<F: Into<Found>>(
 ) -> Result<Response<Vec<u8>>, Failure> {
     let not_found = || Failure::new(StatusCode::NOT_FOUND, ApiError::bookdoc_not_found(req.uri().path()));
     let resource = resource(req.uri().path()).ok_or_else(not_found)?;
-    let original = match find(resource).ok_or_else(not_found)?.into() {
+    let original = match find(resource.clone()).ok_or_else(not_found)?.into() {
         Found::File(original) => original,
-        // Bản đọc chỉ có chữ, luôn trả cả bản.
-        Found::Html(html) => {
+        // Bản đọc và ảnh trong .zip luôn trả cả bản.
+        Found::Bytes(mime, body) => {
             return Ok(Response::builder()
                 .status(StatusCode::OK)
-                .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
-                .header(header::CONTENT_LENGTH, html.len())
-                .body(html.into_bytes())
+                .header(header::CONTENT_TYPE, mime)
+                .header(header::CONTENT_LENGTH, body.len())
+                .body(body)
                 .expect("header hợp lệ"));
         }
         Found::Failed(error) => return Err(Failure::new(StatusCode::INTERNAL_SERVER_ERROR, error)),
     };
-    let read_failed = |e| Failure::from_read_error(resource, e);
+    let read_failed = |e| Failure::from_read_error(&resource, e);
     let total = files::len(&original.path).map_err(read_failed)?;
     let headers = Response::builder()
         .header(header::CONTENT_TYPE, &original.mime)
@@ -137,14 +140,20 @@ fn serve<F: Into<Found>>(
         .expect("header hợp lệ"))
 }
 
-/// Thứ được xin, từ đường dẫn `/original/{revision_id}`, `/view/{revision_id}/index.html`, `/cover/{book_id}`
-/// hoặc `/import/{item_id}`.
+/// Thứ được xin, từ đường dẫn `/original/{revision_id}`, `/view/{revision_id}/index.html`,
+/// `/view/{revision_id}/{path}`, `/cover/{book_id}` hoặc `/import/{item_id}`.
 fn resource(path: &str) -> Option<Resource> {
     let id = |rest: &str| digits(rest).and_then(|n| i64::try_from(n).ok());
     if let Some(rest) = path.strip_prefix("/original/") {
         id(rest).map(Resource::Original)
     } else if let Some(rest) = path.strip_prefix("/view/") {
-        id(rest.strip_suffix("/index.html")?).map(Resource::View)
+        let (revision_id, path) = rest.split_once('/')?;
+        let revision_id = id(revision_id)?;
+        if path == "index.html" {
+            return Some(Resource::View(revision_id));
+        }
+        let path = percent_encoding::percent_decode_str(path).decode_utf8().ok()?;
+        Some(Resource::Attached(revision_id, path.into_owned()))
     } else if let Some(rest) = path.strip_prefix("/import/") {
         // Chỉ nhận dạng có gạch nối, đúng như `item_id` app cấp ra.
         uuid::Uuid::try_parse(rest).ok().filter(|u| u.hyphenated().to_string() == rest).map(Resource::Import)
@@ -174,13 +183,13 @@ impl Failure {
     }
 
     /// Lỗi khi đọc file của `resource`: file mất là `ORIGINAL_DAMAGED`, lỗi khác là `IO_ERROR`.
-    fn from_read_error(resource: Resource, e: files::FileError) -> Self {
+    fn from_read_error(resource: &Resource, e: files::FileError) -> Self {
         if e.is_not_found() {
-            let error = match resource {
+            let error = match *resource {
                 Resource::Original(revision_id) => ApiError::original_missing(revision_id),
                 Resource::Cover(book_id) => ApiError::cover_missing(book_id),
                 Resource::Import(_) => ApiError::bookdoc_not_found("/import/"),
-                Resource::View(revision_id) => ApiError::original_missing(revision_id),
+                Resource::View(revision_id) | Resource::Attached(revision_id, _) => ApiError::original_missing(revision_id),
             };
             Failure::new(StatusCode::NOT_FOUND, error)
         } else {
@@ -431,7 +440,7 @@ mod tests {
     #[test]
     fn ban_doc_tra_ca_html_va_bao_loi_khi_file_goc_hong() {
         let find = |r| match r {
-            Resource::View(7) => Some(Found::Html("<p>Học</p>".into())),
+            Resource::View(7) => Some(Found::Bytes("text/html; charset=utf-8", "<p>Học</p>".into())),
             Resource::View(8) => Some(Found::Failed(services::Error::OriginalDamaged(8).into())),
             _ => None,
         };
@@ -536,6 +545,18 @@ mod tests {
             assert_eq!(res.status(), StatusCode::METHOD_NOT_ALLOWED, "{method}");
             assert_eq!(header_of(&res, header::ALLOW), "GET, OPTIONS", "{method}");
             assert_eq!(error_of(&res)["code"], "VALIDATION_ERROR", "{method}");
+        }
+    }
+
+    #[test]
+    fn anh_trong_zip_xin_theo_duong_dan_co_dau() {
+        let find = |r| (r == Resource::Attached(7, "Hình/Sơ đồ.png".into())).then(|| Found::Bytes("image/png", vec![1, 2]));
+        let res = respond(&get("http://bookdoc.localhost/view/7/H%C3%ACnh/S%C6%A1%20%C4%91%E1%BB%93.png", None), APP, find);
+        assert_eq!((res.status(), header_of(&res, header::CONTENT_TYPE)), (StatusCode::OK, "image/png"));
+        assert_eq!(res.body(), &[1, 2]);
+        for uri in ["http://bookdoc.localhost/view/8/H%C3%ACnh/a.png", "http://bookdoc.localhost/view/x/a.png", "http://bookdoc.localhost/view/7"] {
+            let missing = respond(&get(uri, None), APP, |_| None::<Found>);
+            assert_eq!(missing.status(), StatusCode::NOT_FOUND, "{uri}");
         }
     }
 }

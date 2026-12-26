@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { Alert } from './Alert';
 import type { ApiError } from './api';
-import { originalUrl, viewHtml } from './bookdoc';
+import { originalUrl, viewBase, viewHtml } from './bookdoc';
 import { kindLabel } from './BookPage';
 import { documentOpen, linkOpen, settingsUpdate, type OpenedDocument, type ReadStatus, type Settings } from './commands';
 import { Icon, STATUS_LABEL, StatusIcon } from './icons';
@@ -32,7 +32,7 @@ type Props = {
 type Heading = { text: string; level: number; go: () => void };
 type Content = { kind: 'text'; html: string } | { kind: 'pdf' } | { kind: 'image' } | { kind: 'none'; message: string };
 
-/** Màn hình Đọc: cột giữa và cột phải (US-14, US-16, US-18, US-19, US-20, US-23). Mỗi Tài liệu dựng lại từ đầu. */
+/** Màn hình Đọc: cột giữa và cột phải (US-14, US-16, US-17, US-18, US-19, US-20, US-23). Mỗi Tài liệu dựng lại từ đầu. */
 export function Reader(props: Props) {
   const { documentId, settings, crumb, onOpen, onBook, onSettings, onSettingsChanged, onChanged, flush, children } = props;
   const [doc, setDoc] = useState<OpenedDocument | null>(null);
@@ -148,6 +148,11 @@ export function Reader(props: Props) {
         </div>
         <div className="scroll read" ref={scroller} tabIndex={-1} onScroll={content && content.kind !== 'none' ? checkEnd : undefined}>
           {error && <Alert message={error} />}
+          {doc?.had_script && content?.kind === 'text' && (
+            <p className="script-off" role="note">
+              Tài liệu này có script đã bị tắt. Biểu đồ động và nút bấm có thể không hoạt động.
+            </p>
+          )}
           {doc && content?.kind === 'text' && (
             <TextContent
               doc={doc}
@@ -271,7 +276,7 @@ export function Reader(props: Props) {
 }
 
 async function loadContent(d: OpenedDocument): Promise<Content> {
-  if (d.kind === 'md' || d.kind === 'txt') return { kind: 'text', html: await viewHtml(d.revision_id) };
+  if (d.kind === 'md' || d.kind === 'txt' || d.kind === 'html') return { kind: 'text', html: await viewHtml(d.revision_id) };
   if (d.kind === 'pdf') return { kind: 'pdf' };
   if (d.kind === 'image') return { kind: 'image' };
   return { kind: 'none', message: `Bản này chưa đọc được ${kindLabel({ kind: d.kind, page_count: null })}.` };
@@ -292,7 +297,7 @@ type TextProps = {
   onKeyDown: (e: KeyboardEvent) => void;
 };
 
-/** Tài liệu chữ (.md, .txt): Khung đọc, và giữ đúng đoạn đang đọc khi chữ đổi cỡ hay cửa sổ đổi bề rộng. */
+/** Tài liệu chữ (.md, .txt, .html): Khung đọc, và giữ đúng đoạn đang đọc khi chữ đổi cỡ hay cửa sổ đổi bề rộng. */
 function TextContent(p: TextProps) {
   const { scroller, onMoved, onSettled, onHeadings } = p;
   const frame = useRef<HTMLIFrameElement | null>(null);
@@ -354,9 +359,11 @@ function TextContent(p: TextProps) {
   };
 
   return (
-    <div className="paper">
+    <div className={p.doc.kind === 'html' ? 'paper own' : 'paper'}>
       <ReadingFrame
         html={p.html}
+        base={viewBase(p.doc.revision_id)}
+        own={p.doc.kind === 'html'}
         title={p.doc.title}
         theme={p.settings.theme}
         fontSize={p.settings.font_size}

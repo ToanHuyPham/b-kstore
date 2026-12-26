@@ -58,18 +58,25 @@ impl AppContext {
 
     /// File cho protocol `bookdoc://`. Không có, hay chưa mở Thư viện nào, thì `None`.
     pub fn find_file(&self, resource: Resource) -> Option<Found> {
-        if let Resource::View(revision_id) = resource {
-            return match self.with_library(|lib| lib.view_html(revision_id)) {
-                Ok(html) => html.map(Found::Html),
-                Err(e) => Some(Found::Failed(e)),
-            };
-        }
         let found = match resource {
+            Resource::View(revision_id) => {
+                return match self.with_library(|lib| lib.view_html(revision_id)) {
+                    Ok(html) => html.map(|h| Found::Bytes("text/html; charset=utf-8", h.into_bytes())),
+                    Err(e) => Some(Found::Failed(e)),
+                };
+            }
+            Resource::Attached(revision_id, path) => {
+                // Giải nén khi đã nhả khóa, để ảnh lớn không làm đứng các việc khác.
+                let image = self.with_library(|lib| lib.attached_image(revision_id, &path)).ok().flatten()?;
+                return match image.read() {
+                    Ok(found) => found.map(|(mime, bytes)| Found::Bytes(mime, bytes)),
+                    Err(e) => Some(Found::Failed(e.into())),
+                };
+            }
             Resource::Original(revision_id) => {
                 self.with_library(|lib| lib.original_file(revision_id)).ok().flatten()
             }
             Resource::Cover(book_id) => self.with_library(|lib| lib.cover_file(book_id)).ok().flatten(),
-            Resource::View(_) => None, // đã trả ở trên
             Resource::Import(item_id) => self.with_library(|lib| Ok(lib.import_file(&item_id.to_string()))).ok().flatten(),
         };
         found.map(|(path, mime)| Original { path, mime: mime.into() }.into())

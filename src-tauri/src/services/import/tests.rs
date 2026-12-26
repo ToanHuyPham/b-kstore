@@ -631,3 +631,151 @@ fn ten_tai_lieu_lay_tu_ten_file() {
     assert_eq!(title_from_file_name(".md"), ".md");
     assert_eq!(title_from_file_name(&format!("{}.txt", "a".repeat(250))).chars().count(), MAX_TITLE);
 }
+
+// US-12: .zip có một .md hay .html kèm ảnh. US-17: .html.
+
+fn zip_of(files: &[(&str, &[u8])]) -> Vec<u8> {
+    use std::io::Write;
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, content) in files {
+        if name.ends_with('/') {
+            zip.add_directory(*name, zip::write::SimpleFileOptions::default()).unwrap();
+            continue;
+        }
+        zip.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
+        zip.write_all(content).unwrap();
+    }
+    zip.finish().unwrap().into_inner()
+}
+
+/// (`kind`, `is_zip`, `had_script`, `missing_images`) của bản mới nhất.
+fn last_revision(f: &Fixture) -> (i64, String, bool, bool, String) {
+    let c = f.lib.db.conn();
+    c.query_row("SELECT id, kind, is_zip, had_script, missing_images FROM revisions ORDER BY id DESC LIMIT 1", [], |r| {
+        Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+    })
+    .unwrap()
+}
+
+#[test]
+fn zip_co_mot_md_kem_anh_thanh_mot_tai_lieu_doc_duoc_anh() {
+    let mut f = Fixture::new();
+    let zip = zip_of(&[
+        ("Cài đặt/", b""),
+        ("Cài đặt/Bài.md", "# Đầu\n\n![Sơ đồ](images/so-do.png)\n\n![](images/thieu.png)\n".as_bytes()),
+        ("Cài đặt/images/so-do.png", PNG),
+        ("Cài đặt/images/gia.png", b"khong phai anh"),
+        ("Cài đặt/a.js", b"alert(1)"),
+        ("__MACOSX/Cài đặt/._Bài.md", b"rac"),
+        ("Cài đặt/.nhap.md", b"rac"),
+    ]);
+    let done = f.add("Cai dat.zip", &zip);
+    assert_eq!((done.document.title.as_str(), done.document.kind), ("Cai dat", Kind::Md));
+    assert_eq!(done.missing_images, ["images/thieu.png"]);
+    assert_eq!(f.titles(), ["Cai dat"]);
+
+    let (id, kind, is_zip, had_script, missing) = last_revision(&f);
+    assert_eq!((kind.as_str(), is_zip, had_script, missing.as_str()), ("md", true, false, "[\"images/thieu.png\"]"));
+    assert_eq!(f.original_files().len(), 1, "cả .zip là một File gốc");
+    let html = f.lib.view_html(id).unwrap().unwrap();
+    assert!(html.contains("src=\"view:C%C3%A0i%20%C4%91%E1%BA%B7t/images/so-do.png\""), "{html}");
+    let read = |path: &str| f.lib.attached_image(id, path).unwrap().unwrap().read().unwrap();
+    assert_eq!(read("Cài đặt/images/so-do.png"), Some(("image/png", PNG.to_vec())));
+    // Chỉ ảnh thật trong .zip mới đọc được qua địa chỉ này.
+    for path in ["Cài đặt/images/gia.png", "Cài đặt/Bài.md", "Cài đặt/a.js", "../library.db", "không có.png"] {
+        assert_eq!(read(path), None, "{path}");
+    }
+}
+
+#[test]
+fn zip_co_html_thi_nhan_ca_css_va_bao_co_script() {
+    let mut f = Fixture::new();
+    let page = b"<link rel=stylesheet href=a.css><script>x()</script><p>Trang</p><img src=a.svg>";
+    let done = f.add("Trang.zip", &zip_of(&[("index.htm", page), ("a.css", b"p{color:red}"), ("a.svg", SVG)]));
+    assert_eq!(done.document.kind, Kind::Html);
+    assert!(done.missing_images.is_empty());
+    let (id, _, is_zip, had_script, _) = last_revision(&f);
+    assert!(is_zip && had_script);
+    assert!(f.lib.view_html(id).unwrap().unwrap().contains("p{color:red}"));
+    assert_eq!(f.lib.attached_image(id, "a.svg").unwrap().unwrap().read().unwrap().unwrap().0, "image/svg+xml");
+    assert!(f.lib.open_document(done.document.id).unwrap().had_script);
+}
+
+#[test]
+fn zip_phai_co_dung_mot_md_hoac_html() {
+    let mut f = Fixture::new();
+    let cases: [&[(&str, &[u8])]; 4] =
+        [&[], &[("a.png", PNG)], &[("a.md", b"a"), ("b.md", b"b")], &[("a.md", b"a"), ("sau/b.html", b"<p>b</p>")]];
+    for files in cases {
+        assert!(matches!(f.rejected("a.zip", &zip_of(files)), Error::ZipContentInvalid), "{files:?}");
+    }
+    assert_eq!(f.tmp_files(), 0);
+}
+
+#[test]
+fn zip_qua_500_file_hoac_giai_nen_qua_lon_thi_tu_choi() {
+    let mut f = Fixture::new();
+    let names: Vec<String> = (0..500).map(|i| format!("{i}.png")).collect();
+    let mut files: Vec<(&str, &[u8])> = names.iter().map(|n| (n.as_str(), PNG)).collect();
+    files[0] = ("a.md", b"a");
+    f.add("vua du.zip", &zip_of(&files));
+    files.push(("them.txt", b"x"));
+    assert!(matches!(f.rejected("a.zip", &zip_of(&files)), Error::ZipTooLarge { max_files: 500, max_mb: 300 }));
+
+    // Hạ giới hạn xuống 1 MB để khỏi phải tạo 300 MB. File nén còn vài KB.
+    f.sql("INSERT INTO settings (key, value) VALUES ('max_file_mb', '1')");
+    let big = vec![b' '; 1024 * 1024];
+    let zip = zip_of(&[("a.md", b"a"), ("b.css", &big)]);
+    assert!(zip.len() < 100_000);
+    assert!(matches!(f.rejected("b.zip", &zip), Error::ZipTooLarge { max_mb: 1, .. }));
+
+    // Ghi cỡ giả trong .zip (khai 1 byte) cũng không lọt.
+    let mut fake = zip;
+    let size = u32::to_le_bytes(big.len() as u32);
+    let mut i = 0;
+    while let Some(at) = fake[i..].windows(4).position(|w| w == size) {
+        fake[i + at..i + at + 4].copy_from_slice(&1u32.to_le_bytes());
+        i += at + 4;
+    }
+    assert!(matches!(f.rejected("c.zip", &fake), Error::ZipTooLarge { .. } | Error::FileCorrupt));
+    assert_eq!(f.tmp_files(), 0);
+}
+
+#[test]
+fn zip_hong_hoac_khong_phai_zip_thi_tu_choi() {
+    let mut f = Fixture::new();
+    assert!(matches!(f.rejected("a.zip", EXE), Error::FileTypeMismatch { expected: "ZIP" }));
+    let good = zip_of(&[("a.md", b"noi dung dai mot chut de nen"), ("a.png", PNG)]);
+    assert!(matches!(f.rejected("cut.zip", &good[..good.len() / 2]), Error::FileCorrupt));
+    let mut wrong = good.clone();
+    let at = wrong.windows(PNG.len()).position(|w| w == PNG).unwrap_or(40);
+    wrong[at + 5] ^= 0xFF;
+    assert!(matches!(f.rejected("sai.zip", &wrong), Error::FileCorrupt));
+    assert!(matches!(f.rejected("trong.zip", &zip_of(&[("a.md", b"")])), Error::FileEmpty));
+    assert!(matches!(f.rejected("gia.zip", &zip_of(&[("a.html", EXE)])), Error::FileTypeMismatch { expected: "HTML" }));
+}
+
+#[test]
+fn md_va_html_le_thieu_anh_van_duoc_them_kem_danh_sach_anh_thieu() {
+    let mut f = Fixture::new();
+    let md = f.add("a.md", b"![](images/a.png) ![](images/b.png) ![](images/a.png) ![](https://a.vn/c.png)");
+    assert_eq!(md.missing_images, ["images/a.png", "images/b.png"]);
+    let html = f.add("a.html", b"<p>a</p><img src='c.png'>");
+    assert_eq!(html.missing_images, ["c.png"]);
+    assert_eq!(f.add("b.md", b"khong anh").missing_images, Vec::<String>::new());
+}
+
+#[test]
+fn html_duoc_kiem_theo_noi_dung_va_doc_dung_bang_ma() {
+    let mut f = Fixture::new();
+    for bytes in [EXE, b"chi co chu, 1 < 2".as_slice()] {
+        assert!(matches!(f.rejected("a.html", bytes), Error::FileTypeMismatch { expected: "HTML" }));
+    }
+    // "é" viết bằng ISO-8859-1, bảng mã ghi trong <meta>.
+    f.add("tay.htm", b"<meta charset=\"iso-8859-1\"><title>x</title><p>caf\xe9 \xfe</p>");
+    let (id, kind, ..) = last_revision(&f);
+    assert_eq!(kind, "html");
+    assert!(f.lib.view_html(id).unwrap().unwrap().contains("café þ"));
+    let text: String = f.lib.db.conn().query_row("SELECT body FROM doc_texts WHERE revision_id = ?1", [id], |r| r.get(0)).unwrap();
+    assert_eq!(text, "café þ");
+}

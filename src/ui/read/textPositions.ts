@@ -5,7 +5,7 @@
  */
 type Block = { el: Element; start: number; end: number };
 
-const BLOCKS = 'p,h1,h2,h3,h4,h5,h6,li,pre,blockquote,tr,hr,ul,ol,table';
+const BLOCKS = 'p,h1,h2,h3,h4,h5,h6,li,pre,blockquote,tr,hr,ul,ol,table,div,dt,dd';
 
 export class TextPositions {
   /** Theo thứ tự trên màn hình, để tìm khối ở một độ cao. */

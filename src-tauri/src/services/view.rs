@@ -4,12 +4,203 @@
 //! Giao diện dùng nó để ghi Chỗ đang đọc theo nội dung. Cùng cách đếm với `doc_texts.char_start`.
 
 use std::borrow::Cow;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
+use std::sync::{Arc, Mutex};
 
-/// Ảnh không được nạp mang địa chỉ `blocked:{địa chỉ thật}`. Không có app nào nhận kiểu địa chỉ này,
-/// nên lỡ giao diện không thay nó bằng khung trống thì cũng không gì được tải.
-pub const BLOCKED_IMAGE: &str = "blocked:";
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
+use url::Url;
+
+use super::bundle::{self, Bundle};
+use super::import::Kind;
+use super::{Error, html, text};
+
+/// Bản đọc của một file, và những gì app cần báo về nó.
+#[derive(Debug)]
+pub struct View {
+    pub html: String,
+    /// Ảnh đáng lẽ nằm cạnh file mà không có, theo thứ tự trong bài (US-12).
+    pub missing: Vec<String>,
+    /// File có script, đã bị bỏ (US-17).
+    pub had_script: bool,
+    /// Chữ để tìm, từng đoạn kèm vị trí ký tự đầu.
+    pub texts: Vec<(u64, String)>,
+}
+
+/// Tạo Bản đọc của file .md, .txt, .html, hay .zip chứa một file như vậy. `None` với loại không có Bản đọc dạng này.
+/// File của Thư viện đã kiểm lúc thêm, nên lỗi ở đây nghĩa là file đã hỏng.
+pub fn of_file(path: &std::path::Path, kind: Kind, is_zip: bool) -> Result<Option<View>, Error> {
+    if !matches!(kind, Kind::Md | Kind::Txt | Kind::Html) {
+        return Ok(None);
+    }
+    let mut bundle = if is_zip { Some(Bundle::open(path, None)?) } else { None };
+    let bytes = match &mut bundle {
+        Some(b) => b.main()?,
+        None => std::fs::read(path).map_err(|e| Error::Io { path: path.to_owned(), reason: e.to_string() })?,
+    };
+    let attached = Arc::new(bundle.as_ref().map(|b| Attached::new(b.dir(), b.names())).unwrap_or_default());
+    of_bytes(&bytes, kind, &attached, &mut |css| {
+        let bytes = bundle.as_mut()?.read(css).ok()??;
+        text::decode_html(&bytes).map(Cow::into_owned)
+    })
+    .map(Some)
+}
+
+fn of_bytes(bytes: &[u8], kind: Kind, attached: &Arc<Attached>, css: &mut dyn FnMut(&str) -> Option<String>) -> Result<View, Error> {
+    if kind == Kind::Html {
+        return Ok(html::html_view(&text::decode_html(bytes).ok_or(Error::FileCorrupt)?, attached, css));
+    }
+    let text = text::decode(bytes).ok_or(Error::FileCorrupt)?;
+    let mut view = match kind {
+        Kind::Md => markdown_view(&text, attached),
+        _ => View { html: text_html(&text), missing: Vec::new(), had_script: false, texts: Vec::new() },
+    };
+    view.texts = paragraphs(&text);
+    Ok(view)
+}
+
+/// Chia chữ thành đoạn văn, cách nhau bởi dòng trống. Vị trí đếm theo ký tự, sau khi bỏ BOM.
+fn paragraphs(text: &str) -> Vec<(u64, String)> {
+    let mut parts = Vec::new();
+    let mut at = 0u64;
+    let mut start: Option<u64> = None;
+    let mut body = String::new();
+    for line in text.split_inclusive('\n') {
+        let n = line.chars().count() as u64;
+        if line.trim().is_empty() {
+            if let Some(s) = start.take() {
+                parts.push((s, std::mem::take(&mut body).trim_end().to_owned()));
+            }
+        } else {
+            start.get_or_insert(at);
+            body.push_str(line);
+        }
+        at += n;
+    }
+    if let Some(s) = start {
+        parts.push((s, body.trim_end().to_owned()));
+    }
+    parts
+}
+
+/// Các file đi kèm trong .zip, và cách hiểu một địa chỉ viết trong Tài liệu.
+///
+/// Địa chỉ ảnh trong Bản đọc chỉ có bốn dạng: `data:`; `view:{đường dẫn}` là ảnh trong .zip, giao diện đổi thành
+/// `bookdoc://view/{revision_id}/{đường dẫn}`; `missing:{tên}` là ảnh thiếu; `blocked:{địa chỉ}` là ảnh trên mạng.
+/// Không có app nào nhận hai dạng sau, nên lỡ giao diện không thay chúng bằng khung trống thì cũng không gì được tải.
+#[derive(Default)]
+pub struct Attached {
+    /// Thư mục chứa file chính.
+    dir: String,
+    /// Đường dẫn thật theo `bundle::key`. Rỗng khi Tài liệu là một file lẻ.
+    names: HashMap<String, String>,
+    missing: Mutex<Vec<String>>,
+}
+
+enum Target {
+    Remote,
+    Missing(String),
+    File(String),
+}
+
+const HOST: &str = "tai-lieu.invalid";
+/// Ký tự được giữ nguyên trong đường dẫn của `view:`.
+const PATH: &AsciiSet = &NON_ALPHANUMERIC.remove(b'/').remove(b'.').remove(b'-').remove(b'_');
+
+impl Attached {
+    pub fn new(dir: &str, names: HashMap<String, String>) -> Self {
+        Attached { dir: dir.to_owned(), names, missing: Mutex::default() }
+    }
+
+    pub fn dir(&self) -> &str {
+        &self.dir
+    }
+
+    pub fn take_missing(&self) -> Vec<String> {
+        std::mem::take(&mut self.missing.lock().expect("không ai panic khi giữ khóa này"))
+    }
+
+    fn resolve(&self, dir: &str, address: &str) -> Target {
+        let missing = || Target::Missing(percent_decode_str(address).decode_utf8_lossy().into_owned());
+        let mut base = Url::parse(&format!("http://{HOST}/")).expect("địa chỉ cố định");
+        base.path_segments_mut().expect("http luôn có đường dẫn").extend(dir.split('/').filter(|p| !p.is_empty())).push("");
+        let Ok(url) = base.join(address) else { return missing() };
+        match (url.scheme(), url.host_str()) {
+            ("http", Some(HOST)) => {}
+            ("http" | "https" | "ftp", _) => return Target::Remote,
+            _ => return missing(),
+        }
+        let path = percent_decode_str(url.path().trim_start_matches('/')).decode_utf8_lossy();
+        self.names.get(&bundle::key(&path)).map_or_else(missing, |name| Target::File(name.clone()))
+    }
+
+    /// Đường dẫn trong .zip của `address`, tính từ thư mục `dir`.
+    pub fn file(&self, dir: &str, address: &str) -> Option<String> {
+        match self.resolve(dir, address.trim()) {
+            Target::File(name) => Some(name),
+            _ => None,
+        }
+    }
+
+    /// Địa chỉ ảnh dùng trong Bản đọc. Ảnh thiếu được ghi lại để báo lúc thêm file.
+    pub fn image(&self, address: &str) -> String {
+        let address = address.trim();
+        if is_inline_image(address) {
+            return address.to_owned();
+        }
+        if address.is_empty() {
+            return "blocked:".to_owned();
+        }
+        match self.resolve(&self.dir, address) {
+            Target::Remote => format!("blocked:{address}"),
+            Target::File(name) => format!("view:{}", utf8_percent_encode(&name, PATH)),
+            Target::Missing(name) => {
+                let mut all = self.missing.lock().expect("không ai panic khi giữ khóa này");
+                if !all.contains(&name) {
+                    all.push(name.clone());
+                }
+                format!("missing:{name}")
+            }
+        }
+    }
+
+    /// Đổi mọi `url(…)` trong CSS: ảnh trong .zip thành `view:…`, `data:` và `#id` giữ nguyên, còn lại thành trống.
+    /// Đây không phải chỗ chặn chính: CSP của Khung đọc chặn mọi thứ ngoài ảnh của chính Tài liệu.
+    pub fn css(&self, dir: &str, css: &str) -> String {
+        let mut out = String::with_capacity(css.len());
+        let mut rest = css;
+        while let Some(i) = find_url(rest) {
+            let (before, after) = rest.split_at(i);
+            out.push_str(before);
+            let inner = after.trim_start();
+            let (address, tail) = match inner.chars().next() {
+                Some(q @ ('"' | '\'')) => {
+                    let (address, tail) = inner[1..].split_once(q).unwrap_or((&inner[1..], ""));
+                    (address, tail.split_once(')').map_or("", |(_, t)| t))
+                }
+                _ => inner.split_once(')').unwrap_or((inner, "")),
+            };
+            rest = tail;
+            let address = address.trim();
+            let kept = match address {
+                a if a.starts_with('#') || is_inline_image(a) => a.replace('"', "%22"),
+                a if a.is_empty() || a.contains('\\') => "data:,".to_owned(),
+                a => match self.resolve(dir, a) {
+                    Target::File(name) => format!("view:{}", utf8_percent_encode(&name, PATH)),
+                    _ => "data:,".to_owned(),
+                },
+            };
+            let _ = write!(out, "\"{kept}\")");
+        }
+        out.push_str(rest);
+        out
+    }
+}
+
+/// Vị trí ngay sau `url(` đầu tiên trong `css`.
+fn find_url(css: &str) -> Option<usize> {
+    css.as_bytes().windows(4).position(|w| w.eq_ignore_ascii_case(b"url(")).map(|i| i + 4)
+}
 
 /// Đổi chữ của file .txt: mỗi dòng một khối, giữ nguyên xuống dòng và dấu cách.
 pub fn text_html(text: &str) -> String {
@@ -39,7 +230,7 @@ pub fn text_html(text: &str) -> String {
 }
 
 /// Đổi Markdown sang HTML đã lọc.
-pub fn markdown_html(text: &str) -> String {
+pub fn markdown_view(text: &str, attached: &Arc<Attached>) -> View {
     let mut o = comrak::Options::default();
     o.extension.table = true;
     o.extension.tasklist = true;
@@ -52,11 +243,14 @@ pub fn markdown_html(text: &str) -> String {
     o.render.sourcepos = true;
     // Giữ HTML viết trong Markdown; `clean` ngay sau đó bỏ phần nguy hiểm.
     o.render.r#unsafe = true;
-    clean(&comrak::markdown_to_html(text, &o), LineStarts::new(text))
+    let raw = comrak::markdown_to_html(text, &o);
+    let html = clean(&raw, LineStarts::new(text), attached);
+    View { html, missing: attached.take_missing(), had_script: html::scan(&raw).had_script, texts: Vec::new() }
 }
 
 /// Bỏ script, `on…=`, iframe, form, CSS và mọi địa chỉ tự tải. Chỉ thẻ trong danh sách được giữ.
-fn clean(html: &str, starts: LineStarts) -> String {
+fn clean(html: &str, starts: LineStarts, attached: &Arc<Attached>) -> String {
+    let attached = Arc::clone(attached);
     let mut b = ammonia::Builder::default();
     b.add_tags(["input", "section"])
         .add_generic_attributes(["id", "data-sourcepos"])
@@ -69,8 +263,7 @@ fn clean(html: &str, starts: LineStarts) -> String {
         .url_schemes(HashSet::from(["http", "https", "mailto", "tel", "ftp", "file", "data"]))
         .attribute_filter(move |tag, name, value| match (tag, name) {
             (_, "data-sourcepos") => starts.range(value).map(|(a, b)| Cow::Owned(format!("{a}-{b}"))),
-            ("img", "src") if is_inline_image(value) => Some(value.into()),
-            ("img", "src") => Some(Cow::Owned(format!("{BLOCKED_IMAGE}{value}"))),
+            ("img", "src") => Some(attached.image(value).into()),
             _ => Some(value.into()),
         });
     b.clean(html).to_string()
@@ -136,6 +329,10 @@ impl LineStarts {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn markdown_html(text: &str) -> String {
+        markdown_view(text, &Arc::default()).html
+    }
 
     /// Chữ của khối đầu tiên có thẻ `tag`, cắt ra từ `text` theo `data-sourcepos`.
     fn source_of(text: &str, html: &str, tag: &str) -> String {
@@ -203,7 +400,7 @@ mod tests {
         for part in [
             "src=\"blocked:https://a.vn/x.png\"",
             "alt=\"Sơ đồ\"",
-            "src=\"blocked:anh/b.png\"",
+            "src=\"missing:anh/b.png\"",
             "src=\"blocked:http://a.vn/y.gif\"",
             "src=\"data:image/png;base64,AAAA\"",
         ] {

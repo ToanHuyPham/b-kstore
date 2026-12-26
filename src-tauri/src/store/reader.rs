@@ -30,6 +30,7 @@ pub struct OpenRow {
     pub blob_hash: String,
     pub size_bytes: u64,
     pub added_at: String,
+    pub had_script: bool,
     pub position: Position,
 }
 
@@ -38,7 +39,7 @@ pub fn open_row(c: &Connection, id: i64) -> rusqlite::Result<Option<OpenRow>> {
     c.query_row(
         "SELECT d.title, d.trash_id IS NOT NULL OR s.trash_id IS NOT NULL OR b.trash_id IS NOT NULL,
                 s.title, b.id, b.title, v.id, v.kind, v.file_name, v.page_count, v.blob_hash, f.size_bytes,
-                d.created_at, r.page_no, r.ratio, r.time_ms, r.char_offset
+                d.created_at, r.page_no, r.ratio, r.time_ms, r.char_offset, v.had_script
          FROM documents d JOIN sections s ON s.id = d.section_id JOIN books b ON b.id = s.book_id
          JOIN revisions v ON v.document_id = d.id AND v.trash_id IS NULL
          JOIN blobs f ON f.hash = v.blob_hash
@@ -59,6 +60,7 @@ pub fn open_row(c: &Connection, id: i64) -> rusqlite::Result<Option<OpenRow>> {
                 blob_hash: r.get(9)?,
                 size_bytes: r.get::<_, i64>(10)? as u64,
                 added_at: r.get(11)?,
+                had_script: r.get(16)?,
                 position: Position {
                     page_no: r.get(12)?,
                     ratio: r.get(13)?,

@@ -11,6 +11,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { crc32 } from 'node:zlib';
 import { join, resolve } from 'node:path';
 
 const EXE = resolve(process.argv[2] ?? '');
@@ -153,6 +154,43 @@ const openDoc = async (w, title) => {
   await w.js((t) => [...document.querySelectorAll('.doc-row')].find((r) => r.textContent.includes(t)).click(), title);
 };
 
+/** File .zip không nén, đủ để thử. Node không có sẵn hàm tạo .zip. */
+function zipOf(entries) {
+  const locals = [];
+  const central = [];
+  let at = 0;
+  for (const [name, content] of entries) {
+    const n = Buffer.from(name);
+    const body = Buffer.from(content);
+    const common = Buffer.alloc(26);
+    common.writeUInt16LE(20, 0);
+    common.writeUInt16LE(0x800, 2); // tên file bằng UTF-8
+    common.writeUInt32LE(crc32(body), 10);
+    common.writeUInt32LE(body.length, 14);
+    common.writeUInt32LE(body.length, 18);
+    common.writeUInt16LE(n.length, 22);
+    locals.push(Buffer.from('PK\x03\x04'), common, n, body);
+    const offset = Buffer.alloc(14);
+    offset.writeUInt32LE(at, 10);
+    central.push(Buffer.from('PK\x01\x02'), Buffer.from([20, 0]), common, offset, n);
+    at += 30 + n.length + body.length;
+  }
+  const size = Buffer.concat(central).length;
+  const end = Buffer.alloc(18);
+  end.writeUInt16LE(entries.length, 4);
+  end.writeUInt16LE(entries.length, 6);
+  end.writeUInt32LE(size, 8);
+  end.writeUInt32LE(at, 12);
+  return Buffer.concat([...locals, ...central, Buffer.from('PK\x05\x06'), end]);
+}
+
+/** Trang lạ: mọi cách chạy script và gọi command mà US-17 nêu. */
+const HOSTILE = `<!doctype html><html><head><title>Trang lạ</title><script>top.__hacked = 'script'; top.__TAURI_INTERNALS__?.invoke('book_create', {request_id:'x',title:'BỊ HACK',description:'',tags:[]})</script>
+<style>p{color:rgb(200,0,0)}</style></head><body onload="top.__hacked = 'onload'"><p id="chu" onclick="top.__hacked = 'onclick'" style="font-size:30px">Chữ đỏ</p>
+<a id="js" href="javascript:top.__hacked='js'">link</a><iframe srcdoc="<script>top.__hacked = 'khung'</script>"></iframe><img src="x" onerror="top.__hacked = 'onerror'">
+<form action="https://a.invalid"><button>Gửi</button></form><svg onload="top.__hacked = 'svg'"><rect width="9" height="9"/></svg></body></html>`;
+const DOT_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><rect width="40" height="30" fill="blue"/></svg>';
+
 let w;
 try {
   w = await open();
@@ -169,9 +207,12 @@ try {
   // "Tiếng Việt" bằng Windows-1258.
   writeFileSync(join(files, 'Cũ.txt'), Buffer.from([0x54, 0x69, 0xea, 0xec, 0x6e, 0x67, 0x20, 0x56, 0x69, 0xea, 0xf2, 0x74]));
   writeFileSync(join(files, 'Hình.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="300" height="200" fill="green"/></svg>');
-  for (const name of ['Ghi chú.md', 'Cũ.txt', 'Hình.svg']) {
+  writeFileSync(join(files, 'Trang lạ.html'), HOSTILE);
+  writeFileSync(join(files, 'Bài có ảnh.zip'), zipOf([['Bài/Bài.md', '# Bài\n\n![Sơ đồ](ảnh/Sơ%20đồ.svg)\n\n![](ảnh/thiếu.png)\n'], ['Bài/ảnh/sơ đồ.svg', DOT_SVG]]));
+  for (const name of ['Ghi chú.md', 'Cũ.txt', 'Hình.svg', 'Trang lạ.html', 'Bài có ảnh.zip']) {
     const r = await addFile(w, section, join(files, name));
     check(`thêm ${name}`, !r.error, r.error);
+    if (name.endsWith('.zip')) check('.zip báo đúng ảnh thiếu', r.value?.missing_images.join() === 'ảnh/thiếu.png', r);
   }
   check('File gốc nằm trong originals/', readdirSync(join(library, 'originals'), { recursive: true }).length >= 3);
 
@@ -204,6 +245,29 @@ try {
   await w.js(() => [...document.querySelectorAll('.row.d')].find((r) => r.textContent.includes('Hình')).click());
   await w.until('ảnh', () => document.querySelector('.image-pane img')?.naturalWidth === 300);
   check('xem ảnh SVG', true);
+
+  const openRow = (name) => w.js((n) => [...document.querySelectorAll('.row.d')].find((r) => r.textContent.includes(n)).click(), name);
+  await openRow('Bài có ảnh');
+  await w.until('ảnh trong .zip', () => document.querySelector('iframe')?.contentDocument?.querySelector('img')?.naturalWidth === 40);
+  check('ảnh trong .zip hiện ra, ảnh thiếu là khung trống', await w.js(() => document.querySelector('iframe').contentDocument.querySelector('.no-image').textContent.includes('thiếu.png')));
+
+  await openRow('Trang lạ');
+  await w.until('trang lạ', () => document.querySelector('iframe')?.style.visibility === 'visible' && document.querySelector('iframe').contentDocument?.querySelector('#chu'));
+  await w.js(() => {
+    const d = document.querySelector('iframe').contentDocument;
+    d.querySelector('#chu').click();
+    d.querySelector('#js').click();
+  });
+  await sleep(500);
+  const page = await w.js(() => {
+    const d = document.querySelector('iframe').contentDocument;
+    const s = d.defaultView.getComputedStyle(d.querySelector('#chu'));
+    return { color: s.color, size: s.fontSize, hacked: window.__hacked ?? null, left: d.querySelectorAll('script, iframe, form, [onclick], [onerror], [onload]').length };
+  });
+  check('HTML lạ: giữ màu và cỡ chữ của file', page.color === 'rgb(200, 0, 0)' && page.size === '30px', page);
+  check('HTML lạ: không đoạn script nào chạy, không còn thẻ nguy hiểm', page.hacked === null && page.left === 0, page);
+  check('HTML lạ: không gọi được command', (await w.invoke('books_list', { tag_id: null })).value.length === 1);
+  check('HTML lạ: có dòng báo script đã tắt', await w.js(() => document.querySelector('main').textContent.includes('script đã bị tắt')));
 
   await w.invoke('settings_update', { changes: { theme: 'dark' } });
   await sleep(300);

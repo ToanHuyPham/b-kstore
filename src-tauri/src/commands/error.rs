@@ -42,6 +42,8 @@ pub enum ErrorCode {
     FileEmpty,
     FilePassword,
     FileCorrupt,
+    ZipContentInvalid,
+    ZipTooLarge,
     FileUnreadable,
     DiskLow,
     DuplicateFile,
@@ -245,6 +247,12 @@ impl From<services::Error> for ApiError {
             E::FileEmpty => plain(C::FileEmpty, "File không có nội dung."),
             E::FilePassword => plain(C::FilePassword, "File này có password. Hãy bỏ password rồi thêm lại."),
             E::FileCorrupt => plain(C::FileCorrupt, "Không mở được file, có thể file đã hỏng."),
+            E::ZipContentInvalid => plain(C::ZipContentInvalid, "File .zip phải có đúng một file .md hoặc .html."),
+            E::ZipTooLarge { max_files, max_mb } => ApiError {
+                code: C::ZipTooLarge,
+                message: "File .zip quá lớn.".into(),
+                details: Some(json!({ "max_files": max_files, "max_mb": max_mb })),
+            },
             E::FileUnreadable { reason } => ApiError {
                 code: C::FileUnreadable,
                 message: "Không đọc được file. Hãy đóng app đang mở file này rồi thử lại.".into(),

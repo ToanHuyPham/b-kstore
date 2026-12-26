@@ -1,0 +1,29 @@
+/* Phần nền cho .html trong Khung đọc. File giữ màu và bố cục của chính nó, nên ở đây chỉ có những gì
+   Khung đọc cần: khung cao đúng bằng nội dung, cuộn ở ngoài. */
+/* Nền trắng mặc định nằm ở thẻ iframe (styles.css): đặt ở đây thì nền của <body> không lan ra cả trang. */
+:where(html) {
+  color: #000;
+  color-scheme: light;
+}
+html {
+  height: auto !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+body {
+  height: auto !important;
+}
+.no-image {
+  display: inline-block;
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 0.8em 1em;
+  border: 1px dashed #999;
+  border-radius: 8px;
+  color: #666;
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
+.no-image b {
+  display: block;
+}

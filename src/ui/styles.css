@@ -1300,6 +1300,24 @@ input.inline.h {
   overflow: hidden;
   background: var(--paper);
 }
+/* .html giữ bố cục của file: dùng hết bề ngang, trang cố định bề rộng thì vùng đọc kéo ngang. */
+.paper.own {
+  max-width: none;
+  border-radius: 0;
+  overflow: visible;
+}
+.paper.own .reading-frame {
+  background: #fff;
+}
+.script-off {
+  max-width: 860px;
+  margin: 0 auto 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--warning);
+  font-size: 13.5px;
+}
 .read > .alert {
   margin: 0 auto 16px;
 }

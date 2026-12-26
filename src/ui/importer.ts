@@ -126,8 +126,8 @@ export class ImportRun {
         this.row(r, 'skip', 'Đã dừng, chưa thêm.');
         return false;
       }
-      await importCommit(itemId, allow, converted, failure);
-      this.row(r, 'ok', allow ? 'Đã thêm. Trên đĩa vẫn một File gốc.' : 'Đã thêm.');
+      const { missing_images } = await importCommit(itemId, allow, converted, failure);
+      this.row(r, 'ok', (allow ? 'Đã thêm. Trên đĩa vẫn một File gốc.' : 'Đã thêm.') + missingNote(missing_images));
       this.hooks.onAdded();
       return false;
     } catch (e) {
@@ -164,6 +164,12 @@ export class ImportRun {
     this.state = { ...this.state, ...patch, rows: [...this.state.rows] };
     this.hooks.onChange(this.state);
   }
+}
+
+/** Phần báo ảnh thiếu (US-12), ví dụ " Thiếu 3 ảnh: images/so-do.png, …". Đủ ảnh thì trống. */
+function missingNote(images: string[]): string {
+  if (images.length === 0) return '';
+  return ` Thiếu ${images.length} ảnh: ${images[0]}${images.length > 1 ? ', …' : ''}`;
 }
 
 /** Câu tóm tắt cuối lượt, ví dụ "Đã thêm 11 file. 1 file không thêm được." */

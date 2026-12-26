@@ -1,9 +1,13 @@
-//! Đọc Tài liệu: mở, Bản đọc, Chỗ đang đọc, Trạng thái đọc, link (US-14, US-16, US-18, US-19, US-20, US-23).
+//! Đọc Tài liệu: mở, Bản đọc, Chỗ đang đọc, Trạng thái đọc, link (US-14, US-12, US-16, US-17, US-18, US-19, US-20, US-23).
+
+use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
 use super::books::ReadStatus;
-use super::{Error, Library, text, view};
+use super::bundle::Bundle;
+use super::import::{self, Kind};
+use super::{Error, Library, view};
 use crate::files;
 use crate::store::reader::{self as sql, OpenRow};
 use crate::store::{Conn, books as books_sql, import as import_sql};
@@ -27,6 +31,20 @@ pub struct Neighbor {
     pub title: String,
 }
 
+/// Một ảnh đi kèm trong .zip. Đọc khi đã nhả khóa Thư viện.
+pub struct AttachedImage {
+    archive: PathBuf,
+    path: String,
+}
+
+impl AttachedImage {
+    /// Kiểu MIME và nội dung. `None` khi trong .zip không có ảnh này, hoặc đó không phải ảnh.
+    pub fn read(&self) -> Result<Option<(&'static str, Vec<u8>)>, Error> {
+        let bytes = Bundle::open(&self.archive, None)?.read(&self.path)?;
+        Ok(bytes.and_then(|b| import::attached_image_mime(&b).map(|mime| (mime, b))))
+    }
+}
+
 /// Tài liệu vừa mở.
 #[derive(Debug, Clone, Serialize)]
 pub struct OpenedDocument {
@@ -43,6 +61,8 @@ pub struct OpenedDocument {
     pub added_at: String,
     pub status: ReadStatus,
     pub position: Position,
+    /// File có script, đã bị tắt (US-17).
+    pub had_script: bool,
     /// Theo thứ tự Mục lục, qua cả ranh giới Mục.
     pub previous: Option<Neighbor>,
     pub next: Option<Neighbor>,
@@ -80,29 +100,38 @@ impl Library {
             added_at: row.added_at,
             status: ReadStatus::of(docs[at].last_read_at.as_deref(), docs[at].finished_at.as_deref()),
             position: Position { page_no: p.page_no, ratio: p.ratio, time_ms: p.time_ms, char_offset: p.char_offset },
+            had_script: row.had_script,
             previous: neighbor(at.checked_sub(1)),
             next: neighbor(at.checked_add(1)),
             damaged,
         })
     }
 
-    /// Bản đọc của .md, .txt dưới dạng HTML đã lọc.
+    /// Bản đọc của .md, .txt, .html dưới dạng HTML đã lọc.
     /// `None` khi không có bản này, hoặc loại này đọc thẳng từ File gốc.
     pub fn view_html(&self, revision_id: i64) -> Result<Option<String>, Error> {
         let Some(r) = import_sql::revision_file(self.db.conn(), revision_id)? else {
             return Ok(None);
         };
-        let render: fn(&str) -> String = match r.kind.as_str() {
-            "md" => view::markdown_html,
-            "txt" => view::text_html,
+        let kind = match r.kind.as_str() {
+            "md" => Kind::Md,
+            "txt" => Kind::Txt,
+            "html" => Kind::Html,
             _ => return Ok(None),
         };
         let damaged = || Error::OriginalDamaged(revision_id);
-        let bytes = std::fs::read(files::original_path(&self.path, &r.blob_hash)).map_err(|_| damaged())?;
-        if files::sha256_hex(&bytes) != r.blob_hash {
+        let path = files::original_path(&self.path, &r.blob_hash);
+        // .zip có mã CRC cho từng file bên trong, `Bundle` kiểm lúc đọc. Băm cả .zip 300 MB mỗi lần mở thì chậm.
+        if !r.is_zip && files::sha256_hex(&std::fs::read(&path).map_err(|_| damaged())?) != r.blob_hash {
             return Err(damaged());
         }
-        Ok(Some(render(&text::decode(&bytes).ok_or_else(damaged)?)))
+        Ok(view::of_file(&path, kind, r.is_zip).map_err(|_| damaged())?.map(|v| v.html))
+    }
+
+    /// Ảnh `path` trong .zip của bản `revision_id`. `None` khi không có bản này hay bản này không phải .zip.
+    pub fn attached_image(&self, revision_id: i64, path: &str) -> Result<Option<AttachedImage>, Error> {
+        let r = import_sql::revision_file(self.db.conn(), revision_id)?.filter(|r| r.is_zip);
+        Ok(r.map(|r| AttachedImage { archive: files::original_path(&self.path, &r.blob_hash), path: path.to_owned() }))
     }
 
     /// Ghi Chỗ đang đọc. `finished` là đã ở cuối Tài liệu đủ lâu, Trạng thái đọc thành Đã đọc.

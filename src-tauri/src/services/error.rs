@@ -75,6 +75,12 @@ pub enum Error {
     FilePassword,
     #[error("file hỏng")]
     FileCorrupt,
+    /// .zip không có đúng một file .md hay .html.
+    #[error(".zip phải có đúng một file .md hoặc .html")]
+    ZipContentInvalid,
+    /// .zip quá nhiều file, hoặc giải nén ra quá lớn.
+    #[error(".zip quá {max_files} file hoặc quá {max_mb} MB")]
+    ZipTooLarge { max_files: usize, max_mb: u64 },
     /// Không đọc được file của người dùng: đang bị khóa, chưa tải về từ OneDrive...
     #[error("không đọc được file: {reason}")]
     FileUnreadable { reason: String },

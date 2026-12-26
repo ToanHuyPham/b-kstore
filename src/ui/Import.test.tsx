@@ -45,6 +45,8 @@ const pdfNames = new Map<string, string>();
 type Args = Record<string, unknown>;
 type Doc = { id: number; title: string; kind: DocKind; page_count: number | null };
 
+/** Ảnh thiếu Rust giả báo, theo tên file. */
+const MISSING: Record<string, string[]> = { 'thiếu 3': ['images/so-do.png', 'b.png', 'c.png'], 'thiếu 1': ['a b.png'] };
 const KINDS: Record<string, DocKind> = { pdf: 'pdf', md: 'md', txt: 'txt', png: 'image', svg: 'image' };
 
 /**
@@ -127,7 +129,7 @@ function fakeRust(sectionTitles = ['Nội dung']) {
       const converted = a.converted as { page_count: number } | null;
       const doc = { id: st.nextId++, title: p.name.replace(/\.[^.]+$/, ''), kind: KINDS[ext], page_count: converted?.page_count ?? null };
       st.sections.find((s) => s.id === p.sectionId)!.docs.push(doc);
-      return { document: { ...doc, section_id: p.sectionId, position: 1, status: 'unread' }, lost_bookmarks: 0 };
+      return { document: { ...doc, section_id: p.sectionId, position: 1, status: 'unread' }, lost_bookmarks: 0, missing_images: MISSING[doc.title] ?? [] };
     },
     import_cancel: (a) => {
       for (const id of a.item_ids as string[]) st.pending.delete(id);
@@ -310,6 +312,18 @@ describe('Thêm file', () => {
       ]);
       expect(calls('import_commit').find((c) => c.failure)).toMatchObject({ failure: 'password', converted: null });
       await vi.waitFor(() => expect(docRows('Nội dung')).toEqual(['aMarkdown', 'zMarkdown']));
+    });
+
+    it('thiếu ảnh thì vẫn thêm, kèm số ảnh và tên ảnh đầu tiên (US-12)', async () => {
+      const st = fakeRust();
+      await openBook();
+      await addFiles(['D:\\Tai\\đủ.md', 'D:\\Tai\\thiếu 1.md', 'D:\\Tai\\thiếu 3.md'], st);
+      await done('Đã thêm 3 file.');
+      const t = await tray();
+      const text = t.textContent!;
+      expect(text).toContain('Đã thêm. Thiếu 1 ảnh: a b.png');
+      expect(text).toContain('Đã thêm. Thiếu 3 ảnh: images/so-do.png, …');
+      expect(text.match(/Thiếu/g)).toHaveLength(2);
     });
 
     it('PDF hỏng thì báo file hỏng', async () => {

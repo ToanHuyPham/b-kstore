@@ -151,7 +151,7 @@ export const importCommit = (
   converted: Converted | null,
   failure: ConvertFailure | null,
 ) =>
-  call<{ document: ImportedDocument; lost_bookmarks: number }>('import_commit', {
+  call<{ document: ImportedDocument; lost_bookmarks: number; missing_images: string[] }>('import_commit', {
     item_id: itemId,
     allow_duplicate: allowDuplicate,
     converted,
@@ -186,6 +186,8 @@ export type OpenedDocument = {
   added_at: string;
   status: ReadStatus;
   position: Position;
+  /** File có script, đã bị tắt (US-17). */
+  had_script: boolean;
   /** Theo thứ tự Mục lục, qua cả ranh giới Mục. */
   previous: Neighbor | null;
   next: Neighbor | null;

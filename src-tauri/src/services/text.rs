@@ -35,6 +35,23 @@ pub fn decode(bytes: &[u8]) -> Option<Cow<'_, str>> {
     text.chars().all(is_text).then_some(text)
 }
 
+/// Chữ trong file .html (US-17). Như `decode`, nhưng file không phải UTF-8 thì theo bảng mã ghi trong thẻ `<meta>`.
+pub fn decode_html(bytes: &[u8]) -> Option<Cow<'_, str>> {
+    if Encoding::for_bom(bytes).is_none() && std::str::from_utf8(bytes).is_err() {
+        let head = String::from_utf8_lossy(&bytes[..bytes.len().min(4096)]).to_ascii_lowercase();
+        let label = head.split_once("charset=").map(|(_, rest)| rest.trim_start_matches(['"', '\'', ' ']));
+        let label = label.map(|l| l.split(|c: char| !c.is_ascii_alphanumeric() && !"-_:".contains(c)).next().unwrap_or(""));
+        if let Some(encoding) = label.and_then(|l| Encoding::for_label(l.as_bytes()))
+            && encoding != encoding_rs::UTF_8
+            && encoding != WINDOWS_1258
+            && !bytes.contains(&0)
+        {
+            return Some(encoding.decode_without_bom_handling(bytes).0);
+        }
+    }
+    decode(bytes)
+}
+
 /// Số ký tự, đếm giống `length()` của SQLite.
 pub fn char_count(s: &str) -> usize {
     s.chars().count()
