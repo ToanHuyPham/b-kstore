@@ -38,6 +38,8 @@ Trang nối dọc, ô số Trang, phóng to thu nhỏ, chép chữ, lấy chữ 
 - `scripts/thu-doc-pdf.mjs` trên Edge ẩn: đủ mọi tiêu chí US-15, cùng link, mục lục, PDF hỏng.
 - `scripts/thu-app-that.mjs` trên app thật với PDF 299 MB, 386 Trang: Trang đầu sau 0,35 giây; cuộn hết file bộ nhớ tăng cao nhất 310 MB (mức cho phép 450), không tăng dần. Script này kiểm luôn phần ticket 11 còn nợ: đóng cửa sổ thì ghi Chỗ đang đọc rồi mới tắt, Đọc tiếp về đúng đoạn, .txt Windows-1258, sáng tối, chặn link `file:`.
 
+**2026-12-26, giảm RAM.** Mở lại file sau mỗi 32 MB, thêm cờ WebView2 mới: cuộn hết PDF 300 MB thì cả app cao nhất 256 MB, trước là 590 MB. Xem `docs/adr/0004-webview2-tiet-kiem-ram.md`.
+
 Chưa kiểm trên app thật: kéo thả từ File Explorer, hộp chọn file, `link_open` mở trình duyệt.
 
 Cần người dùng chốt:

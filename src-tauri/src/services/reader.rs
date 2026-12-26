@@ -218,7 +218,7 @@ impl Library {
         let damaged = || Error::OriginalDamaged(revision_id);
         let path = files::original_path(&self.path, &r.blob_hash);
         // .zip, .epub có mã CRC cho từng file bên trong, được kiểm lúc đọc. Băm cả gói 300 MB mỗi lần mở thì chậm.
-        if !r.is_zip && kind != Kind::Epub && files::sha256_hex(&std::fs::read(&path).map_err(|_| damaged())?) != r.blob_hash {
+        if !r.is_zip && kind != Kind::Epub && !files::is_original_intact(&self.path, &r.blob_hash) {
             return Err(damaged());
         }
         Ok(view::of_file(&path, kind, r.is_zip).map_err(|_| damaged())?.map(|v| v.html))

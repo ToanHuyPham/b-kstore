@@ -23,6 +23,25 @@ pub trait WindowBackdrop: Send + Sync {
     fn current(&self) -> Backdrop;
 }
 
+/// WebView vừa sập ở mức nào.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Crash {
+    /// Chỉ trang đang hiện, ví dụ hết RAM. Nạp lại trang là được.
+    Page,
+    /// Cả WebView. Chỉ còn cách mở lại app.
+    Whole,
+}
+
+/// WebView hiện giao diện.
+pub trait Webview: Send + Sync {
+    /// Cờ mở WebView sao cho tốn ít RAM. `separate_gpu`: để đồ họa ở tiến trình riêng, tốn RAM hơn nhưng sập thì tự hồi phục.
+    fn args(&self, separate_gpu: bool) -> String;
+    /// Gọi `act` ở luồng giao diện mỗi khi WebView sập.
+    fn on_crash(&self, window: &tauri::WebviewWindow, act: Box<dyn Fn(Crash) + Send>);
+    /// Cửa sổ đang thu nhỏ (`idle`) thì trả bớt RAM cho máy.
+    fn set_idle(&self, window: &tauri::WebviewWindow, idle: bool);
+}
+
 pub trait ConfigDir: Send + Sync {
     /// Thư mục chứa config.json, nằm ngoài Thư viện.
     fn config_dir(&self) -> std::io::Result<PathBuf>;
@@ -183,6 +202,7 @@ pub trait RegionFormat: Send + Sync {
 
 pub struct Platform {
     pub backdrop: Box<dyn WindowBackdrop>,
+    pub webview: std::sync::Arc<dyn Webview>,
     pub config: Box<dyn ConfigDir>,
     pub office: std::sync::Arc<dyn OfficePdf>,
     pub editor: Box<dyn OfficeEditor>,

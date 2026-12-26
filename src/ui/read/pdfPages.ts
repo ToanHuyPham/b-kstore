@@ -12,7 +12,7 @@ import type { PdfZoom } from '../commands';
 import { findRanges, FindMarks, type Finding } from './findWords';
 import { PAGE_GAP, PageLayout } from './pageLayout';
 
-const REOPEN_AFTER = 64 * 1024 * 1024;
+const REOPEN_AFTER = 32 * 1024 * 1024;
 /** Một canvas tối đa bấy nhiêu điểm ảnh (64 MB). Phóng to hơn nữa thì hình hơi mờ thay vì tốn thêm bộ nhớ. */
 const MAX_PIXELS = 16 * 1024 * 1024;
 const MAX_FREE_CANVASES = 3;

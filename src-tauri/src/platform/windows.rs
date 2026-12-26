@@ -1,6 +1,7 @@
 mod com;
 mod office;
 mod process;
+mod webview;
 
 use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
@@ -16,6 +17,7 @@ use super::{
 pub fn platform() -> Platform {
     Platform {
         backdrop: Box::new(Mica { applied: AtomicBool::new(false) }),
+        webview: std::sync::Arc::new(webview::WebView2),
         config: Box::new(AppData),
         office: std::sync::Arc::new(office::ComOffice::default()),
         editor: Box::new(OfficeExe),

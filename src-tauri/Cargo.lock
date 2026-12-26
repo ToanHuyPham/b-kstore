@@ -358,6 +358,7 @@ dependencies = [
  "unicode-normalization",
  "url",
  "uuid",
+ "webview2-com",
  "windows",
  "windows-registry",
  "zip",

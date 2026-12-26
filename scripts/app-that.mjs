@@ -1,5 +1,5 @@
 /**
- * Mở app thật (bookstore.exe, WebView2, Rust, SQLite) qua cổng debug của WebView2, cho thu-app-that và thu-sua-office-that.
+ * Mở app thật (bookstore.exe, WebView2, Rust, SQLite) qua cổng debug của WebView2, cho thu-app-that, thu-sua-office-that, thu-sap và do-ram.
  * Cấu hình, dữ liệu WebView2 và Thư viện đều nằm ở thư mục tạm, không đụng tới Thư viện thật.
  * Tham số đầu của script là đường dẫn tới bookstore.exe.
  */
@@ -28,18 +28,33 @@ export const check = (name, ok, detail = '') => {
   if (!ok) failed++;
 };
 
-/** Mở app, nối vào cửa sổ chính. */
-export async function open() {
+/** Mở app, nối vào cửa sổ chính. `flags` là cờ WebView2 muốn thử thêm. */
+export async function open(flags = '') {
   const app = spawn(EXE, {
     env: {
       ...process.env,
       APPDATA: temp,
       WEBVIEW2_USER_DATA_FOLDER: join(temp, 'webview2'),
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}`,
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT} ${flags}`,
     },
     stdio: 'ignore',
   });
   const exited = new Promise((r) => app.once('exit', r));
+  const page = await attach();
+  /** Bấm nút đóng cửa sổ (WM_CLOSE). Trả về `true` khi app tắt trong 5 giây. */
+  const close = async () => {
+    try {
+      execFileSync('taskkill', ['/PID', String(app.pid)], { stdio: 'ignore' });
+    } catch {
+      // Tiến trình con không nhận WM_CLOSE cũng báo lỗi, không sao.
+    }
+    return Promise.race([exited.then(() => true), sleep(5000).then(() => false)]);
+  };
+  return { app, close, ...page };
+}
+
+/** Nối vào cửa sổ chính của app đang chạy. */
+export async function attach() {
   let page;
   for (let i = 0; i < 150 && !page; i++) {
     await sleep(100);
@@ -86,16 +101,50 @@ export async function open() {
     throw new Error(`Chờ mãi không thấy: ${what}`);
   };
   await until('app nạp xong', () => !!window.__TAURI_INTERNALS__?.invoke && !!document.querySelector('#root')?.childElementCount);
-  /** Bấm nút đóng cửa sổ (WM_CLOSE). Trả về `true` khi app tắt trong 5 giây. */
-  const close = async () => {
-    try {
-      execFileSync('taskkill', ['/PID', String(app.pid)], { stdio: 'ignore' });
-    } catch {
-      // Tiến trình con không nhận WM_CLOSE cũng báo lỗi, không sao.
-    }
-    return Promise.race([exited.then(() => true), sleep(5000).then(() => false)]);
+  /** Làm sập phần đồ họa của WebView2. */
+  const crashGpu = async () => {
+    const { webSocketDebuggerUrl } = await (await fetch(`http://127.0.0.1:${PORT}/json/version`)).json();
+    const browser = new WebSocket(webSocketDebuggerUrl);
+    await new Promise((r) => (browser.onopen = r));
+    browser.send(JSON.stringify({ id: 1, method: 'Browser.crashGpuProcess' }));
   };
-  return { app, send, js, invoke, until, close, problems };
+  return { send, js, invoke, until, crashGpu, problems };
+}
+
+/** Bộ nhớ riêng của bookstore.exe và mọi tiến trình WebView2 con, theo MB. Đúng cột Memory của Task Manager. */
+export function memory(pid) {
+  const ask = (query) =>
+    JSON.parse(
+      execFileSync('powershell', ['-NoProfile', '-Command', `[Console]::OutputEncoding = [Text.Encoding]::UTF8; ${query} | ConvertTo-Json -Compress`], {
+        encoding: 'utf8',
+        maxBuffer: 5e7,
+      }),
+    );
+  const tree = ask(
+    "Get-CimInstance Win32_Process -Filter \"Name='bookstore.exe' OR Name='msedgewebview2.exe'\" | Select-Object ProcessId, ParentProcessId, CommandLine",
+  );
+  const perf = ask('Get-CimInstance Win32_PerfRawData_PerfProc_Process | Select-Object IDProcess, WorkingSetPrivate');
+  const ids = new Set([pid]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const p of tree)
+      if (ids.has(p.ParentProcessId) && !ids.has(p.ProcessId)) {
+        ids.add(p.ProcessId);
+        grew = true;
+      }
+  }
+  const mb = new Map(perf.map((p) => [p.IDProcess, Number(p.WorkingSetPrivate) / 1024 / 1024]));
+  const out = { total: 0 };
+  let args = '';
+  for (const p of tree) {
+    if (!ids.has(p.ProcessId)) continue;
+    const type = p.ProcessId === pid ? 'app' : (/--type=([\w-]+)/.exec(p.CommandLine ?? '')?.[1] ?? 'browser');
+    if (type === 'browser') args = p.CommandLine;
+    out[type] = Math.round((out[type] ?? 0) + (mb.get(p.ProcessId) ?? 0));
+    out.total += mb.get(p.ProcessId) ?? 0;
+  }
+  out.total = Math.round(out.total);
+  return { mb: out, args };
 }
 
 /** Thêm file bằng command. `office` là nhờ Office tạo bản PDF trước. */

@@ -8,51 +8,14 @@
  *
  * PDF lớn tạo bằng scripts/tao-pdf-thu.mjs (386 Trang).
  */
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { crc32 } from 'node:zlib';
 import { basename, join, resolve } from 'node:path';
-import { addFile, addWord, check, files, finish, library, open, openDoc, sleep, temp } from './app-that.mjs';
+import { addFile, addWord, check, files, finish, library, memory, open, openDoc, sleep, temp } from './app-that.mjs';
 import { silentMp3, tryPlay, unknownCodec } from './mau-am-thanh.mjs';
 
 const BIG = process.argv[3] ? resolve(process.argv[3]) : null;
-
-/** Bộ nhớ riêng của bookstore.exe và mọi tiến trình WebView2 con, theo MB. Đúng cột Memory của Task Manager. */
-function memory(pid) {
-  const ask = (query) =>
-    JSON.parse(
-      execFileSync('powershell', ['-NoProfile', '-Command', `[Console]::OutputEncoding = [Text.Encoding]::UTF8; ${query} | ConvertTo-Json -Compress`], {
-        encoding: 'utf8',
-        maxBuffer: 5e7,
-      }),
-    );
-  const tree = ask(
-    "Get-CimInstance Win32_Process -Filter \"Name='bookstore.exe' OR Name='msedgewebview2.exe'\" | Select-Object ProcessId, ParentProcessId, CommandLine",
-  );
-  const perf = ask('Get-CimInstance Win32_PerfRawData_PerfProc_Process | Select-Object IDProcess, WorkingSetPrivate');
-  const ids = new Set([pid]);
-  for (let grew = true; grew; ) {
-    grew = false;
-    for (const p of tree)
-      if (ids.has(p.ParentProcessId) && !ids.has(p.ProcessId)) {
-        ids.add(p.ProcessId);
-        grew = true;
-      }
-  }
-  const mb = new Map(perf.map((p) => [p.IDProcess, Number(p.WorkingSetPrivate) / 1024 / 1024]));
-  const out = { total: 0 };
-  let args = '';
-  for (const p of tree) {
-    if (!ids.has(p.ProcessId)) continue;
-    const type = p.ProcessId === pid ? 'app' : (/--type=([\w-]+)/.exec(p.CommandLine ?? '')?.[1] ?? 'browser');
-    if (type === 'browser') args = p.CommandLine;
-    out[type] = Math.round((out[type] ?? 0) + (mb.get(p.ProcessId) ?? 0));
-    out.total += mb.get(p.ProcessId) ?? 0;
-  }
-  out.total = Math.round(out.total);
-  return { mb: out, args };
-}
 
 /** File .zip không nén, đủ để thử. Node không có sẵn hàm tạo .zip. */
 function zipOf(entries) {

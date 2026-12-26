@@ -53,7 +53,7 @@ pub struct AppContext {
 
 impl AppContext {
     pub fn new(platform: Platform) -> Self {
-        let Platform { backdrop, config, office, editor, web, lock, cloud, disk, links, region } = platform;
+        let Platform { backdrop, webview: _, config, office, editor, web, lock, cloud, disk, links, region } = platform;
         let session = config.config_dir().map(|config_dir| {
             let home_dir = std::env::home_dir();
             Mutex::new(LibrarySession::new(Surroundings { config_dir, home_dir, lock, cloud, disk, region, web }))

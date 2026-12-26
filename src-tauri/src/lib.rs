@@ -14,14 +14,16 @@ pub fn run() {
         .with_state_flags(StateFlags::POSITION | StateFlags::SIZE | StateFlags::MAXIMIZED)
         .with_filename(window_state_file(&platform))
         .build();
+    let webview = platform.webview.clone();
+    let separate_gpu = platform.config.config_dir().ok().map(|dir| dir.join(SEPARATE_GPU));
     tauri::Builder::default()
         // Phải đứng đầu: app đang chạy sẵn thì lần mở này dừng ở đây, chưa đụng tới Thư viện hay cửa sổ.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| bring_to_front(app)))
         .plugin(window_state)
         .plugin(tauri_plugin_dialog::init())
         .manage(commands::AppContext::new(platform))
-        .setup(|app| {
-            let window = app.get_webview_window("main").expect("không có cửa sổ main");
+        .setup(move |app| {
+            let window = open_window(app.handle(), webview, separate_gpu)?;
             app.state::<commands::AppContext>().apply_backdrop(&window);
             watch_office(app.handle().clone());
             watch_backup(app.handle().clone());
@@ -116,6 +118,49 @@ pub fn run() {
                 ctx.close_office();
             }
         });
+}
+
+/// File đánh dấu cạnh config.json: đồ họa từng sập trên máy này, nên từ nay chạy ở tiến trình riêng.
+const SEPARATE_GPU: &str = "gpu-rieng";
+
+/// Mở cửa sổ chính với cờ WebView tốn ít RAM. WebView sập thì tự nạp lại trang hay mở lại app, vì cửa sổ chết không bấm được gì.
+fn open_window(
+    app: &tauri::AppHandle,
+    webview: std::sync::Arc<dyn platform::Webview>,
+    separate_gpu: Option<std::path::PathBuf>,
+) -> tauri::Result<tauri::WebviewWindow> {
+    let separate = separate_gpu.as_deref().is_none_or(files::is_file);
+    let window = tauri::WebviewWindowBuilder::from_config(app, &app.config().app.windows[0])?
+        .additional_browser_args(&webview.args(separate))
+        .build()?;
+    let shown = window.clone();
+    let on_crash = move |crash| match crash {
+        platform::Crash::Page => {
+            if let Err(e) = shown.reload() {
+                eprintln!("Không nạp lại được trang: {e}");
+            }
+        }
+        // Đã để đồ họa riêng mà vẫn sập thì không tự mở lại, kẻo lặp mãi.
+        platform::Crash::Whole if separate => {}
+        platform::Crash::Whole => {
+            if let Some(mark) = &separate_gpu
+                && std::fs::write(mark, "").is_ok()
+            {
+                shown.app_handle().request_restart();
+            }
+        }
+    };
+    webview.on_crash(&window, Box::new(on_crash));
+    let (watched, idle) = (window.clone(), std::sync::atomic::AtomicBool::new(false));
+    window.on_window_event(move |event| {
+        if let tauri::WindowEvent::Resized(_) = event {
+            let now = watched.is_minimized().unwrap_or(false);
+            if idle.swap(now, std::sync::atomic::Ordering::Relaxed) != now {
+                webview.set_idle(&watched, now);
+            }
+        }
+    });
+    Ok(window)
 }
 
 /// Báo cho giao diện khi người dùng lưu hay đóng file đang sửa bằng Office (US-40).
