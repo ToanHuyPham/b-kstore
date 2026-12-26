@@ -80,6 +80,8 @@ function fakeRust() {
     });
   const sectionOf = (sectionId: unknown) =>
     st.books.flatMap((b) => b.sections.map((s) => ({ b, s }))).find((x) => x.s.id === sectionId)!;
+  const documentOf = (documentId: unknown) =>
+    st.books.flatMap((b) => b.sections.flatMap((s) => s.docs.map((d) => ({ b, d })))).find((x) => x.d.id === documentId)!;
   const created = new Map<unknown, number>();
 
   const handlers: Record<string, (a: Args) => unknown> = {
@@ -148,6 +150,22 @@ function fakeRust() {
       const b = book(a.book_id);
       b.sections = (a.section_ids as number[]).map((sid) => b.sections.find((s) => s.id === sid)!);
       return detail(b);
+    },
+    document_rename: (a) => {
+      const { b, d } = documentOf(a.document_id);
+      d.title = a.title as string;
+      return detail(b);
+    },
+    documents_move: (a) => {
+      const ids = a.document_ids as number[];
+      const moved = ids.map((i) => documentOf(i).d);
+      const { s } = sectionOf(a.section_id);
+      const at = a.before_id === null ? s.docs.length : s.docs.findIndex((d) => d.id === a.before_id);
+      const stay = (d: { id: number }) => !ids.includes(d.id);
+      const next = [...s.docs.slice(0, at).filter(stay), ...moved, ...s.docs.slice(at).filter(stay)];
+      st.books.forEach((b) => b.sections.forEach((x) => (x.docs = x.docs.filter(stay))));
+      s.docs = next;
+      return null;
     },
     section_delete: (a) => {
       const { b } = sectionOf(a.section_id);
@@ -578,8 +596,18 @@ describe('Thư viện đang mở', () => {
     }
     const names = (list: HTMLElement) =>
       within(list)
-        .getAllByRole('textbox')
+        .getAllByRole('textbox', { name: /^Tên Mục/ })
         .map((i) => (i as HTMLInputElement).value);
+
+    /** Kéo chấm của dòng `from` rồi thả lên nửa trên của `to`. Có `end` thì bấm phím đó trước khi thả. */
+    const drag = (from: Element, to: Element, end?: 'Escape') => {
+      document.elementFromPoint = () => to;
+      fireEvent.pointerDown(from.querySelector('.grip')!, { button: 0, clientX: 0, clientY: 0 });
+      // Trong happy-dom dòng nào cũng cao 0 px ở vị trí 0, nên y âm là nửa trên.
+      fireEvent.pointerMove(window, { clientX: 20, clientY: -1 });
+      if (end) fireEvent.keyDown(window, { key: end });
+      fireEvent.pointerUp(window, { clientX: 20, clientY: -1 });
+    };
 
     it('thêm Mục vào cuối; tên trống thì nút Thêm Mục tắt', async () => {
       const { addBook } = fakeRust();
@@ -630,11 +658,95 @@ describe('Thư viện đang mở', () => {
       const [one, two, three] = b.sections.map((s) => s.id);
       const list = await openArrange('Học Docker');
       const rows = within(list).getAllByRole('listitem');
-      fireEvent.dragStart(rows[0]);
-      fireEvent.dragOver(rows[2]);
-      fireEvent.drop(rows[2]);
+      drag(rows[0], rows[2]);
       await vi.waitFor(() => expect(names(list)).toEqual(['Hai', 'Ba', 'Một']));
       expect(calls('sections_reorder')[0]).toEqual({ book_id: b.id, section_ids: [two, three, one] });
+    });
+
+    describe('Tài liệu (US-25, US-26)', () => {
+      const setUp = async () => {
+        const fake = fakeRust();
+        const b = fake.addBook('Học Docker', { sections: ['Một', 'Hai'], docs: ['done', 'unread', 'unread'] });
+        const other = fake.addBook('Học Go', { sections: ['Cơ bản', 'Nâng cao'] });
+        b.sections[0].docs.forEach((d, i) => (d.title = 'abc'[i]));
+        const ids = b.sections[0].docs.map((d) => d.id);
+        const list = await openArrange('Học Docker');
+        /** Tên các Tài liệu của một Mục, nối liền. */
+        const docs = (section: string) => {
+          const box = within(list).queryByRole('list', { name: `Tài liệu trong Mục ${section}` });
+          return box ? within(box).getAllByRole('textbox').map((i) => (i as HTMLInputElement).value).join('') : '';
+        };
+        const field = (title: string) => within(list).getByRole('textbox', { name: `Tên Tài liệu ${title}` });
+        return { ...fake, b, other, ids, list, docs, field, row: (title: string) => field(title).closest('li')! };
+      };
+
+      it('đổi tên tại chỗ; Esc thì bỏ; không đổi được thì báo và hiện lại tên cũ', async () => {
+        const { st, ids, docs, field } = await setUp();
+        type(field('a'), 'x');
+        fireEvent.keyDown(field('a'), { key: 'Escape' });
+        fireEvent.blur(field('a'));
+        expect(calls('document_rename')).toEqual([]);
+        type(field('a'), 'Mở đầu');
+        fireEvent.blur(field('a'));
+        await vi.waitFor(() => expect(docs('Một')).toBe('Mở đầubc'));
+        expect(calls('document_rename')).toEqual([{ document_id: ids[0], title: 'Mở đầu' }]);
+
+        st.fail.document_rename = { code: 'VALIDATION_ERROR', message: 'Tên phải có từ 1 đến 200 ký tự.', details: null };
+        type(field('b'), ' ');
+        fireEvent.blur(field('b'));
+        expect(await screen.findByText('Tên phải có từ 1 đến 200 ký tự.')).toBeTruthy();
+        await vi.waitFor(() => expect(docs('Một')).toBe('Mở đầubc'));
+      });
+
+      it('nút Lên, Xuống đổi thứ tự trong Mục', async () => {
+        const { ids, b, list, docs } = await setUp();
+        expect((await button('Đưa a lên', list)).disabled).toBe(true);
+        expect((await button('Đưa c xuống', list)).disabled).toBe(true);
+        await click('Đưa c lên', list);
+        await vi.waitFor(() => expect(docs('Một')).toBe('acb'));
+        await click('Đưa a xuống', list);
+        await vi.waitFor(() => expect(docs('Một')).toBe('cab'));
+        await click('Đưa a xuống', list);
+        await vi.waitFor(() => expect(docs('Một')).toBe('cba'));
+        const section_id = b.sections[0].id;
+        expect(calls('documents_move')).toEqual([
+          { document_ids: [ids[2]], section_id, before_id: ids[1] },
+          { document_ids: [ids[0]], section_id, before_id: ids[1] },
+          { document_ids: [ids[0]], section_id, before_id: null },
+        ]);
+      });
+
+      it('kéo tới đúng chỗ thả, kể cả sang Mục trống; thả lại chỗ cũ hay bấm Esc thì không ghi', async () => {
+        const { ids, b, list, docs, row } = await setUp();
+        drag(row('c'), row('a'));
+        await vi.waitFor(() => expect(docs('Một')).toBe('cab'));
+        drag(row('a'), row('a'));
+        drag(row('a'), row('c'), 'Escape');
+        drag(row('a'), within(list).getByRole('textbox', { name: 'Tên Mục 2' }).closest('li')!);
+        await vi.waitFor(() => expect([docs('Một'), docs('Hai')]).toEqual(['cb', 'a']));
+        expect(calls('documents_move')).toEqual([
+          { document_ids: [ids[2]], section_id: b.sections[0].id, before_id: ids[0] },
+          { document_ids: [ids[0]], section_id: b.sections[1].id, before_id: null },
+        ]);
+      });
+
+      it('chọn nhiều rồi Chuyển tới Mục của Sách khác, giữ thứ tự Mục lục', async () => {
+        const { ids, other, list, docs } = await setUp();
+        fireEvent.click(within(list).getByRole('checkbox', { name: 'Chọn c' }));
+        fireEvent.click(within(list).getByRole('checkbox', { name: 'Chọn a' }));
+        await click('Chuyển tới…');
+        const d = await dialog();
+        expect(within(d).getByRole('heading').textContent).toBe('Chuyển 2 Tài liệu tới');
+        await within(d).findByRole('option', { name: 'Học Go' });
+        fireEvent.change(within(d).getByLabelText('Sách'), { target: { value: String(other.id) } });
+        await within(d).findByRole('option', { name: 'Nâng cao' });
+        fireEvent.change(within(d).getByLabelText('Mục'), { target: { value: String(other.sections[1].id) } });
+        await click('Chuyển', d);
+        expect((await screen.findByText(/^Đã chuyển/)).textContent).toBe('Đã chuyển 2 Tài liệu tới Học Go › Nâng cao.');
+        expect(calls('documents_move')).toEqual([{ document_ids: [ids[0], ids[2]], section_id: other.sections[1].id, before_id: null }]);
+        expect(docs('Một')).toBe('b');
+        expect(screen.queryByRole('group', { name: 'Tài liệu đã chọn' })).toBeNull();
+      });
     });
 
     it('chỉ còn một Mục thì nút Xóa Mục tắt', async () => {

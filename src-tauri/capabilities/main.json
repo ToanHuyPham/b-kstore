@@ -24,6 +24,8 @@
     "allow-section-rename",
     "allow-sections-reorder",
     "allow-section-delete",
+    "allow-document-rename",
+    "allow-documents-move",
     "allow-import-begin",
     "allow-import-layout",
     "allow-import-commit",

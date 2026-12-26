@@ -346,6 +346,18 @@ pub fn section_delete(ctx: State<'_, AppContext>, section_id: i64) -> Result<Boo
     ctx.with_library(|lib| lib.delete_section(section_id))
 }
 
+/// Đổi tên Tài liệu. File gốc và tên file không đổi.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn document_rename(ctx: State<'_, AppContext>, document_id: i64, title: String) -> Result<BookDetail, ApiError> {
+    ctx.with_library(|lib| lib.rename_document(document_id, &title))
+}
+
+/// Đưa các Tài liệu, theo đúng thứ tự gửi lên, vào một Mục: trước `before_id`, hoặc cuối Mục khi không có.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn documents_move(ctx: State<'_, AppContext>, document_ids: Vec<i64>, section_id: i64, before_id: Option<i64>) -> Result<(), ApiError> {
+    ctx.with_library(|lib| lib.move_documents(&document_ids, section_id, before_id))
+}
+
 #[tauri::command(async)]
 pub fn settings_get(ctx: State<'_, AppContext>) -> Result<Settings, ApiError> {
     ctx.with_library(|lib| lib.settings())

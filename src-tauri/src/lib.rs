@@ -62,6 +62,8 @@ pub fn run() {
             commands::section_rename,
             commands::sections_reorder,
             commands::section_delete,
+            commands::document_rename,
+            commands::documents_move,
             commands::import_begin,
             commands::import_layout,
             commands::import_commit,

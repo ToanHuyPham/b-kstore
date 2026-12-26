@@ -117,6 +117,12 @@ export const sectionsReorder = (bookId: number, sectionIds: number[]) =>
   call<BookDetail>('sections_reorder', { book_id: bookId, section_ids: sectionIds });
 /** Mục vào Thùng rác. Mục cuối cùng của Sách thì Rust báo `LAST_SECTION`. */
 export const sectionDelete = (sectionId: number) => call<BookDetail>('section_delete', { section_id: sectionId });
+/** File gốc và tên file không đổi. */
+export const documentRename = (documentId: number, title: string) =>
+  call<BookDetail>('document_rename', { document_id: documentId, title });
+/** Đưa các Tài liệu, theo thứ tự này, vào một Mục của Sách bất kỳ: trước `beforeId`, `null` là cuối Mục. */
+export const documentsMove = (documentIds: number[], sectionId: number, beforeId: number | null) =>
+  call<null>('documents_move', { document_ids: documentIds, section_id: sectionId, before_id: beforeId });
 export const settingsGet = () => call<Settings>('settings_get');
 export const settingsUpdate = (changes: Partial<Settings>) => call<Settings>('settings_update', { changes });
 

@@ -45,3 +45,4 @@ Chưa kiểm trên app thật: chọn ảnh bìa (cần bấm trong hộp thoạ
 
 **2026-12-25, sau khi rebase lên ticket 26.** Migration 0002 giờ đi qua đường nâng cấp của ticket 26: Thư viện tạo ở ticket 08 (bản 1) được chép thành `library-before-upgrade.db` rồi mới thêm bảng Sách. Sửa hai test của ticket 26 vì đụng bảng mới: test giả bản 0 giờ xóa mọi bảng, không chỉ `settings`, và so `user_version` với Thư viện vừa tạo thay vì số 1; test hai lần nâng cấp đổi bảng giả `tags` thành `marks`.
 
+**2026-12-26, từ ticket 22.** Kéo thả Mục trước đây dùng kéo thả của HTML5. Theo tài liệu của Tauri, cách đó không chạy trên Windows khi app nhận file kéo vào. Đã thay bằng pointer event và kiểm trên app thật.

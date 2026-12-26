@@ -348,6 +348,31 @@ try {
   await w.until('từ khóa được tô trong Tài liệu', () => (document.querySelector('iframe')?.contentWindow.CSS.highlights.get('find')?.size ?? 0) >= 3);
   check('bấm kết quả thì mở Tài liệu, từ khóa được tô', true);
 
+  // Sắp xếp Mục lục (US-25, US-26): kéo thả bằng chuột phải chạy cả khi Tauri giữ bộ nhận kéo thả file của WebView2.
+  await w.js(() => [...document.querySelectorAll('.crumb button')].at(-1).click());
+  await w.until('màn hình Sách', () => !!document.querySelector('.book-head .more button'));
+  await w.js(() => document.querySelector('.book-head .more button').click());
+  await w.js(() => [...document.querySelectorAll('[role="menuitem"]')].find((b) => b.textContent.includes('Sắp xếp')).click());
+  await w.until('Sắp xếp Mục lục', () => document.querySelectorAll('[data-arr-document]').length > 3);
+  const titles = () => w.js(() => [...document.querySelectorAll('[data-arr-document] input.inline')].map((i) => i.value));
+  const grip = (n) =>
+    w.js((i) => {
+      const r = document.querySelectorAll('[data-arr-document] .grip')[i].getBoundingClientRect();
+      return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height * 0.25) };
+    }, n);
+  const mouse = (type, p, buttons) => w.send('Input.dispatchMouseEvent', { type, ...p, button: buttons === undefined ? 'none' : 'left', buttons: buttons ?? 0, clickCount: buttons === undefined ? 0 : 1 });
+  const old = await titles();
+  const [from, to] = [await grip(2), await grip(0)];
+  await mouse('mouseMoved', from);
+  await mouse('mousePressed', from, 1);
+  for (let i = 1; i <= 4; i++) await mouse('mouseMoved', { x: from.x, y: Math.round(from.y + ((to.y - from.y) * i) / 4) }, 1);
+  await mouse('mouseReleased', to, 0);
+  await sleep(400);
+  const moved = [old[2], old[0], old[1], ...old.slice(3)];
+  check('kéo dòng thứ ba lên đầu bằng chuột, đã ghi vào Thư viện', String(await titles()) === String(moved), [old, await titles()]);
+  const stored = (await w.invoke('book_get', { book_id: now.value.book?.id ?? now.value.id })).value.sections[0].documents.map((d) => d.title);
+  check('Rust giữ đúng thứ tự mới', String(stored) === String(moved), stored);
+
   await w.invoke('settings_update', { changes: { theme: 'dark' } });
   await sleep(300);
   check('chọn Tối thì WebView2 cũng theo Tối', await w.js(() => matchMedia('(prefers-color-scheme: dark)').matches));

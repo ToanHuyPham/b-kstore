@@ -990,34 +990,119 @@ kbd {
   margin: 0;
   padding: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
 .arr-sec {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+.arr-head-row,
+.arr-docs > li {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 8px 8px 8px 4px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--card);
 }
 .arr-sec small {
   color: var(--muted);
   font-size: 12.5px;
   white-space: nowrap;
 }
-.arr-sec.lift {
+.arr-sec.lift,
+.arr-docs > .lift {
   opacity: 0.4;
 }
 .arr-sec.over {
   box-shadow: 0 0 0 2px var(--accent);
 }
+.arr-docs {
+  position: relative;
+  list-style: none;
+  min-height: 12px;
+  margin: 0;
+  padding: 0 0 6px 18px;
+}
+.arr-docs > li {
+  position: relative;
+  gap: 4px;
+  padding-block: 1px;
+  border-radius: 8px;
+}
+.arr-docs > .on {
+  background: var(--hover);
+}
+/* Vạch chỉ chỗ sẽ thả */
+.arr-docs > .before::before,
+.arr-docs.end::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  right: 8px;
+  height: 2px;
+  background: var(--accent);
+}
+.arr-docs > .before::before {
+  top: -1px;
+}
+.arr-docs.end::after {
+  left: 22px;
+  bottom: 5px;
+}
+.arr-docs input[type='checkbox'] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.arr-chosen {
+  position: sticky;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 10px 12px 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.arr-chosen span {
+  flex: 1;
+}
+.arr-done {
+  margin: 0 0 12px;
+  color: var(--muted);
+}
+.drag-chip {
+  position: fixed;
+  z-index: 20;
+  max-width: 260px;
+  padding: 6px 10px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.dragging,
+.dragging * {
+  cursor: grabbing !important;
+  user-select: none;
+}
 .grip {
   cursor: grab;
   color: var(--muted);
   display: grid;
+  flex: none;
   place-items: center;
+  align-self: stretch;
   width: 24px;
+  touch-action: none;
 }
 input.inline {
   font: 15px var(--font-ui);
@@ -1028,6 +1113,7 @@ input.inline {
   padding: 5px 8px;
   flex: 1;
   min-width: 0;
+  text-overflow: ellipsis;
 }
 input.inline:hover {
   border-color: var(--line);

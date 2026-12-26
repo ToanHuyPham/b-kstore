@@ -306,6 +306,21 @@ pub fn documents(c: &Connection, book_id: i64) -> rusqlite::Result<Vec<DocumentR
     .collect()
 }
 
+/// `id` mọi Tài liệu của một Mục theo thứ tự, kể cả trong Thùng rác.
+pub fn section_document_ids(c: &Connection, section_id: i64) -> rusqlite::Result<Vec<i64>> {
+    let mut stmt = c.prepare("SELECT id FROM documents WHERE section_id = ?1 ORDER BY position, id")?;
+    stmt.query_map([section_id], |r| r.get(0))?.collect()
+}
+
+/// Đặt các Tài liệu vào Mục theo đúng thứ tự `ids`, đánh số từ 1.
+pub fn place_documents(c: &Connection, section_id: i64, ids: &[i64]) -> rusqlite::Result<()> {
+    let mut stmt = c.prepare("UPDATE documents SET section_id = ?2, position = ?3 WHERE id = ?1")?;
+    for (i, id) in ids.iter().enumerate() {
+        stmt.execute([*id, section_id, i as i64 + 1])?;
+    }
+    Ok(())
+}
+
 /// Số Tài liệu đang dùng trong một Mục.
 pub fn section_document_count(c: &Connection, section_id: i64) -> rusqlite::Result<i64> {
     c.query_row("SELECT count(*) FROM documents WHERE section_id = ?1 AND trash_id IS NULL", [section_id], |r| r.get(0))

@@ -20,6 +20,7 @@ Cửa sổ chia ba cột:
 | Mở Sách | Bìa, tên, mô tả, nút Đọc tiếp. Mỗi Mục là một khung, liệt kê Tài liệu kèm loại file và Trạng thái đọc. Cuối mỗi Mục có nút Viết mới |
 | Đọc | Một cột chữ ở giữa, cuộn dọc. Cuối Tài liệu có hai nút Trước và Tiếp kèm tên Tài liệu. Cột phải có mục lục trong bài, Bookmark, thông tin và các nút Sửa, Viết mới, Bản cũ, Thay file, Lưu file gốc, Xóa |
 | Tìm | Hộp nằm gần đầu cửa sổ, đè lên màn hình đang mở. Mở bằng ô Tìm ở cột trái hoặc Ctrl + K. Từ khóa tô nền vàng, trong hộp và trong Tài liệu mở ra |
+| Sắp xếp Mục lục | Kéo bằng tay cầm chấm ở đầu dòng: dòng đang kéo mờ đi, tên đi theo chuột, vạch màu nhấn chỉ chỗ sẽ thả. Có dòng được chọn thì thanh "Đã chọn N Tài liệu" dính ở cuối màn hình. Kéo thả trong app dùng `src/ui/useDrag.ts`, không dùng kéo thả của HTML5, vì Tauri giữ bộ nhận kéo thả của WebView2 để nhận file |
 | Viết | Một tờ giấy ở giữa, thanh công cụ dính trên đầu tờ giấy. Trên cùng có dòng "Đã lưu lúc …", nút Bỏ thay đổi và nút Xong. Con trỏ ở trong bảng thì thanh công cụ có thêm hàng nút thêm, xóa dòng và cột. Không có cột phải |
 
 Mọi loại file đều cuộn dọc: PDF và slide nối Trang theo chiều dọc. Bảng tính hiện dạng bảng, cuộn được cả hai chiều.

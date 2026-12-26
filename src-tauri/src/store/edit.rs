@@ -183,6 +183,15 @@ pub fn set_title(c: &Connection, document_id: i64, title: &str, title_norm: &str
     Ok(())
 }
 
+/// Đổi tên trong bản nháp theo tên mới của Tài liệu, nếu ở đó còn là tên cũ hoặc chưa đặt tên.
+pub fn rename_draft(c: &Connection, document_id: i64, old: &str, new: &str) -> rusqlite::Result<()> {
+    c.execute(
+        "UPDATE edit_sessions SET title = ?3 WHERE document_id = ?1 AND (title = ?2 OR is_new AND title = '')",
+        params![document_id, old, new],
+    )?;
+    Ok(())
+}
+
 /// Xóa thật Tài liệu, không qua Thùng rác. Chỉ dùng cho Bài viết mới chưa bấm Xong.
 pub fn delete_document(c: &Connection, id: i64) -> rusqlite::Result<()> {
     c.execute("DELETE FROM documents WHERE id = ?1", [id])?;

@@ -1,7 +1,7 @@
 /**
  * Mở app trên Edge chạy ẩn, cùng nhân với WebView2, để kiểm giao diện bằng trình duyệt thật.
  * Không mở cửa sổ, không cần Rust: command và `bookdoc://` là giả. Trang chạy với đúng CSP của bản phát hành.
- * Dùng ở các script thu-man-hinh-doc, thu-doc-pdf, thu-html, thu-bang-tinh-epub, thu-viet, thu-ban-cu, thu-sua-office, thu-bookmark, thu-tim. Cần `dist/`, tức chạy `npm run build` trước.
+ * Dùng ở các script thu-man-hinh-doc, thu-doc-pdf, thu-html, thu-bang-tinh-epub, thu-viet, thu-ban-cu, thu-sua-office, thu-bookmark, thu-tim, thu-sap-xep. Cần `dist/`, tức chạy `npm run build` trước.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -168,7 +168,7 @@ function fakeTauri(docs) {
       if (command === 'plugin:event|listen') (listeners[args.event] ??= []).push(args.handler);
       if (command.startsWith('plugin:')) return 0;
       const st = load();
-      const result = handlers[command](st, args ?? {}) ?? null;
+      const result = (window.__fake?.[command] ?? handlers[command])(st, args ?? {}) ?? null;
       st.calls.push([command, args]);
       save(st);
       return result;
@@ -178,9 +178,10 @@ function fakeTauri(docs) {
 
 /**
  * Mở app. `docs` là các Tài liệu trong Sách giả; `bookdoc(url, req)` trả `{status, type, headers, body}`;
- * `shots` là thư mục lưu ảnh chụp, không có thì không chụp.
+ * `shots` là thư mục lưu ảnh chụp, không có thì không chụp. `fake` là hàm chạy trong trang, trả về các command giả riêng
+ * của script, thay cho command giả có sẵn cùng tên.
  */
-export async function openApp({ docs, bookdoc, shots }) {
+export async function openApp({ docs, bookdoc, shots, fake }) {
   const csp = Object.entries(JSON.parse(readFileSync(join(ROOT, 'src-tauri/tauri.conf.json'), 'utf8')).app.security.csp)
     .map(([k, v]) => `${k} ${v}`)
     .join('; ');
@@ -301,6 +302,7 @@ export async function openApp({ docs, bookdoc, shots }) {
   await send('Runtime.enable');
   await send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false });
+  if (fake) await send('Page.addScriptToEvaluateOnNewDocument', { source: `window.__fake = (${fake})()` });
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `(${fakeTauri})(${JSON.stringify(docs)})` });
   await send('Page.navigate', { url: APP });
 

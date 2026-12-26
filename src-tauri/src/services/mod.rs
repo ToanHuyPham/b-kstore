@@ -4,6 +4,7 @@ mod archive;
 pub mod bookmarks;
 mod books;
 mod bundle;
+mod documents;
 pub mod edit;
 mod epub;
 mod error;

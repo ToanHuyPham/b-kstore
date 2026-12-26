@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-documents-move"
+description = "Enables the documents_move command without any pre-configured scope."
+commands.allow = ["documents_move"]
+
+[[permission]]
+identifier = "deny-documents-move"
+description = "Denies the documents_move command without any pre-configured scope."
+commands.deny = ["documents_move"]

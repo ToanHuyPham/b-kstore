@@ -385,8 +385,8 @@ fn book_detail(c: &Conn, id: i64) -> Result<BookDetail, Error> {
     Ok(BookDetail { book: summary(row, tags), sections, last_document_id })
 }
 
-/// Tên Sách hay tên Mục: 1 đến 200 ký tự sau khi bỏ khoảng trắng thừa.
-fn clean_title(title: &str) -> Result<String, Error> {
+/// Tên Sách, tên Mục hay tên Tài liệu: 1 đến 200 ký tự sau khi bỏ khoảng trắng thừa.
+pub(super) fn clean_title(title: &str) -> Result<String, Error> {
     let title = text::clean_name(title);
     match text::char_count(&title) {
         1..=MAX_TITLE => Ok(title),

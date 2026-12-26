@@ -21,6 +21,8 @@ const COMMANDS: &[&str] = &[
     "section_rename",
     "sections_reorder",
     "section_delete",
+    "document_rename",
+    "documents_move",
     "import_begin",
     "import_layout",
     "import_commit",
