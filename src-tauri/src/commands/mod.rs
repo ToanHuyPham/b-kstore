@@ -16,7 +16,7 @@ use error::ErrorCode;
 pub use error::ApiError;
 
 use crate::files;
-use crate::platform::{Backdrop, LinkOpener, OfficeApp, OfficeEditor, OfficeError, OfficePdf, Platform, WindowBackdrop};
+use crate::platform::{Backdrop, LinkOpener, Ocr, OcrError, OfficeApp, OfficeEditor, OfficeError, OfficePdf, Platform, WindowBackdrop};
 use crate::services::backup::BackupStatus;
 use crate::services::bookmarks::{Added, Bookmark};
 use crate::services::search::SearchPage;
@@ -44,6 +44,7 @@ pub struct AppContext {
     links: Box<dyn LinkOpener>,
     office: Arc<dyn OfficePdf>,
     editor: Box<dyn OfficeEditor>,
+    ocr: Box<dyn Ocr>,
     /// Các bản làm việc đang mở trong Office.
     watcher: Mutex<Watcher>,
     /// Đang backup hay đang khôi phục từ backup. Mỗi lúc chỉ một việc.
@@ -56,12 +57,12 @@ pub struct AppContext {
 
 impl AppContext {
     pub fn new(platform: Platform) -> Self {
-        let Platform { backdrop, webview: _, config, office, editor, web, lock, cloud, disk, links, region } = platform;
+        let Platform { backdrop, webview: _, config, office, editor, web, lock, cloud, disk, links, region, ocr } = platform;
         let session = config.config_dir().map(|config_dir| {
             let home_dir = std::env::home_dir();
             Mutex::new(LibrarySession::new(Surroundings { config_dir, home_dir, lock, cloud, disk, region, web }))
         });
-        AppContext { backdrop, links, office, editor, watcher: Mutex::default(), backing_up: AtomicBool::new(false), backup_checked: Mutex::default(), session }
+        AppContext { backdrop, links, office, editor, ocr, watcher: Mutex::default(), backing_up: AtomicBool::new(false), backup_checked: Mutex::default(), session }
     }
 
     pub fn apply_backdrop(&self, window: &tauri::WebviewWindow) {
@@ -563,6 +564,36 @@ pub fn stroke_delete(ctx: State<'_, AppContext>, stroke_id: i64) -> Result<(), A
     ctx.with_library(|lib| lib.delete_stroke(stroke_id))
 }
 
+// ---------- Đọc chữ trong ảnh (US-50) ----------
+
+/// Các Trang chỉ có ảnh mà chưa đọc chữ.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn ocr_pending(ctx: State<'_, AppContext>, document_id: i64, revision_id: i64) -> Result<Vec<i64>, ApiError> {
+    ctx.with_library(|lib| lib.ocr_pending(document_id, revision_id))
+}
+
+/// Đọc chữ của một Trang rồi ghi vào Thư viện. Nội dung gửi sang là ảnh xám, mỗi điểm một byte; các số còn lại nằm
+/// trong header. Lúc đọc chữ không giữ khóa Thư viện, nên vẫn đọc và bấm chỗ khác được.
+#[tauri::command(async)]
+pub fn ocr_page(ctx: State<'_, AppContext>, request: tauri::ipc::Request<'_>) -> Result<(), ApiError> {
+    let number = |name: &str| request.headers().get(name).and_then(|v| v.to_str().ok()?.parse::<i64>().ok());
+    let numbers = ["x-document-id", "x-revision-id", "x-page-no", "x-width", "x-height"].map(number);
+    let ([Some(document_id), Some(revision_id), Some(page_no), Some(width), Some(height)], tauri::ipc::InvokeBody::Raw(gray)) =
+        (numbers, request.body())
+    else {
+        return Err(services::Error::PositionInvalid.into());
+    };
+    let side = 1..=MAX_OCR_SIDE;
+    if !side.contains(&width) || !side.contains(&height) || gray.len() as i64 != width * height {
+        return Err(services::Error::PositionInvalid.into());
+    }
+    let text = ctx.ocr.read(width as u32, height as u32, gray).map_err(|e| match e {
+        OcrError::Missing => services::Error::OcrMissing,
+        OcrError::Failed(reason) => services::Error::OcrFailed(reason),
+    })?;
+    ctx.with_library(|lib| lib.add_ocr_text(document_id, revision_id, page_no, &text))
+}
+
 /// Tìm theo tên và nội dung (US-24). `cursor` là `next_cursor` của lượt trước.
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn search(ctx: State<'_, AppContext>, q: String, limit: usize, cursor: Option<usize>) -> Result<SearchPage, ApiError> {
@@ -993,6 +1024,9 @@ pub struct AddedImage {
     /// Địa chỉ để viết trong bài.
     src: String,
 }
+
+/// Cạnh dài nhất của ảnh gửi đi đọc chữ. Bộ đọc của Windows nhận tới 10.000.
+const MAX_OCR_SIDE: i64 = 10_000;
 
 /// Header mang mã lần sửa, khi ảnh được gửi thẳng thành byte.
 const SESSION_HEADER: &str = "x-session-id";

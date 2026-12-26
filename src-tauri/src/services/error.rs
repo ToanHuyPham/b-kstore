@@ -171,6 +171,10 @@ pub enum Error {
     QuoteTooLong { max: usize },
     #[error("không thấy Đoạn tô {0}")]
     HighlightNotFound(i64),
+    #[error("hệ điều hành không có bộ đọc chữ trong ảnh")]
+    OcrMissing,
+    #[error("không đọc được chữ trong ảnh: {0}")]
+    OcrFailed(String),
     #[error("không thấy Nét bút {0}")]
     StrokeNotFound(i64),
     #[error("ảnh và bảng tính không có Bookmark")]

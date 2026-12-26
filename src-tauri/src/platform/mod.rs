@@ -179,6 +179,21 @@ pub trait DiskSpace: Send + Sync {
     fn free_bytes(&self, path: &Path) -> std::io::Result<u64>;
 }
 
+#[derive(Debug, thiserror::Error)]
+pub enum OcrError {
+    /// Hệ điều hành không có bộ đọc chữ cho ngôn ngữ nào của người dùng.
+    #[error("hệ điều hành không có bộ đọc chữ trong ảnh")]
+    Missing,
+    #[error("không đọc được chữ trong ảnh: {0}")]
+    Failed(String),
+}
+
+/// Đọc chữ trong ảnh, chạy trên máy.
+pub trait Ocr: Send + Sync {
+    /// `gray` là ảnh xám, mỗi điểm một byte, đủ `width * height` byte. Mỗi dòng chữ một dòng. Hàm chặn luồng gọi.
+    fn read(&self, width: u32, height: u32, gray: &[u8]) -> Result<String, OcrError>;
+}
+
 /// Cách viết số và ngày của tài khoản này trong hệ điều hành.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Region {
@@ -212,6 +227,7 @@ pub struct Platform {
     pub disk: std::sync::Arc<dyn DiskSpace>,
     pub links: Box<dyn LinkOpener>,
     pub region: std::sync::Arc<dyn RegionFormat>,
+    pub ocr: Box<dyn Ocr>,
 }
 
 #[cfg(windows)]

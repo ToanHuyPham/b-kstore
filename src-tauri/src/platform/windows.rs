@@ -1,4 +1,5 @@
 mod com;
+mod ocr;
 mod office;
 mod process;
 mod webview;
@@ -27,6 +28,7 @@ pub fn platform() -> Platform {
         disk: std::sync::Arc::new(Volume),
         links: Box::new(DefaultApp),
         region: std::sync::Arc::new(ControlPanel),
+        ocr: Box::new(ocr::WindowsOcr),
     }
 }
 

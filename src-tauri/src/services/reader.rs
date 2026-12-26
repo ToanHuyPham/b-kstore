@@ -14,7 +14,7 @@ use super::layout::{self, ViewMode};
 use super::revisions::OldVersion;
 use super::settings::{self, MAX_SHEET_ROWS};
 use super::sheet::{self, Cell, SheetInfo};
-use super::{Error, Library, office_edit, view};
+use super::{Error, Library, ocr, office_edit, view};
 use crate::files;
 use crate::platform::OfficeApp;
 use crate::store::reader::{self as sql, OpenRow};
@@ -98,6 +98,8 @@ pub struct OpenedDocument {
     pub bookmarks: Vec<Bookmark>,
     /// Như `bookmarks`.
     pub highlights: Vec<Highlight>,
+    /// Số Trang của PDF chỉ có ảnh, chưa đọc chữ bên trong (US-50).
+    pub image_pages: usize,
 }
 
 impl Library {
@@ -146,6 +148,8 @@ impl Library {
         let modes = layout::view_modes(&row.kind, &row.file_name, row.has_layout);
         let office_app = office_edit::app_of(&row.file_name);
         let office_session = edit_sql::office_session_of(self.db.conn(), id)?.map(|s| s.id);
+        // Tính trước, vì `row` bị lấy hết ở dưới.
+        let image_pages = if damaged || old_version.is_some() { 0 } else { ocr::count(self.db.conn(), &row)? };
         let p = row.position;
         Ok(OpenedDocument {
             id,
@@ -173,6 +177,7 @@ impl Library {
             // Vị trí của Bookmark là vị trí trong bản đang dùng.
             bookmarks: if old_version.is_some() { Vec::new() } else { bookmarks::list(self.db.conn(), id)? },
             highlights: if old_version.is_some() { Vec::new() } else { highlights::list(self.db.conn(), id)? },
+            image_pages,
             old_version,
         })
     }

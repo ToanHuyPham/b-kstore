@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ocr-pending"
+description = "Enables the ocr_pending command without any pre-configured scope."
+commands.allow = ["ocr_pending"]
+
+[[permission]]
+identifier = "deny-ocr-pending"
+description = "Denies the ocr_pending command without any pre-configured scope."
+commands.deny = ["ocr_pending"]

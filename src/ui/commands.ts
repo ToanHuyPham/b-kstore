@@ -249,6 +249,8 @@ export type OpenedDocument = {
   bookmarks: Bookmark[];
   /** Như `bookmarks`. */
   highlights: Highlight[];
+  /** Số Trang của PDF chỉ có ảnh, chưa đọc chữ bên trong. */
+  image_pages: number;
 };
 
 /**
@@ -324,6 +326,21 @@ export const strokesList = (documentId: number) => call<Stroke[]>('strokes_list'
 export const strokeAdd = (documentId: number, revisionId: number, pageNo: number, color: Pen, points: number[]) =>
   call<number>('stroke_add', { document_id: documentId, revision_id: revisionId, page_no: pageNo, color, points });
 export const strokeDelete = (id: number) => call<null>('stroke_delete', { stroke_id: id });
+
+// Đọc chữ trong ảnh của PDF scan (US-50)
+
+/** Các Trang chỉ có ảnh mà chưa đọc chữ. */
+export const ocrPending = (documentId: number, revisionId: number) =>
+  call<number[]>('ocr_pending', { document_id: documentId, revision_id: revisionId });
+/** Đọc chữ của một Trang rồi ghi vào Thư viện. `gray` là ảnh xám, mỗi điểm một byte. */
+export const ocrPage = (documentId: number, revisionId: number, pageNo: number, width: number, height: number, gray: Uint8Array) =>
+  call<null>('ocr_page', gray, {
+    'x-document-id': String(documentId),
+    'x-revision-id': String(revisionId),
+    'x-page-no': String(pageNo),
+    'x-width': String(width),
+    'x-height': String(height),
+  });
 
 // Tìm kiếm (US-24)
 

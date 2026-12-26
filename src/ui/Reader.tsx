@@ -36,6 +36,7 @@ import {
 import { Dialog } from './Dialog';
 import { HighlightList, HighlightPopup } from './Highlights';
 import { Icon, STATUS_LABEL, StatusIcon } from './icons';
+import { startOcr, stopOcr, useOcrJob } from './ocrJob';
 import { ImageView } from './ImageView';
 import { MediaView } from './MediaView';
 import { OFFICE_NAME, type Taking } from './officeEdits';
@@ -884,6 +885,7 @@ export function Reader(props: Props) {
               {statusPicker}
             </section>
           )}
+          {doc && <ImagePages doc={doc} />}
           {doc && (
             <section>
               <h3>Thông tin</h3>
@@ -904,6 +906,43 @@ export function Reader(props: Props) {
         </aside>
       )}
     </>
+  );
+}
+
+/** PDF có Trang chỉ là ảnh: nút đọc chữ để tìm được bên trong, và tiến độ (US-50). */
+function ImagePages({ doc }: { doc: OpenedDocument }) {
+  const job = useOcrJob();
+  const mine = job?.revisionId === doc.revision_id ? job : null;
+  // Mở lại Tài liệu thì `image_pages` đã trừ các Trang vừa đọc xong, nên khi có `mine` thì tính theo nó.
+  const left = mine && mine.total > 0 ? mine.total - mine.done : doc.image_pages;
+  if (left === 0 && !mine) return null;
+  return (
+    <section aria-label="Chữ trong ảnh">
+      <h3>Chữ trong ảnh</h3>
+      {mine?.running ? (
+        <>
+          <p className="hint" role="status">
+            {mine.total ? `Đang đọc chữ: ${mine.done}/${mine.total} Trang. Bạn cứ đọc tiếp.` : 'Đang mở PDF…'}
+          </p>
+          <progress max={mine.total || 1} value={mine.done} aria-label="Tiến độ đọc chữ" />
+          <button type="button" className="mark-add" onClick={stopOcr}>
+            Dừng
+          </button>
+        </>
+      ) : left === 0 ? (
+        <p className="hint">Đã đọc xong chữ trong ảnh. Tìm bằng Ctrl + K, gõ có dấu hay không dấu đều được.</p>
+      ) : (
+        <>
+          <p className="hint">
+            {mine?.note ?? `${left} Trang chỉ có ảnh nên chưa tìm được bên trong. App đọc chữ ngay trên máy; chữ đọc được không có dấu và có thể sót vài từ.`}
+          </p>
+          <button type="button" className="mark-add" disabled={job?.running} title={job?.running ? `Đang đọc chữ của ${job.title}` : undefined} onClick={() => void startOcr(doc)}>
+            <Icon name="search" />
+            {mine ? `Đọc tiếp ${left} Trang` : 'Đọc chữ trong ảnh'}
+          </button>
+        </>
+      )}
+    </section>
   );
 }
 

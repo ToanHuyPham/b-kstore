@@ -1,7 +1,7 @@
 /**
  * Mở app trên Edge chạy ẩn, cùng nhân với WebView2, để kiểm giao diện bằng trình duyệt thật.
  * Không mở cửa sổ, không cần Rust: command và `bookdoc://` là giả. Trang chạy với đúng CSP của bản phát hành.
- * Dùng ở các script thu-man-hinh-doc, thu-doc-pdf, thu-html, thu-bang-tinh-epub, thu-viet, thu-ban-cu, thu-sua-office, thu-bookmark, thu-doan-to, thu-but, thu-tim, thu-sap-xep, thu-thung-rac, thu-lay-ra, thu-backup. Cần `dist/`, tức chạy `npm run build` trước.
+ * Dùng ở các script thu-man-hinh-doc, thu-doc-pdf, thu-html, thu-bang-tinh-epub, thu-viet, thu-ban-cu, thu-sua-office, thu-bookmark, thu-doan-to, thu-but, thu-doc-chu-anh, thu-tim, thu-sap-xep, thu-thung-rac, thu-lay-ra, thu-backup. Cần `dist/`, tức chạy `npm run build` trước.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -49,6 +49,7 @@ function fakeTauri(docs) {
         view_mode: st.view?.[a.document_id] ?? docs[i].modes?.[0] ?? null,
         bookmarks: old ? [] : marks(st, a.document_id),
         highlights: old ? [] : paints(st, a.document_id),
+        image_pages: old ? 0 : (docs[i].image_pages ?? 0) - (st.ocr?.[a.document_id] ?? []).length,
       };
     },
     reading_save: (st, a) => {
@@ -93,6 +94,13 @@ function fakeTauri(docs) {
       return st.strokeId;
     },
     stroke_delete: (st, a) => void (st.strokes = st.strokes.filter((s) => s.id !== a.stroke_id)),
+    // Đọc chữ trong ảnh: chỉ nhớ Trang nào đã gửi, cỡ ảnh và điểm tối nhất.
+    ocr_pending: (st, a) => Array.from({ length: docs.find((d) => d.id === a.document_id).image_pages ?? 0 }, (_, i) => i + 1).filter((n) => !(st.ocr?.[a.document_id] ?? []).some((o) => o.page === n)),
+    ocr_page: (st, gray, headers) => {
+      const [id, page, width, height] = ['document-id', 'page-no', 'width', 'height'].map((h) => Number(headers[`x-${h}`]));
+      ((st.ocr ??= {})[id] ??= []).push({ page, width, height, bytes: gray.length, darkest: gray.reduce((m, v) => Math.min(m, v), 255) });
+      return null;
+    },
     // Tìm: script đặt sẵn kết quả ở `window.__found`, theo từ khóa.
     search: (st, a) => {
       const all = window.__found?.[a.q] ?? [];
@@ -191,12 +199,13 @@ function fakeTauri(docs) {
     metadata: { currentWindow: { label: 'main' }, currentWebview: { windowLabel: 'main', label: 'main' } },
     transformCallback: (f) => callbacks.push(f) - 1,
     convertFileSrc: (path, protocol) => `http://${protocol}.localhost/${path}`,
-    invoke: async (command, args) => {
+    invoke: async (command, args, options) => {
       if (command === 'plugin:event|listen') (listeners[args.event] ??= []).push(args.handler);
       if (command.startsWith('plugin:')) return 0;
       const st = load();
-      const result = (window.__fake?.[command] ?? handlers[command])(st, args ?? {}) ?? null;
-      st.calls.push([command, args]);
+      const result = (window.__fake?.[command] ?? handlers[command])(st, args ?? {}, options?.headers ?? {}) ?? null;
+      // Byte của ảnh thì quá to để nhớ ở sessionStorage.
+      st.calls.push([command, args instanceof Uint8Array ? { bytes: args.length } : args]);
       save(st);
       return result;
     },

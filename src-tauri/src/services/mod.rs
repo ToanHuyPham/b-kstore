@@ -13,6 +13,7 @@ pub mod folder;
 pub mod export;
 pub mod highlights;
 pub mod strokes;
+pub mod ocr;
 mod html;
 pub mod import;
 pub mod layout;

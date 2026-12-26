@@ -1,3 +1,5 @@
+import { deflateSync } from 'node:zlib';
+
 /** PDF mẫu 12 Trang A4: chữ thật, link, mục lục, một Trang nằm ngang, một Trang ảnh JPEG 2000, chữ CJK, và 30 MB độn. */
 export function samplePdf() {
   const objects = [];
@@ -56,5 +58,33 @@ export function samplePdf() {
         `trailer\n<< /Size ${objects.length + 1} /Root ${catalog} 0 R >>\nstartxref\n${at}\n%%EOF`,
     ),
   );
+  return Buffer.concat(parts);
+}
+
+/** PDF scan: mỗi Trang A4 là một ảnh xám `{width, height, gray}`, không có chữ. */
+export function scanPdf(images) {
+  const objects = [];
+  const add = (body) => objects.push(Buffer.from(body, 'latin1')) && objects.length;
+  const stream = (dict, data) =>
+    objects.push(Buffer.concat([Buffer.from(`<< ${dict} /Length ${data.length} >>\nstream\n`, 'latin1'), data, Buffer.from('\nendstream')])) && objects.length;
+  add('<< /Type /Catalog /Pages 2 0 R >>');
+  add('');
+  const pages = images.map(({ width, height, gray }) => {
+    const image = stream(`/Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode`, deflateSync(gray));
+    const content = stream('', Buffer.from('q 595 0 0 842 0 0 cm /Im Do Q'));
+    return add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents ${content} 0 R /Resources << /XObject << /Im ${image} 0 R >> >> >>`);
+  });
+  objects[1] = Buffer.from(`<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((p) => `${p} 0 R`).join(' ')}] >>`);
+  const parts = [Buffer.from('%PDF-1.7\n')];
+  const offsets = [];
+  let at = parts[0].length;
+  const push = (b) => (parts.push(b), (at += b.length));
+  objects.forEach((o, i) => {
+    offsets.push(at);
+    push(Buffer.concat([Buffer.from(`${i + 1} 0 obj\n`), o, Buffer.from('\nendobj\n')]));
+  });
+  const xref = at;
+  const rows = offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('');
+  push(Buffer.from(`xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${rows}trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`));
   return Buffer.concat(parts);
 }

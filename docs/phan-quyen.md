@@ -25,6 +25,7 @@ App chỉ có một người dùng nên không có role và không có đăng nh
 | Đọc Tài liệu, tìm kiếm | ✓ | – | – |
 | Ghi Chỗ đang đọc, đổi sang Đang đọc hoặc Đã đọc | ✓ | ✓ | – |
 | Đổi Trạng thái đọc bằng tay, tạo, sửa và xóa Bookmark, Đoạn tô, Nét bút | ✓ | – | – |
+| Đọc chữ trong ảnh của PDF scan, chỉ khi được bấm, chạy trên máy | ✓ | – | – |
 | Đánh dấu Bookmark, Đoạn tô "không còn đúng vị trí" sau khi sửa hoặc Thay file | – | ✓ | – |
 | Xóa vào Thùng rác, Khôi phục | ✓ | – | – |
 | Xóa hẳn trước hạn | ✓ | – | – |

@@ -78,7 +78,7 @@ vi.mock('./read/pdfPages', () => ({
   },
 }));
 
-type Doc = { id: number; title: string; kind: DocKind; status: ReadStatus; position: Position; damaged?: boolean; has_text?: boolean; page_count?: number; sheets?: SheetInfo[]; modes?: ViewMode[]; view_mode?: ViewMode; revision?: number; olds?: OldVersion[]; office_app?: OfficeApp; office_session?: string | null; bookmarks?: Bookmark[]; highlights?: Highlight[] };
+type Doc = { id: number; title: string; kind: DocKind; status: ReadStatus; position: Position; damaged?: boolean; has_text?: boolean; page_count?: number; sheets?: SheetInfo[]; modes?: ViewMode[]; view_mode?: ViewMode; revision?: number; olds?: OldVersion[]; office_app?: OfficeApp; office_session?: string | null; bookmarks?: Bookmark[]; highlights?: Highlight[]; image_pages?: number };
 type Args = Record<string, unknown>;
 
 /** Rust giả: một Sách, hai Mục có Tài liệu và một Mục trống ở giữa. */
@@ -168,6 +168,7 @@ function fakeRust() {
         old_version: old,
         bookmarks: old ? [] : (d.bookmarks ?? []),
         highlights: old ? [] : (d.highlights ?? []),
+        image_pages: old ? 0 : (d.image_pages ?? 0),
         file_name: `${d.title}.${d.kind}`,
         page_count: d.page_count ?? null,
         size_bytes: 1536,

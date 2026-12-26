@@ -2867,3 +2867,12 @@ i.hl-dot {
   background: var(--soft);
   color: var(--accent);
 }
+
+/* Tiến độ đọc chữ trong ảnh (US-50) */
+.info progress {
+  display: block;
+  width: 100%;
+  height: 6px;
+  margin: 0 0 10px;
+  accent-color: var(--accent);
+}
