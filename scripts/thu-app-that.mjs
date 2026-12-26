@@ -432,7 +432,8 @@ try {
   const backedUp = async () => {
     for (let i = 0; i < 300; i++) {
       const { last } = (await w.invoke('backup_status')).value;
-      if (last && last.status !== 'running') return last;
+      // Lần trước có thể đóng app đúng lúc vừa backup: lần đó ghi là bị ngắt, app phải tự backup lại.
+      if (last && last.status !== 'running' && last.error_code !== 'INTERRUPTED') return last;
       await sleep(100);
     }
     return null;
