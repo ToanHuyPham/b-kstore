@@ -41,19 +41,6 @@ pub struct Original {
     pub mime: String,
 }
 
-/// Bản phát hành không có file đo: File gốc nào cũng tra trong `revisions`.
-#[cfg(not(feature = "thu-pdf"))]
-pub fn test_pdf(_revision_id: i64) -> Option<Original> {
-    None
-}
-
-/// Chỉ để đo ticket 06, không có trong bản phát hành: bản 1 là file PDF ở biến môi trường `BOOKSTORE_THU_PDF`.
-#[cfg(feature = "thu-pdf")]
-pub fn test_pdf(revision_id: i64) -> Option<Original> {
-    let path = std::env::var_os("BOOKSTORE_THU_PDF")?;
-    (revision_id == 1).then(|| Original { path: path.into(), mime: "application/pdf".into() })
-}
-
 /// Mỗi lần trả tối đa 8 MiB. Xin nhiều hơn thì nhận một phần, `Content-Range` cho biết phần nào.
 pub const MAX_RANGE: u64 = 8 * 1024 * 1024;
 

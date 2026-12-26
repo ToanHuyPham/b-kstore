@@ -75,14 +75,14 @@ function fakeRust(sectionTitles = ['Nội dung']) {
     sections: st.sections.map((s) => ({
       id: s.id,
       title: s.title,
-      documents: s.docs.map((d) => ({ ...d, status: 'unread' as const })),
+      documents: s.docs.map((d) => ({ ...d, status: 'unread' as const, has_text: d.title !== 'scan' })),
     })),
   });
   const handlers: Record<string, (a: Args) => unknown> = {
     app_state: () => ({ screen: 'home', library_path: 'C:\\Users\\u\\BookStore' }),
     window_backdrop: () => 'mica',
     home_get: () => ({ continue_reading: null }),
-    settings_get: () => ({ books_sort: 'recent', theme: 'system', font_size: 18 }),
+    settings_get: () => ({ books_sort: 'recent', theme: 'system', font_size: 18, pdf_zoom: 'fit-page' }),
     books_list: () => {
       const { sections: _, ...summary } = detail();
       return [summary];

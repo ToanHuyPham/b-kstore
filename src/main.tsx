@@ -10,13 +10,8 @@ import { createRoot } from 'react-dom/client';
 import { App } from './ui/App';
 
 const root = createRoot(document.getElementById('root')!);
-if (import.meta.env.VITE_THU_PDF === '1') {
-  // Trang đo của ticket 06. Bản phát hành không có biến này nên không chứa trang đo.
-  void import('./ui/thu/ThuPdf').then(({ ThuPdf }) => root.render(<ThuPdf />));
-} else {
-  root.render(
-    <StrictMode>
-      <App />
-    </StrictMode>,
-  );
-}
+root.render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+);

@@ -104,6 +104,8 @@ pub enum Error {
     /// Cỡ chữ không nằm trong 5 mức.
     #[error("cỡ chữ không hợp lệ")]
     FontSizeInvalid,
+    #[error("cỡ PDF ngoài khoảng 50% tới 300%")]
+    PdfZoomInvalid,
     /// Kết quả đổi sang Bản đọc gửi lên không hợp lệ, ví dụ PDF không có số Trang.
     #[error("kết quả đọc file không hợp lệ: {0}")]
     ConvertedInvalid(&'static str),

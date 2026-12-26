@@ -31,12 +31,36 @@ pub enum Theme {
 /// 5 mức cỡ chữ khi đọc (US-22).
 pub const FONT_SIZES: [u8; 5] = [14, 16, 18, 20, 24];
 
-/// Các cài đặt giao diện đổi được. Ticket sau thêm `pdf_zoom`, `backup_folder`.
+/// Cỡ hiện PDF (US-15): `"fit-page"` là Vừa khung, hoặc số phần trăm.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PdfZoom {
+    Fit(FitPage),
+    Percent(u16),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FitPage {
+    #[serde(rename = "fit-page")]
+    FitPage,
+}
+
+impl PdfZoom {
+    fn is_valid(self) -> bool {
+        match self {
+            PdfZoom::Fit(_) => true,
+            PdfZoom::Percent(n) => (50..=300).contains(&n),
+        }
+    }
+}
+
+/// Các cài đặt giao diện đổi được. Ticket sau thêm `backup_folder`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Settings {
     pub books_sort: BooksSort,
     pub theme: Theme,
     pub font_size: u8,
+    pub pdf_zoom: PdfZoom,
 }
 
 /// Những cài đặt muốn đổi. Key lạ thì báo lỗi dạng dữ liệu, không lưu.
@@ -46,6 +70,7 @@ pub struct SettingsChange {
     pub books_sort: Option<BooksSort>,
     pub theme: Option<Theme>,
     pub font_size: Option<u8>,
+    pub pdf_zoom: Option<PdfZoom>,
 }
 
 /// Số ngày một thứ nằm trong Thùng rác.
@@ -61,6 +86,7 @@ pub(super) const MIN_FREE_GB: (&str, u64) = ("min_free_gb", 2);
 const BOOKS_SORT: &str = "books_sort";
 const THEME: &str = "theme";
 const FONT_SIZE: (&str, u8) = ("font_size", 18);
+const PDF_ZOOM: (&str, PdfZoom) = ("pdf_zoom", PdfZoom::Fit(FitPage::FitPage));
 
 /// Giá trị của `key`, hoặc `default` khi chưa lưu. Giá trị lưu sai dạng cũng coi như chưa lưu.
 pub(super) fn read<T: DeserializeOwned>(c: &Conn, (key, default): (&str, T)) -> Result<T, Error> {
@@ -77,16 +103,21 @@ impl Library {
     pub fn settings(&self) -> Result<Settings, Error> {
         let c = self.db.conn();
         let font_size = read(c, FONT_SIZE)?;
+        let pdf_zoom = read(c, PDF_ZOOM)?;
         Ok(Settings {
             books_sort: read(c, (BOOKS_SORT, BooksSort::default()))?,
             theme: read(c, (THEME, Theme::default()))?,
             font_size: if FONT_SIZES.contains(&font_size) { font_size } else { FONT_SIZE.1 },
+            pdf_zoom: if pdf_zoom.is_valid() { pdf_zoom } else { PDF_ZOOM.1 },
         })
     }
 
     pub fn update_settings(&mut self, change: SettingsChange) -> Result<Settings, Error> {
         if change.font_size.is_some_and(|n| !FONT_SIZES.contains(&n)) {
             return Err(Error::FontSizeInvalid);
+        }
+        if change.pdf_zoom.is_some_and(|z| !z.is_valid()) {
+            return Err(Error::PdfZoomInvalid);
         }
         let tx = self.db.transaction()?;
         if let Some(sort) = change.books_sort {
@@ -97,6 +128,9 @@ impl Library {
         }
         if let Some(size) = change.font_size {
             write(&tx, FONT_SIZE.0, &size)?;
+        }
+        if let Some(zoom) = change.pdf_zoom {
+            write(&tx, PDF_ZOOM.0, &zoom)?;
         }
         tx.commit()?;
         self.settings()
@@ -135,6 +169,26 @@ mod tests {
 
         let s = Library::reopen_for_test(dir.path()).settings().unwrap();
         assert_eq!((s.theme, s.font_size), (Theme::Dark, 24));
+    }
+
+    #[test]
+    fn co_pdf_mac_dinh_vua_khung_nhan_tu_50_toi_300() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut lib = Library::create_for_test(dir.path());
+        let json = |s: Settings| serde_json::to_value(s).unwrap()["pdf_zoom"].clone();
+        let change = |v: serde_json::Value| -> SettingsChange {
+            serde_json::from_value(serde_json::json!({ "pdf_zoom": v })).unwrap()
+        };
+        assert_eq!(json(lib.settings().unwrap()), "fit-page");
+        for ok in [50, 125, 300] {
+            assert_eq!(json(lib.update_settings(change(ok.into())).unwrap()), ok);
+        }
+        for wrong in [49, 301] {
+            assert!(matches!(lib.update_settings(change(wrong.into())), Err(Error::PdfZoomInvalid)));
+        }
+        assert_eq!(json(lib.settings().unwrap()), 300);
+        assert_eq!(json(lib.update_settings(change("fit-page".into())).unwrap()), "fit-page");
+        assert!(serde_json::from_str::<SettingsChange>(r#"{"pdf_zoom": "to"}"#).is_err());
     }
 
     #[test]

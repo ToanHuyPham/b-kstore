@@ -55,6 +55,8 @@ export type DocumentItem = {
   status: ReadStatus;
   kind: DocKind | null;
   page_count: number | null;
+  /** Có chữ để tìm bên trong. PDF scan thì không. */
+  has_text: boolean;
 };
 export type Section = { id: number; title: string; documents: DocumentItem[] };
 /** Thông tin Sách và Mục lục. */
@@ -75,11 +77,13 @@ export type ContinueReading = {
 };
 export type HomeInfo = { continue_reading: ContinueReading | null };
 export type BooksSort = 'recent' | 'title';
+/** Cỡ hiện PDF: Vừa khung, hoặc 50 tới 300 phần trăm (US-15). */
+export type PdfZoom = 'fit-page' | number;
 /** `system` là theo Windows. */
 export type Theme = 'light' | 'dark' | 'system';
 /** 5 mức cỡ chữ khi đọc (US-22). */
 export const FONT_SIZES = [14, 16, 18, 20, 24] as const;
-export type Settings = { books_sort: BooksSort; theme: Theme; font_size: number };
+export type Settings = { books_sort: BooksSort; theme: Theme; font_size: number; pdf_zoom: PdfZoom };
 /** Tên, mô tả, Nhãn như trong hộp Tạo Sách hay Sửa Sách. */
 export type BookInput = { title: string; description: string; tags: string[] };
 

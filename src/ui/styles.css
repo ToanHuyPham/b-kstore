@@ -372,6 +372,7 @@ kbd {
 
 .center.lib {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 52px minmax(0, 1fr);
   padding: 0;
   overflow: hidden;
@@ -1046,7 +1047,8 @@ input.inline.h {
 }
 .arr-add input,
 .field input,
-.field textarea {
+.field textarea,
+.field select {
   font: 15px var(--font-ui);
   color: var(--ink);
   background: var(--paper);
@@ -1333,6 +1335,119 @@ input.inline.h {
   white-space: nowrap;
 }
 
+/* PDF: giấy luôn trắng, giao diện Tối cũng không đổi màu bản gốc */
+.pdf-page {
+  position: relative;
+  margin: 0 auto 12px; /* PAGE_GAP trong read/pageLayout.ts */
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--line);
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+}
+.pdf-page:last-child {
+  margin-bottom: 0;
+}
+.pdf-page canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.pdf-pages.wide {
+  cursor: grab;
+}
+.pdf-pages.panning {
+  cursor: grabbing;
+}
+/* Lớp chữ của pdf.js, theo web/pdf_viewer.css của nó */
+.textLayer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  text-align: initial;
+  transform-origin: 0 0;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+.textLayer :is(span, br) {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+.textLayer > :not(.markedContent),
+.textLayer .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  --scale-x: 1;
+  --rotate: 0deg;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.textLayer .markedContent {
+  display: contents;
+}
+.textLayer ::selection {
+  background: rgb(0 90 200 / 0.28);
+}
+.pdf-page .pdf-link {
+  position: absolute;
+  z-index: 2;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.pdf-page .pdf-link:hover {
+  background: rgb(255 214 0 / 0.25);
+}
+.pdf-wait {
+  text-align: center;
+}
+.tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+.page-box {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 8px;
+  color: var(--muted);
+}
+.page-box input {
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  text-align: right;
+}
+.zoom {
+  min-width: 42px;
+  text-align: center;
+  color: var(--muted);
+}
+.fit {
+  padding: 5px 10px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.fit[aria-pressed='true'] {
+  background: var(--hover);
+}
+.doc-row small {
+  display: block;
+  color: var(--muted);
+}
+
 .image-pane {
   display: grid;
   height: calc(100vh - 240px); /* cả ảnh lẫn hai nút Trước, Tiếp nằm gọn trong một màn hình */
@@ -1446,6 +1561,11 @@ input.inline.h {
 }
 .top .status-pick {
   display: flex;
+  flex: none;
+}
+/* Trên thanh trên cùng chỉ đủ chỗ cho dấu, chữ hiện khi rê chuột */
+.top .status-pick span {
+  display: none;
 }
 
 .choices {
@@ -1476,7 +1596,16 @@ input.inline.h {
   .app:has(> .center.lib) > .side {
     display: none;
   }
-  .top .status-pick span {
+}
+@media (max-width: 599px) {
+  .zoom {
     display: none;
+  }
+  .page-box {
+    font-size: 0; /* chỉ còn ô số */
+    margin-right: 0;
+  }
+  .page-box input {
+    font-size: 14px;
   }
 }

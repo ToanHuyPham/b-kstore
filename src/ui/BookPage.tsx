@@ -108,7 +108,10 @@ export function BookPage({ book, onOpen, onEdit, onArrange, onAddFiles, importin
             {s.documents.map((d) => (
               <button key={d.id} type="button" className="doc-row" onClick={() => onOpen(d.id)}>
                 <StatusIcon status={d.status} />
-                <span className="t">{d.title}</span>
+                <span className="t">
+                  {d.title}
+                  {d.kind === 'pdf' && !d.has_text && <small>Không tìm được bên trong</small>}
+                </span>
                 <span className="m">{kindLabel(d)}</span>
               </button>
             ))}

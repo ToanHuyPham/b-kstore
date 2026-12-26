@@ -31,7 +31,31 @@ vi.mock('./ReadingFrame', () => ({
 }));
 const frameProps = () => frame.props as FrameProps;
 
-type Doc = { id: number; title: string; kind: DocKind; status: ReadStatus; position: Position; damaged?: boolean };
+/** PdfPages giả: vẽ thật cần trình duyệt thật, xem scripts/thu-doc-pdf.mjs. */
+type Hooks = Record<'onDrawn' | 'onError', () => void> & {
+  onShown: (page: number, percent: number) => void;
+  onMoved: (page: number, ratio: number) => void;
+};
+const pdf = vi.hoisted(() => ({ hooks: null as unknown, start: null as unknown, went: [] as number[], zooms: [] as unknown[], destroyed: 0 }));
+vi.mock('./read/pdfPages', () => ({
+  PdfPages: class {
+    constructor(_box: unknown, _root: unknown, _url: string, start: unknown, zoom: unknown, hooks: Hooks) {
+      Object.assign(pdf, { hooks, start, went: [], zooms: [zoom] });
+      hooks.onDrawn();
+    }
+    goTo(page: number) {
+      pdf.went.push(page);
+    }
+    setZoom(zoom: unknown) {
+      if (zoom !== pdf.zooms.at(-1)) pdf.zooms.push(zoom);
+    }
+    destroy() {
+      pdf.destroyed++;
+    }
+  },
+}));
+
+type Doc = { id: number; title: string; kind: DocKind; status: ReadStatus; position: Position; damaged?: boolean; has_text?: boolean; page_count?: number };
 type Args = Record<string, unknown>;
 
 /** Rust giả: một Sách, hai Mục có Tài liệu và một Mục trống ở giữa. */
@@ -41,9 +65,9 @@ function fakeRust() {
     sections: [
       { id: 10, title: 'Cơ bản', docs: [doc(1, 'Tóm tắt', 'md'), doc(2, 'Sơ đồ', 'image')] },
       { id: 11, title: 'Trống', docs: [] as Doc[] },
-      { id: 12, title: 'Nâng cao', docs: [doc(3, 'Handbook', 'pdf')] },
+      { id: 12, title: 'Nâng cao', docs: [doc(3, 'Truyện', 'epub')] },
     ],
-    settings: { books_sort: 'recent', theme: 'system', font_size: 18 } as Settings,
+    settings: { books_sort: 'recent', theme: 'system', font_size: 18, pdf_zoom: 'fit-page' } as Settings,
     last: null as number | null,
   };
   const docs = () => st.sections.flatMap((s) => s.docs);
@@ -63,7 +87,7 @@ function fakeRust() {
     sections: st.sections.map((s) => ({
       id: s.id,
       title: s.title,
-      documents: s.docs.map((d) => ({ id: d.id, title: d.title, status: d.status, kind: d.kind, page_count: null })),
+      documents: s.docs.map((d) => ({ id: d.id, title: d.title, status: d.status, kind: d.kind, page_count: null, has_text: d.has_text ?? false })),
     })),
   });
   const handlers: Record<string, (a: Args) => unknown> = {
@@ -101,7 +125,7 @@ function fakeRust() {
         section_title: 'Cơ bản',
         revision_id: d.id + 80,
         file_name: `${d.title}.${d.kind}`,
-        page_count: null,
+        page_count: d.page_count ?? null,
         size_bytes: 1536,
         added_at: '2026-12-25T00:00:00.000Z',
         previous: near(all[i - 1]),
@@ -196,9 +220,9 @@ describe('Đọc', () => {
 
     await key('ArrowRight');
     await vi.waitFor(() => expect(crumb()).toContain('Sơ đồ'));
-    fireEvent.click(await (await ends()).findByRole('button', { name: /Tiếp ?Handbook/ }));
-    await vi.waitFor(() => expect(crumb()).toContain('Handbook'));
-    expect(await screen.findByText('Bản này chưa đọc được PDF.')).toBeTruthy();
+    fireEvent.click(await (await ends()).findByRole('button', { name: /Tiếp ?Truyện/ }));
+    await vi.waitFor(() => expect(crumb()).toContain('Truyện'));
+    expect(await screen.findByText('Bản này chưa đọc được EPUB.')).toBeTruthy();
     vi.useFakeTimers();
     scrollTo(1500, 2000);
     await act(() => vi.advanceTimersByTimeAsync(5000));
@@ -251,6 +275,78 @@ describe('Đọc', () => {
     expect(screen.queryByRole('radiogroup')).toBeNull();
     await key('ArrowRight');
     await vi.waitFor(() => expect(crumb()).toContain('Sơ đồ'));
+  });
+
+  describe('PDF (US-15)', () => {
+    async function readPdf(position: Position = {}) {
+      const rust = fakeRust();
+      const d = rust.find(3);
+      Object.assign(d, { title: 'Handbook', kind: 'pdf', page_count: 60, position });
+      await read('Handbook');
+      const box = (await screen.findByRole('textbox', { name: /Trang/ })) as HTMLInputElement;
+      await vi.waitFor(() => expect(pdf.hooks).not.toBeNull());
+      return { ...rust, box, hooks: pdf.hooks as Hooks };
+    }
+    const type = (box: HTMLInputElement, value: string) => {
+      fireEvent.change(box, { target: { value } });
+      fireEvent.keyDown(box, { key: 'Enter' });
+    };
+
+    it('mở ở Trang đang đọc dở, ô số Trang đổi theo khi cuộn, Chỗ đang đọc được ghi', async () => {
+      const { box, hooks, find } = await readPdf({ page_no: 23, ratio: 0.5 });
+      expect(pdf.start).toEqual({ page: 23, ratio: 0.5 });
+      expect(box.value).toBe('23');
+      act(() => {
+        hooks.onShown(47, 100);
+        hooks.onMoved(47, 0.25);
+      });
+      expect(box.value).toBe('47');
+      expect(box.closest('label')!.textContent).toContain('/60');
+      await vi.waitFor(() => expect(find(3).position).toEqual({ page_no: 47, ratio: 0.25 }), { timeout: 2000 });
+    });
+
+    it('gõ số rồi Enter thì nhảy tới; số ngoài khoảng thì ô trở về số cũ', async () => {
+      const { box } = await readPdf({ page_no: 5 });
+      for (const wrong of ['0', '61', 'abc', '-3', '']) {
+        type(box, wrong);
+        expect(box.value).toBe('5');
+      }
+      expect(pdf.went).toEqual([]);
+      type(box, '60');
+      expect(pdf.went).toEqual([60]);
+    });
+
+    it('phóng to, thu nhỏ, Vừa khung, và được nhớ', async () => {
+      const { st, hooks } = await readPdf();
+      expect(pdf.zooms).toEqual(['fit-page']);
+      act(() => hooks.onShown(1, 88));
+      fireEvent.click(screen.getByRole('button', { name: 'Phóng to' }));
+      await vi.waitFor(() => expect(pdf.zooms).toEqual(['fit-page', 100]));
+      expect(st.settings.pdf_zoom).toBe(100);
+      act(() => hooks.onShown(1, 300));
+      expect((screen.getByRole('button', { name: 'Phóng to' }) as HTMLButtonElement).disabled).toBe(true);
+      fireEvent.click(screen.getByRole('button', { name: 'Vừa khung' }));
+      await vi.waitFor(() => expect(pdf.zooms.at(-1)).toBe('fit-page'));
+    });
+
+    it('PDF hỏng thì báo và dọn phần đang vẽ', async () => {
+      const { hooks } = await readPdf();
+      const before = pdf.destroyed;
+      act(() => hooks.onError());
+      expect(await screen.findByText('Không hiện được PDF này. File có thể đã hỏng.')).toBeTruthy();
+      expect(pdf.destroyed).toBe(before + 1);
+    });
+
+    it('trong Mục lục, PDF scan mang dòng "Không tìm được bên trong"', async () => {
+      const { find } = fakeRust();
+      Object.assign(find(3), { title: 'Scan', kind: 'pdf' });
+      Object.assign(find(1), { title: 'Có chữ', kind: 'pdf', has_text: true });
+      render(<App />);
+      fireEvent.click(await within(await screen.findByRole('list', { name: 'Sách' })).findByRole('button', { name: /Học Docker/ }));
+      const row = await within(screen.getByRole('main')).findByRole('button', { name: /^Chưa đọc ?Scan/ });
+      expect(row.textContent).toContain('Không tìm được bên trong');
+      expect(screen.getAllByText('Không tìm được bên trong')).toHaveLength(1);
+    });
   });
 
   it('ảnh hỏng thì báo thay cho khung ảnh trống (US-18)', async () => {

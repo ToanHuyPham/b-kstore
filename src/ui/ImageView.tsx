@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { fetchRange } from '../convert/rangeFetch';
 
 /** Rust chỉ trả cả file cho `<img>` khi file không quá cỡ này. Ảnh lớn hơn thì đọc từng đoạn. */
@@ -49,13 +50,12 @@ export function ImageView({ src, size, title, onReady, onError }: Props) {
     const img = el.querySelector('img')!;
     const r = img.getBoundingClientRect();
     const part = { x: (x - r.left) / r.width, y: (y - r.top) / r.height };
-    setActual(!actual);
+    // Đổi cỡ xong ngay rồi mới cuộn, để không nháy qua góc trên bên trái.
+    flushSync(() => setActual(!actual));
     if (actual) return;
-    requestAnimationFrame(() => {
-      const box = el.getBoundingClientRect();
-      el.scrollLeft = part.x * img.offsetWidth - (x - box.left);
-      el.scrollTop = part.y * img.offsetHeight - (y - box.top);
-    });
+    const box = el.getBoundingClientRect();
+    el.scrollLeft = part.x * img.offsetWidth - (x - box.left);
+    el.scrollTop = part.y * img.offsetHeight - (y - box.top);
   }
 
   return (

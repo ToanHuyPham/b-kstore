@@ -73,6 +73,8 @@ pub struct DocumentItem {
     pub kind: Option<String>,
     /// Số Trang của PDF.
     pub page_count: Option<i64>,
+    /// Có chữ để tìm bên trong. PDF scan thì không.
+    pub has_text: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -359,7 +361,14 @@ fn book_detail(c: &Conn, id: i64) -> Result<BookDetail, Error> {
     for d in sql::documents(c, id)? {
         let status = ReadStatus::of(d.last_read_at.as_deref(), d.finished_at.as_deref());
         if let Some(s) = sections.iter_mut().find(|s| s.id == d.section_id) {
-            s.documents.push(DocumentItem { id: d.id, title: d.title, status, kind: d.kind, page_count: d.page_count });
+            s.documents.push(DocumentItem {
+                id: d.id,
+                title: d.title,
+                status,
+                kind: d.kind,
+                page_count: d.page_count,
+                has_text: d.has_text,
+            });
         }
     }
     let last_document_id = sql::last_read(c, Some(id))?.map(|r| r.document_id);

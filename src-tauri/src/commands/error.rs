@@ -271,6 +271,7 @@ impl From<services::Error> for ApiError {
             E::PositionInvalid => plain(C::ValidationError, "Chỗ đang đọc không hợp lệ."),
             E::LinkBlocked => plain(C::LinkBlocked, "Link này không mở được."),
             E::FontSizeInvalid => plain(C::ValidationError, "Cỡ chữ phải là 14, 16, 18, 20 hoặc 24."),
+            E::PdfZoomInvalid => plain(C::ValidationError, "Cỡ PDF phải từ 50% đến 300%."),
             E::ConvertedInvalid(reason) => ApiError {
                 code: C::ValidationError,
                 message: "Không đọc được nội dung file. Hãy thử lại.".into(),
@@ -412,6 +413,7 @@ mod tests {
                 "File gốc của Tài liệu này không còn hoặc đã hỏng. Hãy lấy lại từ backup.",
             ),
             (E::FontSizeInvalid, "VALIDATION_ERROR", "Cỡ chữ phải là 14, 16, 18, 20 hoặc 24."),
+            (E::PdfZoomInvalid, "VALIDATION_ERROR", "Cỡ PDF phải từ 50% đến 300%."),
         ] {
             let json = to_json(error);
             assert_eq!(json["code"], code);

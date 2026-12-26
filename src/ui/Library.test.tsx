@@ -66,7 +66,7 @@ function fakeRust() {
     sections: b.sections.map((s) => ({
       id: s.id,
       title: s.title,
-      documents: s.docs.map((d) => ({ kind: null, page_count: null, ...d })),
+      documents: s.docs.map((d) => ({ kind: null, page_count: null, has_text: false, ...d })),
     })),
   });
   const book = (bookId: unknown) => st.books.find((b) => b.id === bookId)!;
@@ -86,10 +86,10 @@ function fakeRust() {
     app_state: () => ({ screen: 'home', library_path: 'C:\\Users\\u\\BookStore' }),
     window_backdrop: () => 'mica',
     home_get: () => ({ continue_reading: st.continueReading }),
-    settings_get: () => ({ books_sort: st.sort, theme: 'system', font_size: 18 }),
+    settings_get: () => ({ books_sort: st.sort, theme: 'system', font_size: 18, pdf_zoom: 'fit-page' }),
     settings_update: (a) => {
       st.sort = (a.changes as { books_sort: BooksSort }).books_sort;
-      return { books_sort: st.sort, theme: 'system', font_size: 18 };
+      return { books_sort: st.sort, theme: 'system', font_size: 18, pdf_zoom: 'fit-page' };
     },
     books_list: (a) => {
       const list = st.books.filter((b) => a.tag_id === null || b.tags.includes(a.tag_id as number)).map(summary);

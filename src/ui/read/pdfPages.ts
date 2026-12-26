@@ -1,0 +1,462 @@
+/**
+ * Vẽ PDF nối dọc bằng pdf.js (US-15). Ngoài React, vì mỗi lần cuộn đều chạy.
+ *
+ * Giữ bộ nhớ thấp, theo số đo ở ticket 06:
+ * - Chỉ Trang đang thấy và một Trang mỗi bên có hình.
+ * - Canvas dùng lại, không đổi cỡ, vì đổi cỡ mỗi Trang làm tiến trình đồ họa phình lên.
+ * - pdf.js giữ mọi đoạn file đã đọc. Đọc thêm quá `REOPEN_AFTER` thì mở bản mới song song rồi mới đóng bản cũ.
+ */
+import { TextLayer, type PDFDocumentProxy, type PDFPageProxy, type RenderTask } from 'pdfjs-dist';
+import { openPdf, type OpenedPdf } from '../../convert/pdf';
+import type { PdfZoom } from '../commands';
+import { PAGE_GAP, PageLayout } from './pageLayout';
+
+const REOPEN_AFTER = 64 * 1024 * 1024;
+/** Một canvas tối đa bấy nhiêu điểm ảnh (64 MB). Phóng to hơn nữa thì hình hơi mờ thay vì tốn thêm bộ nhớ. */
+const MAX_PIXELS = 16 * 1024 * 1024;
+const MAX_FREE_CANVASES = 3;
+/** Đang cuộn nhanh thì chờ một chút rồi mới vẽ, để không vẽ những Trang chỉ lướt qua. */
+const SETTLE_MS = 80;
+const PX_PER_POINT = 96 / 72;
+
+export type OutlineItem = { text: string; level: number; go: () => void };
+
+type Hooks = {
+  /** Có Trang vừa vẽ xong. */
+  onDrawn: () => void;
+  onOutline: (items: OutlineItem[]) => void;
+  /** Trang đang xem và mức phóng đang thấy, tính bằng phần trăm. */
+  onShown: (page: number, percent: number) => void;
+  /** Người dùng cuộn hay nhảy tới chỗ này. */
+  onMoved: (page: number, ratio: number) => void;
+  /** Đã xếp lại các Trang. */
+  onSettled: () => void;
+  onLink: (url: string) => void;
+  onHover: (url: string | null) => void;
+  onError: () => void;
+};
+
+/** Đích của link trong PDF: tên, hoặc `[Trang, {name: kiểu}, …tọa độ]`. */
+type Dest = string | unknown[] | null | undefined;
+type Job = { width: number; cancelled: boolean; task?: RenderTask };
+type Drawn = { width: number; canvas: HTMLCanvasElement };
+
+export class PdfPages {
+  private layout: PageLayout | null = null;
+  private source: Source | null = null;
+  private readonly slots: HTMLElement[] = [];
+  private readonly jobs = new Map<number, Job>();
+  private readonly drawn = new Map<number, Drawn>();
+  private readonly free: HTMLCanvasElement[] = [];
+  private readonly resize = new ResizeObserver(() => {
+    if (this.root.clientWidth !== this.frameWidth) this.relayout();
+  });
+  private readonly box: HTMLElement;
+  private readonly root: HTMLElement;
+  private readonly url: string;
+  private readonly hooks: Hooks;
+  private zoom: PdfZoom;
+  private frameWidth = 0;
+  private at: { page: number; ratio: number };
+  /** `scrollTop` app vừa tự đặt: event cuộn đi kèm không phải của người dùng. */
+  private placed: number | null = null;
+  private frame = 0;
+  private reopening = false;
+  private destroyed = false;
+
+  /** `box` là vùng cuộn, `root` là chỗ đặt các Trang trong đó. */
+  constructor(
+    box: HTMLElement,
+    root: HTMLElement,
+    url: string,
+    start: { page: number; ratio: number },
+    zoom: PdfZoom,
+    hooks: Hooks,
+  ) {
+    this.box = box;
+    this.root = root;
+    this.url = url;
+    this.at = start;
+    this.zoom = zoom;
+    this.hooks = hooks;
+    this.start().catch(() => this.fail());
+  }
+
+  private async start() {
+    const source = await Source.open(this.url);
+    if (this.destroyed) return source.close();
+    this.source = source;
+    const { doc } = source;
+    if (this.at.page > doc.numPages) this.at = { page: doc.numPages, ratio: 0 };
+    const page = await doc.getPage(this.at.page);
+    if (this.destroyed) return;
+    this.layout = new PageLayout(doc.numPages, sizeOf(page));
+    for (let i = 0; i < doc.numPages; i++) {
+      const slot = document.createElement('div');
+      slot.className = 'pdf-page';
+      this.slots.push(slot);
+    }
+    this.root.replaceChildren(...this.slots);
+    this.box.addEventListener('scroll', this.onScroll);
+    this.root.addEventListener('pointerdown', this.onPointerDown);
+    this.relayout();
+    this.resize.observe(this.root);
+    const outline = await readOutline(doc, (dest) => void this.goToDest(dest));
+    if (!this.destroyed) this.hooks.onOutline(outline);
+  }
+
+  destroy() {
+    this.destroyed = true;
+    cancelAnimationFrame(this.frame);
+    this.resize.disconnect();
+    this.box.removeEventListener('scroll', this.onScroll);
+    this.root.removeEventListener('pointerdown', this.onPointerDown);
+    for (const page of [...this.jobs.keys()]) this.cancel(page);
+    for (const { canvas } of this.drawn.values()) discard(canvas);
+    this.free.forEach(discard);
+    this.root.replaceChildren();
+    void this.source?.close();
+  }
+
+  setZoom(zoom: PdfZoom) {
+    if (zoom === this.zoom) return;
+    this.zoom = zoom;
+    this.relayout();
+  }
+
+  /** Nhảy tới Trang `page`. */
+  goTo(page: number, ratio = 0) {
+    if (!this.layout) return;
+    this.at = { page, ratio };
+    this.place();
+    this.hooks.onMoved(page, ratio);
+  }
+
+  // ---------- Xếp Trang và cuộn ----------
+
+  private relayout() {
+    const { layout } = this;
+    if (!layout) return;
+    this.frameWidth = this.root.clientWidth || this.frameWidth;
+    layout.arrange(this.zoom, this.frameWidth);
+    let wide = false;
+    this.slots.forEach((slot, i) => {
+      const { width, height } = layout.box(i + 1);
+      wide ||= width > this.frameWidth;
+      slot.style.width = `${width}px`;
+      slot.style.height = `${height}px`;
+      // Lớp chữ của pdf.js tính cỡ theo biến này, nên tự co giãn cùng Trang.
+      slot.style.setProperty('--total-scale-factor', String((width / layout.size(i + 1).width) * PX_PER_POINT));
+    });
+    this.root.classList.toggle('wide', wide);
+    this.place();
+    this.hooks.onSettled();
+  }
+
+  /** Đưa chỗ đang đọc về đầu màn hình. */
+  private place() {
+    const { page, ratio } = this.at;
+    const top = page === 1 && ratio === 0 ? 0 : this.offset() + this.layout!.topOf(page, ratio) - PAGE_GAP;
+    this.box.scrollTop = top;
+    this.placed = this.box.scrollTop;
+    this.show(page);
+    this.draw(0);
+  }
+
+  /** Trang đầu cách đầu vùng cuộn bao nhiêu. */
+  private offset(): number {
+    return this.root.getBoundingClientRect().top - this.box.getBoundingClientRect().top + this.box.scrollTop;
+  }
+
+  private readonly onScroll = () => {
+    if (this.placed !== null && Math.abs(this.box.scrollTop - this.placed) < 2) return;
+    this.placed = null;
+    cancelAnimationFrame(this.frame);
+    this.frame = requestAnimationFrame(() => {
+      const layout = this.layout!;
+      const y = this.box.scrollTop - this.offset() + PAGE_GAP;
+      this.at = layout.at(y);
+      // Trang cuối thường không lên tới đầu màn hình được: thấy hết nó thì tính là đang ở Trang cuối.
+      this.show(y - PAGE_GAP + this.box.clientHeight >= layout.height ? layout.count : this.at.page);
+      this.hooks.onMoved(this.at.page, this.at.ratio);
+      this.draw(SETTLE_MS);
+    });
+  };
+
+  private show(page: number) {
+    this.hooks.onShown(page, Math.round(this.layout!.scale(page, this.zoom, this.frameWidth) * 100));
+  }
+
+  /** Trang rộng hơn khung thì kéo chuột để di chuyển. Bấm vào chữ thì vẫn là bôi đen. */
+  private readonly onPointerDown = (e: PointerEvent) => {
+    const { box, root } = this;
+    if (e.button !== 0 || e.pointerType !== 'mouse' || box.scrollWidth <= box.clientWidth + 1) return;
+    if ((e.target as Element).closest('.textLayer span, button')) return;
+    e.preventDefault();
+    getSelection()?.removeAllRanges();
+    const from = { x: e.clientX, y: e.clientY, left: box.scrollLeft, top: box.scrollTop };
+    const move = (m: PointerEvent) => {
+      box.scrollLeft = from.left - (m.clientX - from.x);
+      box.scrollTop = from.top - (m.clientY - from.y);
+    };
+    const end = () => {
+      root.classList.remove('panning');
+      root.removeEventListener('pointermove', move);
+      root.removeEventListener('pointerup', end);
+      root.removeEventListener('pointercancel', end);
+    };
+    root.setPointerCapture(e.pointerId);
+    root.classList.add('panning');
+    root.addEventListener('pointermove', move);
+    root.addEventListener('pointerup', end);
+    root.addEventListener('pointercancel', end);
+  };
+
+  // ---------- Vẽ ----------
+
+  /** Vẽ các Trang quanh chỗ đang xem, bỏ hình của Trang ở xa. */
+  private draw(delay: number) {
+    const layout = this.layout!;
+    const y = this.box.scrollTop - this.offset();
+    const [first, last] = layout.visible(y, y + this.box.clientHeight);
+    const from = Math.max(1, first - 1);
+    const to = Math.min(layout.count, last + 1);
+    for (const page of [...this.jobs.keys()]) if (page < from || page > to) this.cancel(page);
+    for (const page of [...this.drawn.keys()]) if (page < from || page > to) this.erase(page);
+    // Trang đang thấy vẽ trước.
+    const order = [last + 1, first - 1].filter((p) => p >= from && p <= to);
+    for (let p = last; p >= first; p--) order.unshift(p);
+    for (const page of order) {
+      const { width } = layout.box(page);
+      const job = this.jobs.get(page);
+      if (job ? job.width === width : this.drawn.get(page)?.width === width) continue;
+      this.cancel(page);
+      const next: Job = { width, cancelled: false };
+      this.jobs.set(page, next);
+      void this.source!.use((doc) => this.drawPage(doc, page, next, delay)).then(() => {
+        if (this.jobs.get(page) === next) this.jobs.delete(page);
+        this.reopenIfHeavy();
+      });
+    }
+  }
+
+  private async drawPage(doc: PDFDocumentProxy, n: number, job: Job, delay: number) {
+    let canvas: HTMLCanvasElement | null = null;
+    let page: PDFPageProxy | undefined;
+    try {
+      if (delay) await new Promise((r) => setTimeout(r, delay));
+      if (job.cancelled) return;
+      page = await doc.getPage(n);
+      if (job.cancelled) return;
+      // Cỡ thật khác cỡ đoán: xếp lại, việc đó tự mở một lượt vẽ mới cho Trang này.
+      if (this.layout!.setSize(n, sizeOf(page))) {
+        this.cancel(n);
+        this.relayout();
+        return;
+      }
+      const base = page.getViewport({ scale: 1 });
+      const scale = (job.width / base.width) * devicePixelRatio;
+      const limit = Math.sqrt(MAX_PIXELS / (base.width * base.height));
+      const viewport = page.getViewport({ scale: Math.min(scale, limit) });
+      canvas = this.takeCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
+      job.task = page.render({ canvas, viewport });
+      await job.task.promise;
+      if (job.cancelled) return;
+      this.erase(n);
+      this.drawn.set(n, { width: job.width, canvas });
+      this.slots[n - 1].replaceChildren(canvas);
+      canvas = null;
+      this.hooks.onDrawn();
+      const layers = [await textLayer(page), await this.links(page)];
+      if (!job.cancelled) this.slots[n - 1].append(...layers.filter((l) => l !== null));
+    } catch {
+      // Bị hủy vì đã cuộn đi chỗ khác hay đã đóng thì không phải lỗi.
+      if (!job.cancelled) this.fail();
+    } finally {
+      if (canvas) this.release(canvas);
+      // Kể cả khi bị hủy giữa chừng: không dọn thì pdf.js giữ ảnh đã giải nén của Trang này.
+      page?.cleanup();
+    }
+  }
+
+  private cancel(page: number) {
+    const job = this.jobs.get(page);
+    if (!job) return;
+    job.cancelled = true;
+    job.task?.cancel();
+    this.jobs.delete(page);
+  }
+
+  private erase(page: number) {
+    const old = this.drawn.get(page);
+    if (!old) return;
+    this.drawn.delete(page);
+    this.slots[page - 1].replaceChildren();
+    this.release(old.canvas);
+  }
+
+  /** Canvas đúng cỡ này: lấy lại cái đang rảnh, không có thì tạo mới. */
+  private takeCanvas(width: number, height: number): HTMLCanvasElement {
+    const i = this.free.findIndex((c) => c.width === width && c.height === height);
+    if (i >= 0) return this.free.splice(i, 1)[0];
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    return canvas;
+  }
+
+  private release(canvas: HTMLCanvasElement) {
+    if (this.destroyed) return discard(canvas);
+    this.free.push(canvas);
+    if (this.free.length > MAX_FREE_CANVASES) discard(this.free.shift()!);
+  }
+
+  private reopenIfHeavy() {
+    const old = this.source;
+    if (!old || this.reopening || this.destroyed || old.extraBytes() < REOPEN_AFTER) return;
+    this.reopening = true;
+    void Source.open(this.url)
+      .then(
+        (next) => {
+          if (this.destroyed) return next.close();
+          this.source = next;
+          return old.close();
+        },
+        () => {}, // Không mở lại được thì dùng tiếp bản đang có.
+      )
+      .finally(() => (this.reopening = false));
+  }
+
+  private fail() {
+    if (!this.destroyed) this.hooks.onError();
+  }
+
+  // ---------- Link ----------
+
+  /** Các vùng link của Trang. Là nút bấm chứ không phải `<a href>`, để không có gì tự mở được địa chỉ. */
+  private async links(page: PDFPageProxy): Promise<HTMLElement | null> {
+    type Annotation = { subtype: string; rect: number[]; url?: string; unsafeUrl?: string; dest?: Dest };
+    const base = page.getViewport({ scale: 1 });
+    const layer = document.createElement('div');
+    for (const a of (await page.getAnnotations()) as Annotation[]) {
+      const url = a.url ?? a.unsafeUrl;
+      if (a.subtype !== 'Link' || (!url && !a.dest)) continue;
+      const [x1, y1] = base.convertToViewportPoint(a.rect[0], a.rect[1]) as [number, number];
+      const [x2, y2] = base.convertToViewportPoint(a.rect[2], a.rect[3]) as [number, number];
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'pdf-link';
+      b.setAttribute('aria-label', url ?? 'Tới chỗ khác trong Tài liệu');
+      b.style.left = `${(Math.min(x1, x2) / base.width) * 100}%`;
+      b.style.top = `${(Math.min(y1, y2) / base.height) * 100}%`;
+      b.style.width = `${(Math.abs(x2 - x1) / base.width) * 100}%`;
+      b.style.height = `${(Math.abs(y2 - y1) / base.height) * 100}%`;
+      b.addEventListener('click', () => (url ? this.hooks.onLink(url) : void this.goToDest(a.dest)));
+      if (url) {
+        b.addEventListener('mouseenter', () => this.hooks.onHover(url));
+        b.addEventListener('mouseleave', () => this.hooks.onHover(null));
+      }
+      layer.append(b);
+    }
+    return layer.childElementCount ? layer : null;
+  }
+
+  private async goToDest(dest: Dest) {
+    try {
+      const target = await this.source!.use((doc) => findDest(doc, dest));
+      if (target && !this.destroyed) this.goTo(target.page, target.ratio);
+    } catch {
+      // Link hỏng trong file: đứng yên.
+    }
+  }
+}
+
+/** Một lần mở file. Chỉ đóng khi không còn việc nào dùng tới. */
+class Source {
+  readonly doc: PDFDocumentProxy;
+  private readonly opened: OpenedPdf;
+  private readonly openCost: number;
+  private readonly work = new Set<Promise<void>>();
+
+  private constructor(opened: OpenedPdf, doc: PDFDocumentProxy) {
+    this.opened = opened;
+    this.doc = doc;
+    this.openCost = opened.bytesFetched();
+  }
+
+  static async open(url: string): Promise<Source> {
+    const opened = await openPdf(url);
+    return new Source(opened, await opened.task.promise);
+  }
+
+  /** Số byte đã đọc sau lúc mở. */
+  extraBytes(): number {
+    return this.opened.bytesFetched() - this.openCost;
+  }
+
+  use<T>(action: (doc: PDFDocumentProxy) => Promise<T>): Promise<T> {
+    const result = action(this.doc);
+    const done = result.then(
+      () => {},
+      () => {},
+    );
+    this.work.add(done);
+    void done.then(() => this.work.delete(done));
+    return result;
+  }
+
+  async close() {
+    await Promise.all(this.work);
+    await this.opened.task.destroy();
+  }
+}
+
+function sizeOf(page: PDFPageProxy) {
+  const { width, height } = page.getViewport({ scale: PX_PER_POINT });
+  return { width, height };
+}
+
+/** Lớp chữ trong suốt nằm trên hình, để bôi đen và chép. Trang không có chữ thì `null`. */
+async function textLayer(page: PDFPageProxy): Promise<HTMLElement | null> {
+  const content = await page.getTextContent();
+  if (content.items.length === 0) return null;
+  const container = document.createElement('div');
+  container.className = 'textLayer';
+  await new TextLayer({ textContentSource: content, container, viewport: page.getViewport({ scale: 1 }) }).render();
+  return container;
+}
+
+async function findDest(doc: PDFDocumentProxy, dest: Dest): Promise<{ page: number; ratio: number } | null> {
+  const explicit = typeof dest === 'string' ? await doc.getDestination(dest) : dest;
+  if (!Array.isArray(explicit)) return null;
+  const [ref, kind, ...args] = explicit as [unknown, { name?: string } | undefined, ...unknown[]];
+  const index = typeof ref === 'number' ? ref : await doc.getPageIndex(ref as Parameters<typeof doc.getPageIndex>[0]);
+  if (index < 0 || index >= doc.numPages) return null;
+  // XYZ là [trái, trên, phóng]; FitH, FitBH là [trên]. Kiểu khác thì về đầu Trang.
+  const y = kind?.name === 'XYZ' ? args[1] : kind?.name === 'FitH' || kind?.name === 'FitBH' ? args[0] : null;
+  if (typeof y !== 'number') return { page: index + 1, ratio: 0 };
+  const base = (await doc.getPage(index + 1)).getViewport({ scale: 1 });
+  const top = (base.convertToViewportPoint(0, y) as [number, number])[1];
+  return { page: index + 1, ratio: Math.min(1, Math.max(0, top / base.height)) };
+}
+
+/** Mục lục có sẵn trong PDF, lấy hai cấp đầu. */
+async function readOutline(doc: PDFDocumentProxy, go: (dest: Dest) => void): Promise<OutlineItem[]> {
+  type Node = { title: string; dest: Dest; items: Node[] };
+  const top = ((await doc.getOutline().catch(() => null)) ?? []) as Node[];
+  const items: OutlineItem[] = [];
+  const walk = (nodes: Node[], level: number) => {
+    for (const n of nodes) {
+      if (n.title.trim() && n.dest) items.push({ text: n.title.trim(), level, go: () => go(n.dest) });
+      if (level < 2) walk(n.items, level + 1);
+    }
+  };
+  walk(top, 1);
+  return items;
+}
+
+/** Trả bộ nhớ của canvas ngay, không chờ trình duyệt dọn. */
+function discard(canvas: HTMLCanvasElement) {
+  canvas.width = 0;
+  canvas.height = 0;
+}

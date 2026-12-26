@@ -20,6 +20,9 @@ GlobalWorkerOptions.workerSrc = workerSrc;
  */
 export const RANGE_CHUNK = 64 * 1024;
 
+/** Dữ liệu đi kèm pdf.js: bảng mã CJK, font chuẩn, bộ giải nén ảnh scan (JBIG2, JPEG 2000). Xem `vite.config.ts`. */
+const pdfjsFile = (dir: string) => new URL(`/pdfjs/${dir}/`, location.href).href;
+
 export type OpenedPdf = {
   task: PDFDocumentLoadingTask;
   /** Tổng số byte đã đọc từ đĩa cho file này. */
@@ -58,6 +61,11 @@ export async function openPdf(url: string, chunk = RANGE_CHUNK): Promise<OpenedP
     disableAutoFetch: true,
     disableStream: true,
     enableXfa: false,
+    cMapUrl: pdfjsFile('cmaps'),
+    standardFontDataUrl: pdfjsFile('standard_fonts'),
+    wasmUrl: pdfjsFile('wasm'),
+    iccUrl: pdfjsFile('iccs'),
+    useWorkerFetch: true,
     // Vẽ ở luồng chính. Renderer worker của pdf.js 6 chưa thử được ở ticket 06 (lần thử vướng lỗi của trang đo).
     disableWorkerRendering: true,
   });

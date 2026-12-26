@@ -59,6 +59,8 @@ pub struct DocumentRow {
     /// Loại file của bản đang dùng. `None` khi Tài liệu chưa có bản nào.
     pub kind: Option<String>,
     pub page_count: Option<i64>,
+    /// Bản đang dùng có chữ để tìm. PDF scan, ảnh thì không.
+    pub has_text: bool,
     pub last_read_at: Option<String>,
     pub finished_at: Option<String>,
 }
@@ -281,7 +283,7 @@ pub fn set_section_positions(c: &Connection, ids: &[i64]) -> rusqlite::Result<()
 /// Tài liệu đang dùng của một Sách, theo thứ tự Mục rồi thứ tự trong Mục.
 pub fn documents(c: &Connection, book_id: i64) -> rusqlite::Result<Vec<DocumentRow>> {
     let mut stmt = c.prepare(
-        "SELECT d.id, d.section_id, d.title, v.kind, v.page_count, r.last_read_at, r.finished_at
+        "SELECT d.id, d.section_id, d.title, v.kind, v.page_count, coalesce(v.has_text, 0), r.last_read_at, r.finished_at
          FROM documents d JOIN sections s ON s.id = d.section_id
          LEFT JOIN revisions v ON v.document_id = d.id AND v.trash_id IS NULL
          LEFT JOIN reading_states r ON r.document_id = d.id
@@ -295,8 +297,9 @@ pub fn documents(c: &Connection, book_id: i64) -> rusqlite::Result<Vec<DocumentR
             title: r.get(2)?,
             kind: r.get(3)?,
             page_count: r.get(4)?,
-            last_read_at: r.get(5)?,
-            finished_at: r.get(6)?,
+            has_text: r.get(5)?,
+            last_read_at: r.get(6)?,
+            finished_at: r.get(7)?,
         })
     })?
     .collect()

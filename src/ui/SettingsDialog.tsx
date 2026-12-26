@@ -3,6 +3,7 @@ import { Alert } from './Alert';
 import type { ApiError } from './api';
 import { FONT_SIZES, settingsUpdate, type Settings, type Theme } from './commands';
 import { Dialog } from './Dialog';
+import { ZOOM_STEPS } from './read/pageLayout';
 
 const THEMES: [Theme, string][] = [
   ['light', 'Sáng'],
@@ -12,7 +13,7 @@ const THEMES: [Theme, string][] = [
 
 type Props = { settings: Settings; onChanged: (s: Settings) => void; onClose: () => void };
 
-/** Sáng tối và cỡ chữ (US-22). Chọn là đổi ngay và được nhớ. */
+/** Sáng tối và cỡ chữ (US-22), cỡ hiện PDF (US-15). Chọn là đổi ngay và được nhớ. */
 export function SettingsDialog({ settings, onChanged, onClose }: Props) {
   const [error, setError] = useState<ApiError | null>(null);
 
@@ -58,6 +59,20 @@ export function SettingsDialog({ settings, onChanged, onClose }: Props) {
           </label>
         ))}
       </fieldset>
+      <label className="field">
+        Cỡ hiện PDF
+        <select
+          value={settings.pdf_zoom}
+          onChange={(e) => change({ pdf_zoom: e.target.value === 'fit-page' ? 'fit-page' : Number(e.target.value) })}
+        >
+          <option value="fit-page">Vừa khung</option>
+          {ZOOM_STEPS.map((n) => (
+            <option key={n} value={n}>
+              {n}%
+            </option>
+          ))}
+        </select>
+      </label>
       <p className="hint">PDF, slide, ảnh và HTML giữ màu của bản gốc.</p>
     </Dialog>
   );

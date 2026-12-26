@@ -1,4 +1,4 @@
-// Tạo một file PDF khoảng 300 MB để đo ticket 06: mỗi Trang là một ảnh xám giống trang scan, kèm một dòng chữ.
+// Tạo một file PDF khoảng 300 MB để đo bộ nhớ khi đọc (scripts/thu-app-that.mjs): mỗi Trang là một ảnh xám giống trang scan, kèm một dòng chữ.
 // File không theo dạng "linearized", giống phần lớn PDF thật: bảng xref nằm ở cuối file.
 //
 //   node scripts/tao-pdf-thu.mjs [đường dẫn ra] [số MB]

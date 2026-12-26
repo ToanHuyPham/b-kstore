@@ -18,7 +18,8 @@
         "height": 820,
         "minWidth": 480,
         "minHeight": 400,
-        "transparent": true
+        "transparent": true,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-accelerated-2d-canvas"
       }
     ],
     "security": {

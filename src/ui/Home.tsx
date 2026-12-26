@@ -90,9 +90,9 @@ export function Home({ version, onOpenBook, onRead, onCreateBook, onManageTags }
           <div>
             <small>{next.book_title}</small>
             <strong>{next.document_title}</strong>
-            {next.page_no !== null && next.page_count !== null && (
+            {next.page_count !== null && (
               <small>
-                {next.kind === 'slide' ? 'Slide' : 'Trang'} {next.page_no}/{next.page_count}
+                {next.kind === 'slide' ? 'Slide' : 'Trang'} {next.page_no ?? 1}/{next.page_count}
               </small>
             )}
           </div>

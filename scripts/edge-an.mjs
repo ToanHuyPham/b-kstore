@@ -1,0 +1,210 @@
+/**
+ * Mở app trên Edge chạy ẩn, cùng nhân với WebView2, để kiểm giao diện bằng trình duyệt thật.
+ * Không mở cửa sổ, không cần Rust: command và `bookdoc://` là giả. Trang chạy với đúng CSP của bản phát hành.
+ * Dùng ở thu-man-hinh-doc.mjs và thu-doc-pdf.mjs. Cần `dist/`, tức chạy `npm run build` trước.
+ */
+import { spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { extname, join, normalize } from 'node:path';
+
+const ROOT = join(import.meta.dirname, '..');
+const DIST = join(ROOT, 'dist');
+const EDGE = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].find(existsSync);
+if (!EDGE) throw new Error('Không thấy Edge');
+if (!existsSync(join(DIST, 'index.html'))) throw new Error('Chưa có dist/, hãy chạy npm run build');
+
+
+/** Chạy trong trang trước mọi script: thay cầu nối của Tauri bằng Rust giả giữ dữ liệu ở sessionStorage. */
+function fakeTauri(docs) {
+  if (window !== window.top) return;
+  const load = () => JSON.parse(sessionStorage.st ?? 'null') ?? { settings: { books_sort: 'recent', theme: 'light', font_size: 18, pdf_zoom: 'fit-page' }, pos: {}, status: {}, calls: [] };
+  const save = (st) => (sessionStorage.st = JSON.stringify(st));
+  const book = (st) => ({
+    id: 1, title: 'Học Docker', description: '', cover_hash: null, cover_color: '#1F4E79', tags: [], document_count: docs.length, done_count: 0,
+    created_at: '', last_read_at: null, last_document_id: null,
+    sections: [{ id: 5, title: 'Cơ bản', documents: docs.map((d) => ({ ...d, status: st.status[d.id] ?? 'unread', page_count: d.page_count ?? null, has_text: true })) }],
+  });
+  const near = (d) => (d ? { id: d.id, title: d.title } : null);
+  const handlers = {
+    app_state: () => ({ screen: 'home', library_path: 'C:\\BookStore' }),
+    window_backdrop: () => 'solid',
+    home_get: () => ({ continue_reading: null }),
+    settings_get: (st) => st.settings,
+    settings_update: (st, a) => (st.settings = { ...st.settings, ...a.changes }),
+    books_list: (st) => [book(st)],
+    book_get: book,
+    tags_list: () => [],
+    document_open: (st, a) => {
+      const i = docs.findIndex((d) => d.id === a.document_id);
+      st.status[a.document_id] ??= 'reading';
+      return {
+        ...docs[i], book_id: 1, book_title: 'Học Docker', section_title: 'Cơ bản', revision_id: docs[i].id, file_name: 'a', page_count: docs[i].page_count ?? null,
+        size_bytes: 1000, added_at: '2026-12-25T00:00:00Z', status: st.status[a.document_id], position: st.pos[a.document_id] ?? {},
+        previous: near(docs[i - 1]), next: near(docs[i + 1]), damaged: false,
+      };
+    },
+    reading_save: (st, a) => {
+      if (a.position) st.pos[a.document_id] = a.position;
+      if (a.finished) st.status[a.document_id] = 'done';
+      return st.status[a.document_id];
+    },
+    link_open: () => null,
+  };
+  window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
+  window.__TAURI_INTERNALS__ = {
+    metadata: { currentWindow: { label: 'main' }, currentWebview: { windowLabel: 'main', label: 'main' } },
+    transformCallback: () => 0,
+    convertFileSrc: (path, protocol) => `http://${protocol}.localhost/${path}`,
+    invoke: async (command, args) => {
+      if (command.startsWith('plugin:')) return 0;
+      const st = load();
+      const result = handlers[command](st, args ?? {});
+      st.calls.push([command, args]);
+      save(st);
+      return result;
+    },
+  };
+}
+
+/**
+ * Mở app. `docs` là các Tài liệu trong Sách giả; `bookdoc(url, req)` trả `{status, type, headers, body}`;
+ * `shots` là thư mục lưu ảnh chụp, không có thì không chụp.
+ */
+export async function openApp({ docs, bookdoc, shots }) {
+  const csp = Object.entries(JSON.parse(readFileSync(join(ROOT, 'src-tauri/tauri.conf.json'), 'utf8')).app.security.csp)
+    .map(([k, v]) => `${k} ${v}`)
+    .join('; ');
+  const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
+  /** Các đường dẫn đã xin từ app, để biết file nào thật sự được nạp. */
+  const served = [];
+  const server = createServer((req, res) => {
+    if (req.headers.host === 'bookdoc.localhost') {
+      const cors = { 'Access-Control-Allow-Origin': APP, 'Access-Control-Allow-Headers': 'Range' };
+      if (req.method === 'OPTIONS') return void res.writeHead(204, cors).end();
+      const { status = 200, type = 'text/plain', headers = {}, body = '' } = bookdoc(new URL(req.url, 'http://bookdoc.localhost'), req);
+      return void res.writeHead(status, { 'Content-Type': type, ...cors, ...headers }).end(body);
+    }
+    const path = normalize(new URL(req.url, 'http://x').pathname);
+    served.push(path.replaceAll('\\', '/'));
+    const file = join(DIST, path === '\\' || path === '/' ? 'index.html' : path);
+    if (!file.startsWith(DIST) || !existsSync(file)) return res.writeHead(404).end();
+    // Tauri chỉ gửi CSP kèm trang HTML, nên Web Worker không có CSP. Làm đúng như vậy.
+    const headers = { 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream' };
+    if (extname(file) === '.html') headers['Content-Security-Policy'] = csp;
+    res.writeHead(200, headers);
+    res.end(readFileSync(file));
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const APP = `http://127.0.0.1:${server.address().port}`;
+
+  const profile = mkdtempSync(join(tmpdir(), 'bookstore-edge-'));
+  const edge = spawn(EDGE, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', `--host-resolver-rules=MAP bookdoc.localhost:80 127.0.0.1:${server.address().port}`, '--window-size=1280,820', '--disable-accelerated-2d-canvas', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const browserUrl = await new Promise((resolve, reject) => {
+    let log = '';
+    edge.stderr.on('data', (d) => {
+      log += d;
+      const m = /ws:\/\/\S+/.exec(log);
+      if (m) resolve(m[0]);
+    });
+    setTimeout(() => reject(new Error(`Edge không mở được: ${log}`)), 20000).unref();
+  });
+  const pages = await (await fetch(`http://${new URL(browserUrl).host}/json`)).json();
+  const ws = new WebSocket(pages.find((p) => p.type === 'page').webSocketDebuggerUrl);
+  await new Promise((r) => (ws.onopen = r));
+  let nextId = 1;
+  const waiting = new Map();
+  /** Địa chỉ trang đã xin, trừ app và bookdoc: phải rỗng. */
+  const outside = [];
+  const problems = [];
+  const send = (method, params = {}) =>
+    new Promise((resolve, reject) => {
+      const id = nextId++;
+      waiting.set(id, { resolve, reject });
+      ws.send(JSON.stringify({ id, method, params }));
+    });
+  ws.onmessage = async ({ data }) => {
+    const m = JSON.parse(data);
+    if (m.id) {
+      const w = waiting.get(m.id);
+      waiting.delete(m.id);
+      return m.error ? w.reject(new Error(m.error.message)) : w.resolve(m.result);
+    }
+    if (m.method === 'Runtime.exceptionThrown') problems.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    if (m.method !== 'Fetch.requestPaused') return;
+    const { requestId, request } = m.params;
+    const url = new URL(request.url);
+    if (url.origin === APP || url.host === 'bookdoc.localhost') return void send('Fetch.continueRequest', { requestId });
+    if (/^https?:/.test(request.url)) outside.push(request.url);
+    void send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
+  };
+
+  const js = async (fn, ...args) => {
+    const expression = `(${fn})(...${JSON.stringify(args)})`;
+    const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+    return r.result.value;
+  };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const until = async (what, fn, ...args) => {
+    for (let i = 0; i < 60; i++) {
+      const v = await js(fn, ...args);
+      if (v) return v;
+      await sleep(100);
+    }
+    throw new Error(`Chờ mãi không thấy: ${what}`);
+  };
+  let failed = 0;
+  const check = (name, ok, detail = '') => {
+    console.log(`${ok ? 'ok  ' : 'SAI '} ${name}${ok ? '' : `  ${JSON.stringify(detail)}`}`);
+    if (!ok) failed++;
+  };
+  const shot = async (name) => {
+    if (!shots) return;
+    const { data } = await send('Page.captureScreenshot', { format: 'png' });
+    writeFileSync(join(shots, `${name}.png`), Buffer.from(data, 'base64'));
+  };
+  /** Tọa độ giữa một phần tử, trong cửa sổ. `inFrame` là nằm trong Khung đọc. */
+  const centerOf = (selector, inFrame = false) =>
+    js((s, f) => {
+      const frame = document.querySelector('iframe');
+      const r = (f ? frame.contentDocument : document).querySelector(s).getBoundingClientRect();
+      const o = f ? frame.getBoundingClientRect() : { left: 0, top: 0 };
+      return { x: o.left + r.left + Math.min(r.width / 2, 20), y: o.top + r.top + r.height / 2 };
+    }, selector, inFrame);
+  const mouse = (type, p, extra = {}) => send('Input.dispatchMouseEvent', { type, ...p, ...extra });
+  const click = async (p) => {
+    await mouse('mouseMoved', p);
+    await mouse('mousePressed', p, { button: 'left', clickCount: 1 });
+    await mouse('mouseReleased', p, { button: 'left', clickCount: 1 });
+  };
+  const key = async (k, code, modifiers = 0) => {
+    const base = { key: k, code: k, windowsVirtualKeyCode: code, modifiers };
+    await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...base });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
+  };
+  const calls = (command) => js((c) => JSON.parse(sessionStorage.st).calls.filter((x) => x[0] === c).map((x) => x[1]), command);
+
+  await send('Page.enable');
+  // Không ở trên cùng thì Edge ngừng vẽ khung hình, requestAnimationFrame đứng yên.
+  await send('Page.bringToFront');
+  await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  await send('Runtime.enable');
+  await send('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false });
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: `(${fakeTauri})(${JSON.stringify(docs)})` });
+  await send('Page.navigate', { url: APP });
+
+  /** Đóng Edge, in kết quả rồi thoát. */
+  const finish = async () => {
+    ws.close();
+    edge.kill();
+    server.close();
+    await sleep(500);
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+    console.log(failed ? `\n${failed} chỗ sai.` : '\nĐạt hết.');
+    process.exitCode = failed ? 1 : 0;
+  };
+  return { APP, served, outside, problems, send, js, sleep, until, check, shot, centerOf, mouse, click, key, calls, finish };
+}

@@ -3,9 +3,10 @@ import { Alert } from './Alert';
 import type { ApiError } from './api';
 import { originalUrl, viewHtml } from './bookdoc';
 import { kindLabel } from './BookPage';
-import { documentOpen, linkOpen, type OpenedDocument, type ReadStatus, type Settings } from './commands';
+import { documentOpen, linkOpen, settingsUpdate, type OpenedDocument, type ReadStatus, type Settings } from './commands';
 import { Icon, STATUS_LABEL, StatusIcon } from './icons';
 import { ImageView } from './ImageView';
+import { PdfView } from './PdfView';
 import { ReadingFrame } from './ReadingFrame';
 import { ReadingSession } from './read/session';
 import { TextPositions } from './read/textPositions';
@@ -19,6 +20,7 @@ type Props = {
   /** Về Mục lục của Sách. */
   onBook: () => void;
   onSettings: () => void;
+  onSettingsChanged: (settings: Settings) => void;
   /** Trạng thái đọc hay Chỗ đang đọc vừa đổi: đọc lại Mục lục và danh sách Sách. */
   onChanged: () => void;
   /** Ghi ngay Chỗ đang đọc, để gọi trước khi đóng cửa sổ. */
@@ -27,11 +29,12 @@ type Props = {
   children?: ReactNode;
 };
 
-type Heading = { el: HTMLElement; text: string; level: number };
-type Content = { kind: 'text'; html: string } | { kind: 'image' } | { kind: 'none'; message: string };
+type Heading = { text: string; level: number; go: () => void };
+type Content = { kind: 'text'; html: string } | { kind: 'pdf' } | { kind: 'image' } | { kind: 'none'; message: string };
 
 /** Màn hình Đọc: cột giữa và cột phải (US-14, US-16, US-18, US-19, US-20, US-23). Mỗi Tài liệu dựng lại từ đầu. */
-export function Reader({ documentId, settings, crumb, onOpen, onBook, onSettings, onChanged, flush, children }: Props) {
+export function Reader(props: Props) {
+  const { documentId, settings, crumb, onOpen, onBook, onSettings, onSettingsChanged, onChanged, flush, children } = props;
   const [doc, setDoc] = useState<OpenedDocument | null>(null);
   const [content, setContent] = useState<Content | null>(null);
   const [status, setStatus] = useState<ReadStatus>('unread');
@@ -41,6 +44,7 @@ export function Reader({ documentId, settings, crumb, onOpen, onBook, onSettings
   const [headings, setHeadings] = useState<Heading[]>([]);
   const session = useRef<ReadingSession | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  const [bar, setBar] = useState<HTMLElement | null>(null);
   const wide = useWide();
   const changed = useRef(onChanged);
   changed.current = onChanged;
@@ -108,6 +112,8 @@ export function Reader({ documentId, settings, crumb, onOpen, onBook, onSettings
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  const openLink = (url: string) => void linkOpen(url).catch((e: ApiError) => setNotice(e.message));
+
   const statusPicker = doc && !doc.damaged && (
     <div className="status-pick" role="radiogroup" aria-label="Trạng thái đọc">
       {(['unread', 'reading', 'done'] as const).map((s) => (
@@ -116,6 +122,7 @@ export function Reader({ documentId, settings, crumb, onOpen, onBook, onSettings
           type="button"
           role="radio"
           aria-checked={status === s}
+          title={STATUS_LABEL[s]}
           onClick={() => void session.current?.setStatus(s)}
         >
           <StatusIcon status={s} />
@@ -133,6 +140,7 @@ export function Reader({ documentId, settings, crumb, onOpen, onBook, onSettings
             {crumb}
           </nav>
           <span className="gap" />
+          <div className="tools" ref={setBar} />
           {!wide && statusPicker}
           <button type="button" className="ib" aria-label="Cỡ chữ, sáng tối" title="Cỡ chữ, sáng tối" onClick={onSettings}>
             <Icon name="text" />
@@ -150,8 +158,25 @@ export function Reader({ documentId, settings, crumb, onOpen, onBook, onSettings
               onSettled={checkEnd}
               onHeadings={setHeadings}
               onHover={setHovered}
-              onLink={(href) => linkOpen(href).catch((e: ApiError) => setNotice(e.message))}
+              onLink={openLink}
               onKeyDown={(e) => go.current(e)}
+            />
+          )}
+          {doc && content?.kind === 'pdf' && (
+            <PdfView
+              doc={doc}
+              zoom={settings.pdf_zoom}
+              onZoom={(pdf_zoom) =>
+                settingsUpdate({ pdf_zoom }).then(onSettingsChanged, (e: ApiError) => setNotice(e.message))
+              }
+              scroller={scroller}
+              bar={bar}
+              onMoved={(page_no, ratio) => session.current?.moved({ page_no, ratio })}
+              onSettled={checkEnd}
+              onOutline={setHeadings}
+              onHover={setHovered}
+              onLink={openLink}
+              onError={(message) => setContent({ kind: 'none', message })}
             />
           )}
           {doc && content?.kind === 'image' && (
@@ -208,7 +233,7 @@ export function Reader({ documentId, settings, crumb, onOpen, onBook, onSettings
               <ul className="toc">
                 {headings.map((h, i) => (
                   <li key={i} style={{ paddingLeft: (h.level - 1) * 12 }}>
-                    <button type="button" onClick={() => scroller.current && scrollToElement(scroller.current, h.el)}>
+                    <button type="button" onClick={h.go}>
                       {h.text}
                     </button>
                   </li>
@@ -247,6 +272,7 @@ export function Reader({ documentId, settings, crumb, onOpen, onBook, onSettings
 
 async function loadContent(d: OpenedDocument): Promise<Content> {
   if (d.kind === 'md' || d.kind === 'txt') return { kind: 'text', html: await viewHtml(d.revision_id) };
+  if (d.kind === 'pdf') return { kind: 'pdf' };
   if (d.kind === 'image') return { kind: 'image' };
   return { kind: 'none', message: `Bản này chưa đọc được ${kindLabel({ kind: d.kind, page_count: null })}.` };
 }
@@ -295,9 +321,9 @@ function TextContent(p: TextProps) {
       positions.current = { doc: inner, map: new TextPositions(inner) };
       onHeadings(
         [...inner.querySelectorAll<HTMLElement>('h1, h2, h3')].map((h) => ({
-          el: h,
           text: h.textContent?.trim() ?? '',
           level: Number(h.tagName[1]),
+          go: () => scroller.current && scrollToElement(scroller.current, h),
         })),
       );
     }

@@ -66,9 +66,6 @@ impl AppContext {
         }
         let found = match resource {
             Resource::Original(revision_id) => {
-                if let Some(test_pdf) = bookdoc::test_pdf(revision_id) {
-                    return Some(test_pdf.into());
-                }
                 self.with_library(|lib| lib.original_file(revision_id)).ok().flatten()
             }
             Resource::Cover(book_id) => self.with_library(|lib| lib.cover_file(book_id)).ok().flatten(),

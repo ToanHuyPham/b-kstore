@@ -1,13 +1,38 @@
 /// <reference types="vitest/config" />
-import { realpathSync } from 'node:fs';
-import { defineConfig } from 'vite';
+import { createReadStream, existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
+import { join } from 'node:path';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
 // node_modules là junction ra ngoài OneDrive (scripts/npm.ps1), nên phải cho Vite đọc chỗ thật của nó.
 const nodeModules = realpathSync('node_modules');
 
+/** Chép dữ liệu đi kèm pdf.js vào `pdfjs/`, kèm giấy phép. Không có thì PDF scan dạng JBIG2, JPEG 2000 không hiện hình. */
+function pdfjsFiles(): Plugin {
+  const from = join(nodeModules, 'pdfjs-dist');
+  return {
+    name: 'pdfjs-files',
+    generateBundle() {
+      for (const dir of ['cmaps', 'standard_fonts', 'wasm', 'iccs']) {
+        for (const file of readdirSync(join(from, dir))) {
+          // quickjs chỉ để chạy script trong PDF, app không cho chạy. Font chuẩn thì Windows có sẵn, trừ Symbol và Dingbats.
+          if (/quickjs/i.test(file) || /^(Liberation|Foxit(?!Symbol|Dingbats))/.test(file)) continue;
+          this.emitFile({ type: 'asset', fileName: `pdfjs/${dir}/${file}`, source: readFileSync(join(from, dir, file)) });
+        }
+      }
+    },
+    configureServer(server) {
+      server.middlewares.use('/pdfjs', (req, res, next) => {
+        const file = join(from, new URL(req.url ?? '/', 'http://x').pathname);
+        if (file.startsWith(from) && existsSync(file)) createReadStream(file).pipe(res);
+        else next();
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), pdfjsFiles()],
   clearScreen: false,
   server: {
     port: 1420,
