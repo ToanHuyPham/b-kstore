@@ -143,8 +143,8 @@ function fakeTauri(docs) {
       return { document: { id: document_id }, lost_bookmarks: 0, missing_images: [] };
     },
     // Viết: `body` nằm sẵn trong `docs`, bấm Xong thì chỉ ghi lại lời gọi.
-    note_create: () => {
-      docs.push({ id: 900, title: 'Chưa đặt tên', kind: 'md', body: '' });
+    note_create: (st, a) => {
+      docs.push({ id: 900, title: 'Chưa đặt tên', kind: a.diagram ? 'diagram' : 'md', body: '' });
       return session(docs.at(-1), null, true);
     },
     edit_begin: (st, a) => {

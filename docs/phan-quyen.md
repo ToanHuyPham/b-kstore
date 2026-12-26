@@ -16,7 +16,7 @@ App chỉ có một người dùng nên không có role và không có đăng nh
 | Mở lại Thư viện đã dùng gần nhất lúc mở app, nâng cấp database của nó nếu cần (chép `library.db` trước khi nâng) | – | ✓ | – |
 | Tạo, sửa, xếp thứ tự Sách, Mục, Nhãn | ✓ | – | – |
 | Thêm file, thêm cả thư mục, Thay file | ✓ | – | – |
-| Viết mới; sửa Bài viết, .md, .txt | ✓ | – | – |
+| Viết mới, Sơ đồ mới; sửa Bài viết, .md, .txt, Sơ đồ | ✓ | – | – |
 | Tự lưu bản nháp trong lúc đang viết | – | ✓ | – |
 | Mở Tài liệu bằng Word, Excel, PowerPoint để sửa | ✓ | – | – |
 | Lấy bản vừa lưu trong Office về Sách | – | ✓ | – |

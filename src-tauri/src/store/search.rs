@@ -61,7 +61,7 @@ pub fn live_sections(c: &Connection) -> rusqlite::Result<Vec<LiveSection>> {
 
 pub fn live_documents(c: &Connection) -> rusqlite::Result<Vec<LiveDocument>> {
     let mut stmt = c.prepare(
-        "SELECT d.id, d.title, d.title_norm, d.section_id, v.id, v.kind, v.blob_hash
+        "SELECT d.id, d.title, d.title_norm, d.section_id, v.id, iif(v.is_diagram, 'diagram', v.kind), v.blob_hash
          FROM documents d JOIN sections s ON s.id = d.section_id JOIN books b ON b.id = s.book_id
          JOIN revisions v ON v.document_id = d.id AND v.trash_id IS NULL
          WHERE d.trash_id IS NULL AND s.trash_id IS NULL AND b.trash_id IS NULL",

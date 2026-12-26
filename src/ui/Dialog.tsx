@@ -7,12 +7,14 @@ type Props = {
   children: ReactNode;
   footer: ReactNode;
   wide?: boolean;
+  /** Hộp vẽ, cỡ riêng trong styles.css. */
+  size?: 'sketch' | 'diagram';
   /** Bỏ nút X, khi chân hộp đã có nút tên Đóng làm việc khác. */
   noX?: boolean;
 };
 
 /** Hộp thoại giữa màn hình. Esc hay nút X là đóng. */
-export function Dialog({ title, onClose, children, footer, wide, noX }: Props) {
+export function Dialog({ title, onClose, children, footer, wide, size, noX }: Props) {
   const titleId = useId();
   const box = useRef<HTMLDivElement>(null);
 
@@ -39,7 +41,7 @@ export function Dialog({ title, onClose, children, footer, wide, noX }: Props) {
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
         ref={box}
-        className={`dlg${wide ? ' wide' : ''}`}
+        className={`dlg${wide ? ' wide' : ''}${size ? ` ${size}-dlg` : ''}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

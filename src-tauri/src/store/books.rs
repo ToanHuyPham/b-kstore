@@ -284,7 +284,7 @@ pub fn set_section_positions(c: &Connection, ids: &[i64]) -> rusqlite::Result<()
 /// Tài liệu đang dùng của một Sách, theo thứ tự Mục rồi thứ tự trong Mục.
 pub fn documents(c: &Connection, book_id: i64) -> rusqlite::Result<Vec<DocumentRow>> {
     let mut stmt = c.prepare(
-        "SELECT d.id, d.section_id, d.title, v.kind, v.page_count, coalesce(v.has_text, 0), r.last_read_at, r.finished_at
+        "SELECT d.id, d.section_id, d.title, iif(v.is_diagram, 'diagram', v.kind), v.page_count, coalesce(v.has_text, 0), r.last_read_at, r.finished_at
          FROM documents d JOIN sections s ON s.id = d.section_id
          LEFT JOIN revisions v ON v.document_id = d.id AND v.trash_id IS NULL
          LEFT JOIN reading_states r ON r.document_id = d.id
@@ -325,7 +325,7 @@ pub fn place_documents(c: &Connection, section_id: i64, ids: &[i64]) -> rusqlite
 pub fn last_read(c: &Connection, book_id: Option<i64>) -> rusqlite::Result<Option<LastReadRow>> {
     c.query_row(
         // Bảng tính ở Đúng bố cục thì `page_no` là Trang của bản PDF, còn `page_count` vẫn là số sheet: bỏ cả hai.
-        "SELECT d.id, d.title, b.id, b.title, v.kind,
+        "SELECT d.id, d.title, b.id, b.title, iif(v.is_diagram, 'diagram', v.kind),
                 iif(v.kind = 'sheet' AND r.view_mode = 'layout', NULL, r.page_no),
                 iif(v.kind = 'sheet' AND r.view_mode = 'layout', NULL, v.page_count), r.time_ms
          FROM reading_states r JOIN documents d ON d.id = r.document_id

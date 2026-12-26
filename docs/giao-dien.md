@@ -17,7 +17,7 @@ Cửa sổ chia ba cột:
 | Màn hình | Cột giữa |
 | --- | --- |
 | Màn hình chính | Thẻ lớn "Đang đọc dở" có nút Đọc tiếp, các Tài liệu đọc dở khác, lưới Sách có bìa, Nhãn và số đã đọc |
-| Mở Sách | Bìa, tên, mô tả, nút Đọc tiếp. Mỗi Mục là một khung, liệt kê Tài liệu kèm loại file và Trạng thái đọc. Cuối mỗi Mục có nút Viết mới |
+| Mở Sách | Bìa, tên, mô tả, nút Đọc tiếp. Mỗi Mục là một khung, liệt kê Tài liệu kèm loại file và Trạng thái đọc. Cuối mỗi Mục có nút Viết mới và Sơ đồ mới |
 | Đọc | Một cột chữ ở giữa, cuộn dọc. Cuối Tài liệu có hai nút Trước và Tiếp kèm tên Tài liệu. Cột phải có mục lục trong bài, Bookmark, Đoạn tô, thông tin và các nút Sửa, Viết mới, Bản cũ, Thay file, Lưu file gốc, Xóa |
 | Tô chữ | Bôi đen chữ thì có hộp nhỏ ngay trên đoạn đó: bốn chấm màu (vàng, xanh lá, xanh dương, hồng) và nút Ghi chú. Bấm vào Đoạn tô thì hộp đó có thêm ô ghi chú và nút Bỏ tô. Đoạn có ghi chú thì gạch chân. Nền tối dùng bốn màu sẫm hơn, trừ PDF và HTML |
 | Bút | Nút Bút trên thanh trên cùng, chỉ có khi đọc theo Trang. Bật lên thì có thanh nổi ở đầu vùng đọc: bốn bút tròn (đỏ, xanh dương, xanh lá, đen), bút dạ vàng hình vuông, Tẩy, Hoàn tác, Xong. Trang không xê dịch khi bật tắt |
@@ -28,6 +28,7 @@ Cửa sổ chia ba cột:
 | Thùng rác | Mở ở cột trái. Mỗi lượt xóa một khung: tên đậm, dòng nhỏ có chỗ cũ, lúc xóa, còn mấy ngày; nút Khôi phục rồi Xóa hẳn. Câu báo vừa xóa, vừa khôi phục nằm ở giữa phía dưới, kèm nút Khôi phục hoặc Mở |
 | Viết | Một tờ giấy ở giữa, thanh công cụ dính trên đầu tờ giấy. Trên cùng có dòng "Đã lưu lúc …", nút Bỏ thay đổi và nút Xong. Con trỏ ở trong bảng thì thanh công cụ có thêm hàng nút thêm, xóa dòng và cột. Không có cột phải |
 | Vẽ tay | Hộp thoại mở từ nút Vẽ tay trên thanh công cụ của màn hình Viết. Trên là các bút, Tẩy, Hoàn tác giống Bút khi đọc, dưới là khung giấy trắng tỉ lệ 10:6. Cửa sổ thấp thì khung nhỏ lại, không phải cuộn |
+| Sơ đồ | Tên ở trên, dưới là khung vẽ. Thanh công cụ có Chọn, Kéo trang, Nối dây, Lùi lại, Làm lại, cỡ xem. Cột trái là các khối để thêm, cửa sổ hẹp hơn 1080 px thì chỉ còn hình. Chọn khối hay dây thì có ô sửa nổi ở góc phải. Giấy luôn trắng. Trong Bài viết thì khung này nằm trong hộp thoại rộng gần hết cửa sổ |
 
 Mọi loại file đều cuộn dọc: PDF và slide nối Trang theo chiều dọc. Bảng tính hiện dạng bảng, cuộn được cả hai chiều.
 

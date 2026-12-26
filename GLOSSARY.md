@@ -88,6 +88,14 @@ _Tránh dùng_: ink, stroke, hình vẽ tay
 Một hình người dùng tự vẽ, nằm trong **Bài viết** như một ảnh, mở ra vẽ tiếp được. Khác **Nét bút** ở chỗ nó là một phần của bài.
 _Tránh dùng_: sketch, bản phác, sơ đồ
 
+**Sơ đồ**:
+Hình gồm các khối và dây nối, vẽ ngay trong app, sửa tiếp được. Là một **Tài liệu** riêng, tạo bằng nút Sơ đồ mới, hoặc nằm trong **Bài viết** như một ảnh.
+_Tránh dùng_: diagram, biểu đồ, lược đồ
+
+**Khối**:
+Một ô trong **Sơ đồ**: thiết bị, Ô ý (để làm sơ đồ tư duy), hoặc Ghi chú. Ô ý nối dưới một Ô ý khác gọi là nhánh.
+_Tránh dùng_: node, shape
+
 **Trạng thái đọc**:
 **Chưa đọc**, **Đang đọc** hoặc **Đã đọc** của một **Tài liệu**.
 _Tránh dùng_: tiến độ, hoàn thành

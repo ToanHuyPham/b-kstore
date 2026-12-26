@@ -6,8 +6,8 @@ const SAVE_AT_LEAST_MS = 10_000;
 /** Ghi lỗi thì bấy lâu sau thử lại. */
 const RETRY_MS = 5000;
 
-/** Nội dung đang có trên màn hình Viết. `body` là `null` khi chữ giống hệt bản trước. */
-export type Content = { title: string; body: string | null; offset: number };
+/** Nội dung đang có trên màn hình Viết. `body` là `null` khi chữ giống hệt bản trước. `offset` là chỗ đang xem, Sơ đồ thì không có. */
+export type Content = { title: string; body: string | null; offset: number | null };
 
 export type DraftHooks = {
   onSaving: () => void;

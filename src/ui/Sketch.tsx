@@ -1,32 +1,16 @@
-import { useEffect, useRef, useState, type MutableRefObject, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { SKETCH_HEIGHT, toSvg } from '../edit/sketch';
-import { Alert } from './Alert';
-import type { ApiError } from './api';
 import type { Stroke } from './commands';
-import { Dialog } from './Dialog';
+import { DrawingDialog, type DrawingProps } from './DrawingDialog';
 import { InkTools } from './InkTools';
 import { clampPoint, ERASER_PX, Gesture, PAGE_UNITS, pathOf, PEN_COLOR, PEN_WIDTH, Strokes, type Tool } from './read/ink';
 
-type Props = {
-  /** Các nét của hình đang sửa. Hình mới thì trống. */
-  start: Stroke[];
-  isNew: boolean;
-  /** Đưa hình vào bài. Lỗi thì hộp vẽ ở lại, chưa mất nét nào. */
-  onDone: (svg: string) => Promise<void>;
-  onClose: () => void;
-  /** Hình đang vẽ, để rời màn hình Viết giữa chừng thì vẫn giữ. `null` là chưa vẽ gì thêm. */
-  current: MutableRefObject<(() => string | null) | null>;
-};
-
-/** Vẽ tay một hình cho Bài viết (US-51). */
-export function Sketch({ start, isNew, onDone, onClose, current }: Props) {
+/** Vẽ tay một hình cho Bài viết (US-51). `start` là các nét của hình đang sửa, hình mới thì trống. */
+export function Sketch({ start, ...rest }: DrawingProps & { start: Stroke[] }) {
   const [, redraw] = useState(0);
   const [strokes] = useState(() => new Strokes(start, () => redraw((n) => n + 1)));
   const [tool, setTool] = useState<Tool>('black');
   const [live, setLive] = useState<number[] | null>(null);
-  const [asking, setAsking] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const board = useRef<SVGSVGElement>(null);
   const gesture = useRef<{ id: number; step: (e: PointerEvent) => void; end: () => void } | null>(null);
 
@@ -43,25 +27,6 @@ export function Sketch({ start, isNew, onDone, onClose, current }: Props) {
     window.addEventListener('keydown', key, true);
     return () => window.removeEventListener('keydown', key, true);
   }, [strokes]);
-
-  useEffect(() => {
-    current.current = () => {
-      const drawn = strokes.onPage(1);
-      return strokes.canUndo && drawn.length ? toSvg(drawn) : null;
-    };
-    return () => void (current.current = null);
-  }, [strokes, current]);
-
-  async function done() {
-    setBusy(true);
-    setError(null);
-    try {
-      await onDone(toSvg(strokes.onPage(1)));
-    } catch (e) {
-      setBusy(false);
-      setError(`Không chèn được hình. ${(e as ApiError).message}`);
-    }
-  }
 
   function down(e: ReactPointerEvent<SVGSVGElement>) {
     if (e.button !== 0 || gesture.current) return;
@@ -88,40 +53,11 @@ export function Sketch({ start, isNew, onDone, onClose, current }: Props) {
   }
 
   const drawn = strokes.onPage(1);
-  const close = () => (strokes.canUndo ? setAsking(true) : onClose());
   const shape = (color: Stroke['color'], points: number[], key: number | string) => (
     <path key={key} className={color} stroke={PEN_COLOR[color]} strokeWidth={PEN_WIDTH[color]} d={pathOf(points)} />
   );
   return (
-    <Dialog
-      title={isNew ? 'Vẽ tay' : 'Vẽ tiếp'}
-      wide
-      onClose={close}
-      footer={
-        asking ? (
-          <>
-            <span role="alert">Bỏ những gì vừa vẽ?</span>
-            <span className="gap" />
-            <button type="button" onClick={() => setAsking(false)}>
-              Vẽ tiếp
-            </button>
-            <button type="button" className="primary danger" onClick={onClose}>
-              Bỏ
-            </button>
-          </>
-        ) : (
-          <>
-            <span className="gap" />
-            <button type="button" onClick={close}>
-              Hủy
-            </button>
-            <button type="button" className="primary" disabled={busy || drawn.length === 0} onClick={() => void done()}>
-              {isNew ? 'Chèn vào bài' : 'Xong'}
-            </button>
-          </>
-        )
-      }
-    >
+    <DrawingDialog {...rest} title={rest.isNew ? 'Vẽ tay' : 'Vẽ tiếp'} size="sketch" changed={strokes.canUndo} empty={drawn.length === 0} svg={() => toSvg(drawn)}>
       <div className="sketch-tools" role="toolbar" aria-label="Bút" onMouseDown={(e) => e.preventDefault()}>
         <InkTools tool={tool} canUndo={strokes.canUndo} onTool={setTool} onUndo={() => strokes.undo()} />
       </div>
@@ -140,7 +76,6 @@ export function Sketch({ start, isNew, onDone, onClose, current }: Props) {
         {drawn.map((s, i) => shape(s.color, s.points, i))}
         {live && tool !== 'eraser' && shape(tool, live, 'live')}
       </svg>
-      {error && <Alert message={error} />}
-    </Dialog>
+    </DrawingDialog>
   );
 }

@@ -26,6 +26,8 @@ type Props = {
   onAddFolder: () => void;
   /** Viết một Bài viết mới ở cuối Mục. */
   onNote: (sectionId: number) => void;
+  /** Vẽ một Sơ đồ mới ở cuối Mục. */
+  onDiagram: (sectionId: number) => void;
   /** Đang có một lượt thêm file: các nút Thêm file tắt. */
   importing: boolean;
   /** Mục đang được kéo file vào, để tô đậm. */
@@ -42,6 +44,7 @@ const KIND_LABEL: Record<string, string> = {
   txt: 'Text',
   epub: 'EPUB',
   image: 'Ảnh',
+  diagram: 'Sơ đồ',
   audio: 'Âm thanh',
   video: 'Video',
 };
@@ -58,7 +61,7 @@ export function kindLabel(d: Pick<DocumentItem, 'kind' | 'page_count'>): string 
  * Mở Sách: bìa, tên, mô tả, Nhãn, rồi Mục lục. Mục trống vẫn hiện, ghi "Chưa có Tài liệu" (US-08).
  * Kéo file từ File Explorer thả vào một Mục, hoặc bấm Thêm file (US-09). Mỗi Mục có nút Viết mới (US-37).
  */
-export function BookPage({ book, section, onOpen, onEdit, onArrange, onHighlights, onExport, exporting, onDelete, onAddFiles, onAddFolder, onNote, importing, dropSectionId }: Props) {
+export function BookPage({ book, section, onOpen, onEdit, onArrange, onHighlights, onExport, exporting, onDelete, onAddFiles, onAddFolder, onNote, onDiagram, importing, dropSectionId }: Props) {
   const busy = importing ? 'Đang thêm file. Hãy chờ xong rồi thêm tiếp.' : undefined;
   const docs = book.sections.flatMap((s) => s.documents);
   const last = docs.find((d) => d.id === book.last_document_id);
@@ -164,7 +167,7 @@ export function BookPage({ book, section, onOpen, onEdit, onArrange, onHighlight
                 <button type="button" disabled={importing} title={busy} onClick={() => onAddFiles(s.id)}>
                   Chọn file…
                 </button>
-                <NoteButton section={s.title} onClick={() => onNote(s.id)} />
+                <WriteButtons section={s} onNote={onNote} onDiagram={onDiagram} />
               </div>
             ) : (
               <div className="part-adds">
@@ -178,7 +181,7 @@ export function BookPage({ book, section, onOpen, onEdit, onArrange, onHighlight
                   <Icon name="plus" />
                   Thêm file
                 </button>
-                <NoteButton section={s.title} onClick={() => onNote(s.id)} />
+                <WriteButtons section={s} onNote={onNote} onDiagram={onDiagram} />
               </div>
             )}
           </section>
@@ -188,11 +191,19 @@ export function BookPage({ book, section, onOpen, onEdit, onArrange, onHighlight
   );
 }
 
-function NoteButton({ section, onClick }: { section: string; onClick: () => void }) {
+type WriteProps = Pick<Props, 'onNote' | 'onDiagram'> & { section: { id: number; title: string } };
+
+function WriteButtons({ section, onNote, onDiagram }: WriteProps) {
   return (
-    <button type="button" aria-label={`Viết mới trong Mục ${section}`} onClick={onClick}>
-      <Icon name="pen" />
-      Viết mới
-    </button>
+    <>
+      <button type="button" aria-label={`Viết mới trong Mục ${section.title}`} onClick={() => onNote(section.id)}>
+        <Icon name="pen" />
+        Viết mới
+      </button>
+      <button type="button" aria-label={`Sơ đồ mới trong Mục ${section.title}`} onClick={() => onDiagram(section.id)}>
+        <Icon name="diagram" />
+        Sơ đồ mới
+      </button>
+    </>
   );
 }

@@ -1,4 +1,5 @@
-//! Viết mới, sửa Bài viết, .md, .txt ngay trong app, và tự lưu (US-37, US-38, US-39).
+//! Viết mới, sửa Bài viết, .md, .txt, Sơ đồ ngay trong app, và tự lưu (US-37, US-38, US-39, US-52).
+//! Với Sơ đồ, "chữ" là nội dung file .svg.
 //!
 //! Mỗi lần sửa là một dòng `edit_sessions`: chữ của bản nháp nằm trong đó, ảnh vừa chèn nằm trong
 //! `drafts/{session_id}/`. File gốc không bị đụng tới. Bấm Xong thì tạo bản file mới, bản trước thành Bản cũ;
@@ -23,7 +24,7 @@ use super::reader::live_document;
 use super::revisions::{self, Reason};
 use super::settings::{self, DRAFT_SAVE_SECONDS, MAX_FILE_MB, MIN_FREE_GB, TRASH_DAYS};
 use super::view::{self, Attached};
-use super::{Error, Library, bookmarks, office_edit, text};
+use super::{Error, Library, bookmarks, diagram, office_edit, text};
 use crate::files;
 use crate::store::edit::{self as sql, SessionRow};
 use crate::store::reader::{self as reader_sql, OpenRow};
@@ -51,7 +52,7 @@ pub struct EditSession {
     pub book_id: i64,
     pub book_title: String,
     pub section_title: String,
-    /// `md` hoặc `txt`.
+    /// `md`, `txt` hoặc `diagram`.
     pub kind: String,
     /// Bài viết chưa bấm Xong lần nào.
     pub is_new: bool,
@@ -185,6 +186,15 @@ impl Base {
 impl Library {
     /// Viết mới: tạo Bài viết trống và mở lần sửa đầu tiên của nó. Rời đi mà chưa gõ gì thì `finish_edit` xóa nó.
     pub fn create_note(&mut self, target: NoteTarget) -> Result<EditSession, Error> {
+        self.create(target, Kind::Md)
+    }
+
+    /// Sơ đồ mới, như `create_note`.
+    pub fn create_diagram(&mut self, target: NoteTarget) -> Result<EditSession, Error> {
+        self.create(target, Kind::Diagram)
+    }
+
+    fn create(&mut self, target: NoteTarget, kind: Kind) -> Result<EditSession, Error> {
         let empty = files::sha256_hex(b"");
         let session_id = uuid::Uuid::new_v4().to_string();
         let created = !import_sql::blob_exists(self.db.conn(), &empty)?;
@@ -205,7 +215,7 @@ impl Library {
             if let Some(after) = after {
                 sql::move_after(&tx, id, section_id, after)?;
             }
-            let base = NewFile { hash: empty.clone(), size: 0, name: format!("{UNTITLED}.md"), kind: Kind::Md, is_zip: false, layout: false, from_web: false };
+            let base = NewFile { hash: empty.clone(), size: 0, name: format!("{UNTITLED}.{}", extension(kind)), kind, is_zip: false, layout: false, from_web: false };
             let revision_id = import::insert_revision(&tx, id, &base, "written", &Default::default())?;
             sql::insert_session(&tx, &session_id, id, revision_id, true, "")?;
             Ok(id)
@@ -222,10 +232,10 @@ impl Library {
         self.open_session(id)
     }
 
-    /// Bắt đầu sửa, hoặc mở lại lần sửa còn dở. Chỉ Bài viết, .md và .txt sửa được trong app.
+    /// Bắt đầu sửa, hoặc mở lại lần sửa còn dở. Chỉ Bài viết, .md, .txt và Sơ đồ sửa được trong app.
     pub fn begin_edit(&mut self, document_id: i64) -> Result<EditSession, Error> {
         let row = live_document(self.db.conn(), document_id)?;
-        if !matches!(row.kind.as_str(), "md" | "txt") {
+        if !matches!(row.kind.as_str(), "md" | "txt" | "diagram") {
             return Err(Error::NotEditable);
         }
         if sql::session_of(self.db.conn(), document_id)?.is_none() {
@@ -355,12 +365,20 @@ impl Library {
             return Err(Error::TitleInvalid { max: MAX_TITLE });
         }
         let body = body.map(unix_lines);
-        if s.is_new && title.is_empty() && body.as_deref().unwrap_or_default().trim().is_empty() {
+        let kind = match row.kind.as_str() {
+            "txt" => Kind::Txt,
+            "diagram" => Kind::Diagram,
+            _ => Kind::Md,
+        };
+        if kind == Kind::Diagram && body.as_deref().is_some_and(|b| diagram::texts(b).is_none()) {
+            return Err(Error::ConvertedInvalid("không phải Sơ đồ"));
+        }
+        // Sơ đồ chưa có hình nào thì không có file để lưu, dù đã đặt tên.
+        if s.is_new && (title.is_empty() || kind == Kind::Diagram) && body.as_deref().unwrap_or_default().trim().is_empty() {
             self.close_session(&s, true)?;
             return Ok(Finished { document: None, old_revision: None, lost_bookmarks: 0 });
         }
         let base = self.base(&row)?;
-        let kind = if row.kind == "txt" { Kind::Txt } else { Kind::Md };
         let title = title_or_first_line(&title, body.as_deref().unwrap_or(&base.text), kind);
         let made = match &body {
             Some(b) if *b != base.text => Some(self.write_revision(&s, &row, &base, &title, b, kind)?),
@@ -531,7 +549,7 @@ impl Library {
         };
         let made = written.and_then(|()| {
             let content = view::of_file(&tmp, kind, is_zip)?.map(Into::into).unwrap_or_default();
-            let ext = if is_zip { "zip" } else { kind.as_str() };
+            let ext = if is_zip { "zip" } else { extension(kind) };
             let name = if s.is_new || is_zip != row.is_zip { format!("{stem}.{ext}") } else { row.file_name.clone() };
             Ok((NewFile { hash: files::sha256_file(&tmp)?, size: files::len(&tmp)?, name, kind, is_zip, layout: false, from_web: row.from_web }, content))
         });
@@ -582,6 +600,11 @@ fn write_zip(
     file.sync_all().map_err(|e| io(&e))
 }
 
+/// Đuôi file của loại viết trong app.
+fn extension(kind: Kind) -> &'static str {
+    if kind == Kind::Diagram { "svg" } else { kind.as_str() }
+}
+
 fn file_stem(name: &str) -> &str {
     name.rsplit_once('.').map_or(name, |(stem, _)| stem)
 }
@@ -621,7 +644,11 @@ fn title_or_first_line(title: &str, body: &str, kind: Kind) -> String {
     if !title.is_empty() {
         return title;
     }
-    let line = if kind == Kind::Txt { body.lines().find(|l| !l.trim().is_empty()).map(str::to_owned) } else { view::first_line(body) };
+    let line = match diagram::texts(body) {
+        Some(names) => names.into_iter().next(),
+        None if kind == Kind::Txt => body.lines().find(|l| !l.trim().is_empty()).map(str::to_owned),
+        None => view::first_line(body),
+    };
     let line: String = text::clean_name(&line.unwrap_or_default()).chars().take(MAX_TITLE).collect();
     let line = line.trim_end().to_owned();
     if line.is_empty() { UNTITLED.to_owned() } else { line }

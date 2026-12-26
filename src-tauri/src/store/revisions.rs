@@ -53,7 +53,7 @@ pub fn delete_old(c: &Connection, revision_id: i64) -> rusqlite::Result<()> {
     Ok(())
 }
 
-const OLD: &str = "SELECT v.id, t.id, v.document_id, v.kind, v.file_name, f.size_bytes, t.reason, t.deleted_at, t.expires_at
+const OLD: &str = "SELECT v.id, t.id, v.document_id, iif(v.is_diagram, 'diagram', v.kind), v.file_name, f.size_bytes, t.reason, t.deleted_at, t.expires_at
      FROM revisions v JOIN trash_items t ON t.id = v.trash_id JOIN blobs f ON f.hash = v.blob_hash";
 
 fn old_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<OldRow> {

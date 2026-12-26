@@ -14,7 +14,7 @@ use url::Url;
 use super::archive::{Archive, key};
 use super::bundle::Bundle;
 use super::import::Kind;
-use super::{Error, epub, html, text};
+use super::{Error, diagram, epub, html, text};
 
 /// Tên Bản đọc của Word trong `views/{revision_id}/`.
 pub const FILE: &str = "index.html";
@@ -36,6 +36,12 @@ pub struct View {
 pub fn of_file(path: &std::path::Path, kind: Kind, is_zip: bool) -> Result<Option<View>, Error> {
     if kind == Kind::Epub {
         return epub::epub_view(path, None).map(Some);
+    }
+    if kind == Kind::Diagram {
+        let bytes = std::fs::read(path).map_err(|e| Error::Io { path: path.to_owned(), reason: e.to_string() })?;
+        let texts = diagram::texts(&text::decode(&bytes).ok_or(Error::FileCorrupt)?).ok_or(Error::FileCorrupt)?;
+        let texts = if texts.is_empty() { Vec::new() } else { vec![(0, texts.join("\n"))] };
+        return Ok(Some(View { html: String::new(), missing: Vec::new(), had_script: false, texts }));
     }
     if !matches!(kind, Kind::Md | Kind::Txt | Kind::Html) {
         return Ok(None);

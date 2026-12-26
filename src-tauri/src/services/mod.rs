@@ -5,6 +5,7 @@ pub mod backup;
 pub mod bookmarks;
 mod books;
 mod bundle;
+mod diagram;
 mod documents;
 pub mod edit;
 mod epub;

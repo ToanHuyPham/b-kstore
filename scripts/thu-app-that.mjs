@@ -293,6 +293,25 @@ try {
   await press('Xong');
   await w.until('về màn hình Đọc', () => !!document.querySelector('iframe'));
 
+  // Sơ đồ (US-52): vẽ, xem, tìm chữ bên trong, sửa lại.
+  await w.js(() => document.querySelector('.crumb button').click());
+  await w.until('Mục lục', () => !!document.querySelector('[aria-label^="Sơ đồ mới trong Mục"]'));
+  await w.js(() => document.querySelector('[aria-label^="Sơ đồ mới trong Mục"]').click());
+  await w.until('khung vẽ Sơ đồ', () => !!document.querySelector('.dg-paper'));
+  await w.js(() => document.querySelector('[aria-label="Thêm Router"]').click());
+  await w.until('ô tên', () => !!document.activeElement?.closest('.dg-panel'));
+  await type('Cổng ra ngoài');
+  await w.js(() => document.querySelector('.dg-title').focus());
+  await type('Mạng nhà');
+  await press('Xong');
+  await w.until('xem Sơ đồ', () => document.querySelector('.image-pane img')?.naturalWidth > 150);
+  const words = await w.invoke('search', { q: 'cong ra ngoai', limit: 10, offset: 0 });
+  check('vẽ Sơ đồ, xem được, tìm được chữ bên trong', words.value?.results.some((r) => r.kind === 'diagram' && r.title === 'Mạng nhà'), words);
+  await press('Sửa');
+  await w.until('sửa Sơ đồ', () => document.querySelector('.dg-paper [data-node] text')?.textContent === 'Cổng ra ngoài');
+  await press('Xong');
+  await w.until('về xem Sơ đồ', () => !!document.querySelector('.image-pane img'));
+
   // Đóng app khi đang sửa: coi như bấm Xong, bản trước thành Bản cũ (US-38).
   /** File này giống hệt một File gốc: tên File gốc là mã SHA-256 của nó. */
   const hasOriginal = (path) => {

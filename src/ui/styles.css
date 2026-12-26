@@ -2091,7 +2091,7 @@ input.inline.h {
   color: var(--ink);
 }
 .w-tools button.ib {
-  width: 34px;
+  width: 32px;
 }
 .w-tools button.wt {
   display: inline-flex;
@@ -2862,7 +2862,7 @@ i.hl-dot {
 }
 
 /* Vẽ tay trong Bài viết (US-51) */
-.dlg:has(.sketch) {
+.sketch-dlg {
   width: min(880px, 100%);
 }
 .sketch-tools {
@@ -2887,4 +2887,185 @@ i.hl-dot {
 }
 .sketch.erasing {
   cursor: cell;
+}
+
+/* Sơ đồ (US-52). Giấy luôn trắng như trong file .svg. */
+.dg-screen {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 20px 16px;
+}
+.dg-title {
+  flex: none;
+  padding: 2px 4px;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--ink);
+  font: 700 24px/1.3 var(--font-read);
+}
+.dg {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  overflow: hidden;
+}
+.dg-tools {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.dg-tools .ib[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.dg-rule {
+  width: 1px;
+  height: 22px;
+  margin: 0 6px;
+  background: var(--line);
+}
+.dg-zoom {
+  min-width: 56px;
+  justify-content: center;
+  padding: 9px 4px;
+  border: 0;
+  background: none;
+  font-variant-numeric: tabular-nums;
+}
+.dg-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.dg-palette {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px;
+  border-right: 1px solid var(--line);
+  overflow-y: auto;
+}
+.dg-palette button {
+  flex: none;
+  padding: 7px 10px;
+  border: 0;
+  background: none;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.dg-palette button:hover {
+  background: var(--hover);
+}
+.dg-stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  background: #fff;
+}
+.dg-paper {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  touch-action: none;
+  user-select: none;
+}
+.dg-paper [data-node] {
+  cursor: move;
+}
+.dg-paper [data-wire] {
+  cursor: pointer;
+}
+.dg-paper.hand,
+.dg-paper.hand * {
+  cursor: grab;
+}
+.dg-paper.panning,
+.dg-paper.panning * {
+  cursor: grabbing;
+}
+.dg-paper.wire,
+.dg-paper.wire * {
+  cursor: crosshair;
+}
+.dg-wiring {
+  fill: none;
+  stroke: #9a3412;
+  stroke-width: 2;
+  stroke-dasharray: 4 5;
+  pointer-events: none;
+}
+.dg-panel {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 220px;
+  max-height: calc(100% - 24px);
+  box-sizing: border-box;
+  padding: 14px 14px 10px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.12);
+  font-size: 13px;
+}
+.dg-panel .field {
+  margin-bottom: 10px;
+}
+.dg-panel :is(input:not([type='checkbox']), textarea, select) {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 7px 9px;
+  font-size: 14px;
+}
+.dg-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+}
+.dg-acts {
+  display: flex;
+  align-items: center;
+  margin-top: 4px;
+}
+.dg-tip {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 10px;
+  margin: 0;
+  color: #6f675d;
+  font-size: 12.5px;
+  pointer-events: none;
+}
+.diagram-dlg {
+  width: min(1200px, 100%);
+  height: 100%;
+}
+.diagram-dlg .dlg-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+@media (max-width: 1080px) {
+  .dg-palette span {
+    display: none;
+  }
 }

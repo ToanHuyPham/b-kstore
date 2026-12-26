@@ -929,10 +929,10 @@ pub fn backup_restore(
 
 // Viết và sửa (US-37 tới US-39).
 
-/// Viết mới: Bài viết trống ở cuối một Mục, hoặc ngay sau một Tài liệu, và lần sửa đầu tiên của nó.
+/// Viết mới: Bài viết trống (hay Sơ đồ trống khi `diagram`) ở cuối một Mục, hoặc ngay sau một Tài liệu, và lần sửa đầu tiên của nó.
 #[tauri::command(async, rename_all = "snake_case")]
-pub fn note_create(ctx: State<'_, AppContext>, target: NoteTarget) -> Result<EditSession, ApiError> {
-    ctx.with_library(|lib| lib.create_note(target))
+pub fn note_create(ctx: State<'_, AppContext>, target: NoteTarget, diagram: Option<bool>) -> Result<EditSession, ApiError> {
+    ctx.with_library(|lib| if diagram == Some(true) { lib.create_diagram(target) } else { lib.create_note(target) })
 }
 
 /// Sửa Bài viết, .md, .txt trong app. Còn bản nháp của lần viết dở thì mở lại bản nháp đó.

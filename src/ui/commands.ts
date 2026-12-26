@@ -47,7 +47,7 @@ export type BookSummary = {
   last_read_at: string | null;
 };
 /** Loại file của Tài liệu, như cột `revisions.kind`. */
-export type DocKind = 'pdf' | 'word' | 'sheet' | 'slide' | 'md' | 'html' | 'txt' | 'epub' | 'image' | 'audio' | 'video';
+export type DocKind = 'pdf' | 'word' | 'sheet' | 'slide' | 'md' | 'html' | 'txt' | 'epub' | 'image' | 'diagram' | 'audio' | 'video';
 /** `page_count` là số Trang của PDF, số sheet của bảng tính. */
 export type DocumentItem = {
   id: number;
@@ -370,14 +370,14 @@ export const readingSetStatus = (documentId: number, status: ReadStatus) =>
   call<ReadStatus>('reading_set_status', { document_id: documentId, status });
 // Viết và sửa trong app (US-37, US-38, US-39)
 
-/** Một lần viết hay sửa đang mở. `kind` là `md` hoặc `txt`. */
+/** Một lần viết hay sửa đang mở. `kind` là `diagram` thì `body` là file .svg của Sơ đồ. */
 export type EditSession = {
   session_id: string;
   document_id: number;
   book_id: number;
   book_title: string;
   section_title: string;
-  kind: 'md' | 'txt';
+  kind: 'md' | 'txt' | 'diagram';
   /** Bài viết chưa bấm Xong lần nào. */
   is_new: boolean;
   title: string;
@@ -400,6 +400,7 @@ export type Finished = {
 export type NoteTarget = { section_id: number } | { after_document_id: number };
 
 export const noteCreate = (target: NoteTarget) => call<EditSession>('note_create', { target });
+export const diagramCreate = (target: NoteTarget) => call<EditSession>('note_create', { target, diagram: true });
 /** Bắt đầu sửa trong app, hoặc mở lại lần sửa còn dở. */
 export const editBegin = (documentId: number) => call<EditSession>('edit_begin', { document_id: documentId });
 /** `body` là `null` khi chữ giống hệt bản trước. */

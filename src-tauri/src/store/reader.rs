@@ -46,7 +46,7 @@ pub struct OpenRow {
 pub fn open_row(c: &Connection, id: i64, revision: Option<i64>) -> rusqlite::Result<Option<OpenRow>> {
     c.query_row(
         "SELECT d.title, d.trash_id IS NOT NULL OR s.trash_id IS NOT NULL OR b.trash_id IS NOT NULL,
-                s.title, b.id, b.title, v.id, v.kind, v.file_name, v.page_count, v.blob_hash, f.size_bytes,
+                s.title, b.id, b.title, v.id, iif(v.is_diagram, 'diagram', v.kind), v.file_name, v.page_count, v.blob_hash, f.size_bytes,
                 d.created_at, r.page_no, r.ratio, r.time_ms, r.char_offset, v.had_script, v.has_layout, r.view_mode, v.is_zip,
                 v.from_web
          FROM documents d JOIN sections s ON s.id = d.section_id JOIN books b ON b.id = s.book_id

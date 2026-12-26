@@ -30,4 +30,4 @@ Câu hỏi cho người dùng, kèm đề xuất:
 
 ## Comments
 
-**2026-12-27.** Người dùng chọn làm cả ba phần: Bút khi đọc (ticket 29, US-49) và Hình vẽ tay (ticket 31, US-51) đã xong, Sơ đồ là ticket sau. Hình ra lề phải, Vẽ ASCII, Đính kèm file, Link tới Tài liệu và bìa ASCII chưa có ai cần, chưa làm.
+**2026-12-27.** Người dùng chọn làm cả ba phần: Bút khi đọc (ticket 29, US-49) và Hình vẽ tay (ticket 31, US-51) đã xong, Sơ đồ (ticket 32, US-52) cũng đã xong. Hình ra lề phải, Vẽ ASCII, Đính kèm file, Link tới Tài liệu và bìa ASCII chưa làm, chờ người dùng nói có cần không.

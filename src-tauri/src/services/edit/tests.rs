@@ -423,3 +423,50 @@ fn ten_file_bo_ky_tu_windows_khong_cho() {
     assert_eq!(text::file_stem("..."), "Bài viết");
     assert_eq!(text::file_stem(".gitignore. "), "gitignore");
 }
+
+// US-52: Sơ đồ.
+
+#[test]
+fn so_do_moi_la_file_svg_tim_duoc_chu_ben_trong() {
+    let mut f = Fixture::new();
+    let s = f.lib.create_diagram(NoteTarget::SectionId(f.section_id)).unwrap();
+    assert_eq!((s.is_new, s.kind.as_str(), s.body.as_str()), (true, "diagram", ""));
+    let svg = diagram::tests::svg(&["Máy chủ web", "Cơ sở dữ liệu"]);
+    assert!(f.lib.finish_edit(&s.session_id, "", Some("<svg></svg>"), None).is_err(), "không phải Sơ đồ");
+    let doc = f.lib.finish_edit(&s.session_id, "", Some(&svg), None).unwrap().document.unwrap();
+    assert_eq!((doc.title.as_str(), doc.kind.as_str()), ("Máy chủ web", "diagram"));
+    assert_eq!((f.original(doc.id), f.row(doc.id).file_name.as_str()), (svg.into_bytes(), "Máy chủ web.svg"));
+    let found = f.lib.search("co so du lieu", 50, 0).unwrap().results;
+    assert_eq!(found.iter().map(|r| r.document_id).collect::<Vec<_>>(), [Some(doc.id)]);
+    assert_eq!(f.lib.original_file(f.row(doc.id).revision_id).unwrap().unwrap().1, "image/svg+xml");
+}
+
+#[test]
+fn sua_so_do_giu_ban_cu_va_chua_ve_gi_thi_khong_tao() {
+    let mut f = Fixture::new();
+    let first = diagram::tests::svg(&["Một"]);
+    let id = f.add("mang.svg", first.as_bytes());
+    assert_eq!(f.row(id).kind, "diagram", "thêm lại file Sơ đồ thì vẫn sửa được");
+    let s = f.lib.begin_edit(id).unwrap();
+    assert_eq!((s.body.as_str(), s.title.as_str()), (first.as_str(), "mang"));
+    let done = f.lib.finish_edit(&s.session_id, "mang", Some(&diagram::tests::svg(&["Hai"])), None).unwrap();
+    assert!(done.old_revision.is_some());
+    assert_eq!(f.row(id).file_name, "mang.svg");
+
+    let s = f.lib.create_diagram(NoteTarget::AfterDocumentId(id)).unwrap();
+    assert!(f.lib.finish_edit(&s.session_id, "Có tên", None, None).unwrap().document.is_none());
+    assert_eq!(f.titles(), ["mang"]);
+
+    let plain = f.add("anh.svg", b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
+    assert_eq!(f.row(plain).kind, "image");
+    assert!(matches!(f.lib.begin_edit(plain), Err(Error::NotEditable)));
+}
+
+#[test]
+fn so_do_ve_do_thi_man_hinh_chinh_nhac_bang_ten_khoi_dau() {
+    let mut f = Fixture::new();
+    let s = f.lib.create_diagram(NoteTarget::SectionId(f.section_id)).unwrap();
+    f.lib.save_draft(&s.session_id, "", Some(&diagram::tests::svg(&["Router"]))).unwrap();
+    let f = f.reopen();
+    assert_eq!(f.lib.drafts().unwrap()[0].title, "Router");
+}

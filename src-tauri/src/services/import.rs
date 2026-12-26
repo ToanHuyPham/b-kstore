@@ -17,7 +17,7 @@ use super::bundle::Bundle;
 use super::settings::{self, MAX_FILE_MB, MAX_FILES_PER_IMPORT, MAX_MEDIA_MB, MAX_SHEET_ROWS, MAX_ZIP_ENTRIES, MIN_FREE_GB, TRASH_DAYS};
 use super::reader::live_document;
 use super::revisions::{self, Reason};
-use super::{Error, Library, bookmarks, epub, layout, media, sheet, text, view};
+use super::{Error, Library, bookmarks, diagram, epub, layout, media, sheet, text, view};
 use crate::files::{self, CopyError};
 use crate::platform::{DiskSpace, OfficeFormat, Region, WebMark};
 use crate::store::import::{self as sql, FoundIn, NewRevision, TextPart};
@@ -46,6 +46,8 @@ pub enum Kind {
     Html,
     Txt,
     Image,
+    /// Sơ đồ vẽ trong app, là file .svg (US-52).
+    Diagram,
     Audio,
     Video,
 }
@@ -62,6 +64,7 @@ impl Kind {
             Kind::Html => "html",
             Kind::Txt => "txt",
             Kind::Image => "image",
+            Kind::Diagram => "diagram",
             Kind::Audio => "audio",
             Kind::Video => "video",
         }
@@ -516,7 +519,7 @@ impl Library {
         let p = self.imports.pending.get(item_id)?;
         let mime = match p.kind {
             _ if p.is_zip => "application/zip",
-            Kind::Image => image_mime(&files::read_range(&p.tmp, 0, 512).ok()?),
+            Kind::Image | Kind::Diagram => image_mime(&files::read_range(&p.tmp, 0, 512).ok()?),
             Kind::Audio | Kind::Video => media::mime(&files::read_range(&p.tmp, 0, 512).ok()?),
             kind => kind_mime(kind),
         };
@@ -535,7 +538,7 @@ impl Library {
             "md" => kind_mime(Kind::Md),
             "html" => kind_mime(Kind::Html),
             "txt" => kind_mime(Kind::Txt),
-            "image" => image_mime(&files::read_range(&path, 0, 512).unwrap_or_default()),
+            "image" | "diagram" => image_mime(&files::read_range(&path, 0, 512).unwrap_or_default()),
             "audio" | "video" => media::mime(&files::read_range(&path, 0, 512).unwrap_or_default()),
             _ => "application/octet-stream",
         };
@@ -627,7 +630,7 @@ fn stage_file(plan: &StagePlan, path: &Path) -> Result<StagedFile, Error> {
     if copied.len == 0 {
         return Err(discard(Error::FileEmpty));
     }
-    let kind = match kind {
+    let mut kind = match kind {
         Some(Kind::Video) => media::mp4_kind(&copied.path).map_err(discard)?,
         Some(kind) => kind,
         None => check_zip(&copied.path, plan).map_err(discard)?,
@@ -635,6 +638,9 @@ fn stage_file(plan: &StagePlan, path: &Path) -> Result<StagedFile, Error> {
     if !is_zip && (matches!(kind, Kind::Md | Kind::Txt | Kind::Html) || ext == "svg" || ext == "csv") {
         let bytes = std::fs::read(&copied.path).map_err(|e| discard(Error::Io { path: copied.path.clone(), reason: e.to_string() }))?;
         check_text(kind, &ext, &bytes).map_err(discard)?;
+        if kind == Kind::Image && decode_text(&bytes).is_some_and(|s| diagram::texts(s).is_some()) {
+            kind = Kind::Diagram;
+        }
     }
     let ready = prepare(plan, kind, &ext, &copied.path).map_err(discard)?;
     let office = OfficeFormat::from_extension(&ext);
@@ -756,6 +762,7 @@ fn expected_name(kind: Kind, ext: &str) -> &'static str {
         (Kind::Txt, _) => "file chữ",
         (Kind::Image, "svg") => "ảnh SVG",
         (Kind::Image, _) => "ảnh",
+        (Kind::Diagram, _) => "Sơ đồ",
         (Kind::Audio, _) => "MP3",
         (Kind::Video, _) => "MP4",
     }
@@ -768,6 +775,7 @@ fn check_head(kind: Kind, ext: &str, head: &[u8]) -> Result<(), Error> {
         (Kind::Pdf, _) => head[..head.len().min(1024)].windows(5).any(|w| w == b"%PDF-"),
         (Kind::Image, "svg") => true,
         (Kind::Image, _) => raster_mime(head).is_some(),
+        (Kind::Diagram, _) => true,
         (Kind::Audio, _) => media::is_mp3(head),
         (Kind::Video, _) => media::is_mp4(head),
         (Kind::Word, "doc") | (Kind::Slide, "ppt") => head.starts_with(OLE),
@@ -853,7 +861,7 @@ fn kind_mime(kind: Kind) -> &'static str {
         Kind::Txt => "text/plain; charset=utf-8",
         // File lạ: để trình duyệt không bao giờ coi đây là một trang web. Bản đọc đi qua bookdoc://view/.
         Kind::Html => "text/plain; charset=utf-8",
-        Kind::Word | Kind::Sheet | Kind::Slide | Kind::Epub | Kind::Image | Kind::Audio | Kind::Video => "application/octet-stream",
+        Kind::Word | Kind::Sheet | Kind::Slide | Kind::Epub | Kind::Image | Kind::Diagram | Kind::Audio | Kind::Video => "application/octet-stream",
     }
 }
 
@@ -921,7 +929,8 @@ pub(super) fn insert_revision(tx: &Tx<'_>, document_id: i64, file: &NewFile, ori
         document_id,
         blob_hash: &file.hash,
         file_name: &file.name,
-        kind: file.kind.as_str(),
+        kind: if file.kind == Kind::Diagram { Kind::Image } else { file.kind }.as_str(),
+        is_diagram: file.kind == Kind::Diagram,
         origin,
         is_zip: file.is_zip,
         page_count: content.page_count,

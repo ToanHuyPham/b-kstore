@@ -11,6 +11,7 @@ import {
   bookExport,
   bookGet,
   booksList,
+  diagramCreate,
   documentsDelete,
   editBegin,
   folderPick,
@@ -52,9 +53,16 @@ import { TagsDialog } from './TagsDialog';
 import { backupAt, exportedText, lostBookmarksText, restoredText } from './text';
 import { TrashPage } from './TrashPage';
 import { closeWindow, onCloseRequested, onFileDrop, onJobProgress } from './windowEvents';
+import type { WritingProps } from './writing';
 
 // Khung soạn khá nặng, chỉ nạp khi bắt đầu viết.
 const Writer = lazy(() => import('./Writer'));
+const DiagramWriter = lazy(() => import('./DiagramWriter'));
+
+/** Sơ đồ thì mở khung vẽ, còn lại mở khung soạn chữ. */
+function WritingScreen({ fontSize, ...rest }: WritingProps & { fontSize: number }) {
+  return rest.session.kind === 'diagram' ? <DiagramWriter {...rest} /> : <Writer {...rest} fontSize={fontSize} />;
+}
 
 /** Màn hình đang mở ở cột giữa. */
 type View =
@@ -417,7 +425,7 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
               ? 'Đoạn tô'
               : view.screen === 'write'
                 ? view.session.is_new
-                  ? 'Bài viết mới'
+                  ? view.session.kind === 'diagram' ? 'Sơ đồ mới' : 'Bài viết mới'
                   : 'Đang sửa'
                 : (current?.sections.flatMap((s) => s.documents).find((d) => d.id === view.documentId)?.title ?? '')}
           </b>
@@ -442,6 +450,7 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
           onAddFiles={(sectionId) => files.pick(current, sectionId)}
           onAddFolder={() => void pickFolder(current)}
           onNote={(sectionId) => void write(noteCreate({ section_id: sectionId })).catch(setError)}
+          onDiagram={(sectionId) => void write(diagramCreate({ section_id: sectionId })).catch(setError)}
           importing={files.running}
           dropSectionId={dropSectionId}
         />
@@ -584,7 +593,7 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
         </Reader>
       ) : view.screen === 'write' ? (
         <Suspense fallback={<main className="center lib" />}>
-          <Writer
+          <WritingScreen
             key={view.session.session_id}
             session={view.session}
             fontSize={settings.font_size}
@@ -601,7 +610,7 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
             leave={leaveWriting}
           >
             {tray}
-          </Writer>
+          </WritingScreen>
         </Suspense>
       ) : (
         <main className="center lib">

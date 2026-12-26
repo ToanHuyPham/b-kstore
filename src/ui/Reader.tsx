@@ -503,7 +503,7 @@ export function Reader(props: Props) {
 
   const writeButtons = doc && !old && (
     <div className="write-acts">
-      {!doc.damaged && (doc.kind === 'md' || doc.kind === 'txt') && (
+      {!doc.damaged && ['md', 'txt', 'diagram'].includes(doc.kind) && (
         <button type="button" title="Sửa Tài liệu này" onClick={() => void write(onEdit)}>
           <Icon name="pen" />
           <span>Sửa</span>
@@ -982,7 +982,7 @@ async function loadContent(d: OpenedDocument): Promise<Content> {
   if (['md', 'txt', 'html', 'word', 'epub'].includes(d.kind)) return { kind: 'text', html: await viewHtml(d.revision_id) };
   if (d.kind === 'pdf') return { kind: 'pdf', url: originalUrl(d.revision_id) };
   if (d.kind === 'sheet') return { kind: 'sheet' };
-  if (d.kind === 'image') return { kind: 'image' };
+  if (d.kind === 'image' || d.kind === 'diagram') return { kind: 'image' };
   if (d.kind === 'audio' || d.kind === 'video') return { kind: 'media', as: d.kind };
   return { kind: 'none', message: `Bản này chưa đọc được ${kindLabel({ kind: d.kind, page_count: null })}.` };
 }
