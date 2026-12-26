@@ -265,6 +265,30 @@ export const bookmarkDelete = (id: number) => call<Bookmark[]>('bookmark_delete'
 /** Hoàn tác lần xóa gần nhất. */
 export const bookmarkRestore = (id: number) => call<Bookmark[]>('bookmark_restore', { bookmark_id: id });
 
+// Tìm kiếm (US-24)
+
+/** Một dòng kết quả. Mỗi Tài liệu một dòng, ở chỗ khớp nhất. */
+export type Found = {
+  type: 'book' | 'section' | 'document';
+  book_id: number;
+  section_id: number | null;
+  document_id: number | null;
+  kind: DocKind | null;
+  title: string;
+  /** "Sách › Mục" với Tài liệu, tên Sách với Mục. */
+  place: string;
+  /** Trang, slide hoặc sheet. */
+  page_no: number | null;
+  sheet: string | null;
+  /** Dòng trong sheet, đếm từ 0. */
+  row: number | null;
+  char_offset: number | null;
+  /** Các khúc của đoạn trích: chữ, và có phải từ khóa không. Trống khi chỉ khớp tên. */
+  snippet: [text: string, hit: boolean][];
+};
+export const search = (q: string, cursor: number | null) =>
+  call<{ results: Found[]; next_cursor: number | null }>('search', { q, limit: 50, cursor });
+
 export const readingSetStatus = (documentId: number, status: ReadStatus) =>
   call<ReadStatus>('reading_set_status', { document_id: documentId, status });
 // Viết và sửa trong app (US-37, US-38, US-39)

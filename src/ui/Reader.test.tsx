@@ -45,7 +45,7 @@ type Hooks = Record<'onDrawn' | 'onError', () => void> & {
 const pdf = vi.hoisted(() => ({ hooks: null as unknown, start: null as unknown, url: '', count: 60, went: [] as number[], zooms: [] as unknown[], destroyed: 0 }));
 vi.mock('./read/pdfPages', () => ({
   PdfPages: class {
-    constructor(_box: unknown, _root: unknown, url: string, start: unknown, zoom: unknown, hooks: Hooks) {
+    constructor(_box: unknown, _root: unknown, url: string, start: unknown, zoom: unknown, _finding: unknown, hooks: Hooks) {
       Object.assign(pdf, { hooks, start, url, went: [], zooms: [zoom] });
       hooks.onCount(pdf.count);
       hooks.onDrawn();

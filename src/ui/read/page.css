@@ -27,3 +27,9 @@ body {
 .no-image b {
   display: block;
 }
+
+/* Từ khóa vừa tìm (US-24) */
+::highlight(find) {
+  background-color: #ffe28a;
+  color: #000;
+}

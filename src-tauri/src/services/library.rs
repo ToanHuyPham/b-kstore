@@ -701,13 +701,13 @@ mod tests {
         path
     }
 
-    /// Câu SQL xóa mọi bảng của một Thư viện mới tạo, bảng tạo sau xóa trước.
+    /// Câu SQL xóa mọi bảng của một Thư viện mới tạo, bảng tạo sau xóa trước. Bảng phụ của `search_fts` tự mất theo nó.
     fn drop_all_tables(m: &Machine) -> String {
         let dir = m.path("mau");
         std::fs::create_dir_all(&dir).unwrap();
         drop(store::Db::create(&dir).unwrap());
         let conn = rusqlite::Connection::open(dir.join("library.db")).unwrap();
-        let mut stmt = conn.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY rowid DESC").unwrap();
+        let mut stmt = conn.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'search_fts_%' ORDER BY rowid DESC").unwrap();
         let names: Vec<String> = stmt.query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect();
         names.iter().map(|n| format!("DROP TABLE {n};")).collect()
     }

@@ -2318,3 +2318,91 @@ img.ProseMirror-separator {
     padding: 4px;
   }
 }
+
+/* Hộp Tìm, Ctrl + K */
+.find-over {
+  place-items: start center;
+  padding-top: 9vh;
+}
+.find-dlg {
+  width: min(680px, 94vw);
+  max-height: 78vh;
+  overflow: hidden;
+}
+.find-box {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.find-box input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+}
+.find-note {
+  margin: 0;
+  padding: 18px 20px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.find-list {
+  min-height: 0;
+  padding: 6px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.find-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1px 12px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.find-row:hover {
+  background: var(--hover);
+}
+.find-row[aria-selected='true'] {
+  background: var(--line);
+}
+.find-row b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.find-row :is(small, .m) {
+  color: var(--muted);
+  font-size: 13px;
+}
+.find-row :is(small, p) {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}
+.find-row p {
+  margin: 3px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+mark {
+  background: light-dark(#ffe28a, #6b4e00);
+  color: inherit;
+  border-radius: 3px;
+}
+
+/* Từ khóa vừa tìm, trong bảng tính và trên lớp chữ của PDF. Khung đọc có màu riêng ở reader.css, page.css. */
+::highlight(find) {
+  background-color: light-dark(#ffe28a, #6b4e00);
+}
+.textLayer ::highlight(find) {
+  background-color: rgb(255 200 0 / 0.45);
+}

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Alert } from './Alert';
 import type { ApiError } from './api';
 import { Arrange } from './Arrange';
@@ -16,17 +16,20 @@ import {
   type BookDetail,
   type BookSummary,
   type EditSession,
+  type Found,
   type ImportTarget,
   type Settings,
   type TagSummary,
 } from './commands';
 import { Dialog } from './Dialog';
+import { isFindKey } from './findKey';
 import { Home } from './Home';
 import { Icon, StatusIcon } from './icons';
 import { ImportRun, type ImportState } from './importer';
 import { useOfficeEdits } from './officeEdits';
 import { ImportTray } from './ImportTray';
-import { Reader } from './Reader';
+import { Reader, type FoundAt } from './Reader';
+import { Search } from './Search';
 import { SettingsDialog } from './SettingsDialog';
 import { TagsDialog } from './TagsDialog';
 import { lostBookmarksText } from './text';
@@ -38,10 +41,11 @@ const Writer = lazy(() => import('./Writer'));
 /** Màn hình đang mở ở cột giữa. */
 type View =
   | { screen: 'home' }
-  | { screen: 'book'; bookId: number }
+  /** `section` là Mục cần cuộn tới. */
+  | { screen: 'book'; bookId: number; section?: { id: number } }
   | { screen: 'arrange'; bookId: number }
   /** `revisionId` là đang đọc thử Bản cũ đó. `opened` đổi thì mở lại từ đầu, ví dụ sau khi đổi bản đang dùng. */
-  | { screen: 'read'; bookId: number; documentId: number; revisionId?: number; opened?: number; notice?: string }
+  | { screen: 'read'; bookId: number; documentId: number; revisionId?: number; opened?: number; notice?: string; find?: FoundAt }
   /** `back` là màn hình trước khi viết, để về khi không có gì để đọc. */
   | { screen: 'write'; bookId: number; session: EditSession; back: View };
 /** Câu báo lúc mở lại, chỉ khi có Bookmark vừa mất chỗ. */
@@ -65,6 +69,8 @@ export function Library() {
   const [books, setBooks] = useState<BookSummary[]>([]);
   const [book, setBook] = useState<BookDetail | null>(null);
   const [open, setOpen] = useState<Open>(null);
+  const [finding, setFinding] = useState(false);
+  const lastQuery = useRef('');
   const [error, setError] = useState<ApiError | null>(null);
   const bookId = view.screen === 'home' ? null : view.bookId;
   const refresh = () => setVersion((v) => v + 1);
@@ -156,6 +162,29 @@ export function Library() {
     if (session.is_new) refresh();
   };
 
+  const find = useCallback(() => {
+    if (!document.querySelector('[role="dialog"]')) setFinding(true);
+  }, []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!isFindKey(e)) return;
+      e.preventDefault();
+      find();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [find]);
+  /** Mở một kết quả tìm kiếm, đúng chỗ khớp. */
+  const openFound = (f: Found, q: string) => {
+    setFinding(false);
+    if (f.type === 'document' && f.document_id !== null) {
+      // Đang đọc đúng Tài liệu đó thì cũng mở lại, ở chỗ vừa tìm ra.
+      const opened = view.screen === 'read' ? (view.opened ?? 0) + 1 : 0;
+      const found = f.snippet.length > 0 ? { q, page_no: f.page_no, row: f.row, char_offset: f.char_offset } : undefined;
+      void go({ screen: 'read', bookId: f.book_id, documentId: f.document_id, opened, find: found });
+    } else void go({ screen: 'book', bookId: f.book_id, section: f.section_id === null ? undefined : { id: f.section_id } });
+  };
+
   const current = book && book.id === bookId ? book : null;
   // Kéo file từ File Explorer chỉ có tác dụng ở màn hình Sách.
   const dropTarget = view.screen === 'book' ? current : null;
@@ -222,6 +251,7 @@ export function Library() {
       (view.screen === 'book' ? (
         <BookPage
           book={current}
+          section={view.section}
           onOpen={(documentId) => go({ screen: 'read', bookId: view.bookId, documentId })}
           onEdit={() => openDialog('edit')}
           onArrange={() => go({ screen: 'arrange', bookId: view.bookId })}
@@ -251,7 +281,7 @@ export function Library() {
           </span>
           BookStore
         </div>
-        <button type="button" className="find" disabled title="Bản này chưa tìm được">
+        <button type="button" className="find" onClick={find}>
           <Icon name="search" />
           <span>Tìm</span>
           <kbd>Ctrl K</kbd>
@@ -299,6 +329,8 @@ export function Library() {
           documentId={view.documentId}
           revisionId={view.revisionId}
           startNotice={view.notice}
+          find={view.find}
+          onFind={find}
           settings={settings}
           crumb={crumb}
           onOpen={(documentId) => go({ screen: 'read', bookId: view.bookId, documentId })}
@@ -311,7 +343,7 @@ export function Library() {
           onOfficeDropped={() => forget(view.documentId)}
           officeClosed={officeClosed[view.documentId] ?? 0}
           onVersion={(revisionId, notice) =>
-            show({ ...view, revisionId: revisionId ?? undefined, notice, opened: (view.opened ?? 0) + 1 })
+            show({ ...view, find: undefined, revisionId: revisionId ?? undefined, notice, opened: (view.opened ?? 0) + 1 })
           }
           onSettings={() => setOpen({ kind: 'settings' })}
           onSettingsChanged={setSettings}
@@ -357,6 +389,14 @@ export function Library() {
           </div>
           {tray}
         </main>
+      )}
+      {finding && (
+        <Search
+          start={lastQuery.current}
+          onQuery={(q) => (lastQuery.current = q)}
+          onOpen={openFound}
+          onClose={() => setFinding(false)}
+        />
       )}
       {files.askClose && (
         <Dialog

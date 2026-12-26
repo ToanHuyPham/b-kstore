@@ -149,6 +149,8 @@ pub enum Error {
     BookmarkNotFound(i64),
     #[error("ảnh và bảng tính không có Bookmark")]
     NotBookmarkable,
+    #[error("từ khóa ngắn quá")]
+    SearchTooShort { min: usize },
     #[error("Chỗ đang đọc không hợp lệ")]
     PositionInvalid,
     /// Link không phải http, https hay mailto.

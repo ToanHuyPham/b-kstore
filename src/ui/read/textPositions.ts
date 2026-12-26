@@ -5,7 +5,7 @@
  */
 type Block = { el: Element; start: number; end: number };
 
-const BLOCKS = 'p,h1,h2,h3,h4,h5,h6,li,pre,blockquote,tr,hr,ul,ol,table,div,dt,dd';
+export const BLOCKS = 'p,h1,h2,h3,h4,h5,h6,li,pre,blockquote,tr,hr,ul,ol,table,div,dt,dd';
 
 export class TextPositions {
   /** Theo thứ tự trên màn hình, để tìm khối ở một độ cao. */
@@ -32,6 +32,11 @@ export class TextPositions {
     const r = el.getBoundingClientRect();
     const part = r.height > 0 ? Math.min(1, Math.max(0, (y - r.top) / r.height)) : 0;
     return start + Math.floor(part * (end - start));
+  }
+
+  /** Khối nhỏ nhất chứa ký tự `offset`. */
+  blockAt(offset: number): Element | null {
+    return this.byStart[lastIndex(this.byStart, (x) => x.start <= offset)]?.el ?? null;
   }
 
   /** Độ cao trong Khung đọc của ký tự `offset`. */

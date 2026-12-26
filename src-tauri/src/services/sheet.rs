@@ -203,7 +203,8 @@ impl<'a> Output<'a> {
         c.lines.push('\n');
         for (i, cell) in c.cells.drain(..).enumerate() {
             c.text.push_str(if i > 0 { "\t" } else { "" });
-            c.text.push_str(&cell.1);
+            // Mỗi dòng của sheet là một dòng chữ, nên ô có xuống dòng thì đổi thành dấu cách.
+            c.text.push_str(&cell.1.replace(['\r', '\n', '\t'], " "));
         }
         c.text.push('\n');
         c.done += 1;

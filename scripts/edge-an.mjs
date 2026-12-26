@@ -1,7 +1,7 @@
 /**
  * Mở app trên Edge chạy ẩn, cùng nhân với WebView2, để kiểm giao diện bằng trình duyệt thật.
  * Không mở cửa sổ, không cần Rust: command và `bookdoc://` là giả. Trang chạy với đúng CSP của bản phát hành.
- * Dùng ở các script thu-man-hinh-doc, thu-doc-pdf, thu-html, thu-bang-tinh-epub, thu-viet, thu-ban-cu, thu-sua-office, thu-bookmark. Cần `dist/`, tức chạy `npm run build` trước.
+ * Dùng ở các script thu-man-hinh-doc, thu-doc-pdf, thu-html, thu-bang-tinh-epub, thu-viet, thu-ban-cu, thu-sua-office, thu-bookmark, thu-tim. Cần `dist/`, tức chạy `npm run build` trước.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -73,6 +73,12 @@ function fakeTauri(docs) {
     bookmark_update: (st, a) => editMarks(st, a.bookmark_id, (list) => list.map((b) => (b.id === a.bookmark_id ? { ...b, note: a.note } : b))),
     bookmark_delete: (st, a) => editMarks(st, a.bookmark_id, (list) => ((st.deleted = list.find((b) => b.id === a.bookmark_id)), list.filter((b) => b.id !== a.bookmark_id))),
     bookmark_restore: (st) => setMarks(st, st.deletedFrom, [...marks(st, st.deletedFrom), st.deleted]),
+    // Tìm: script đặt sẵn kết quả ở `window.__found`, theo từ khóa.
+    search: (st, a) => {
+      const all = window.__found?.[a.q] ?? [];
+      const from = a.cursor ?? 0;
+      return { results: all.slice(from, from + 50), next_cursor: from + 50 < all.length ? from + 50 : null };
+    },
     reading_set_view: (st, a) => void ((st.view ??= {})[a.document_id] = a.mode),
     link_open: () => null,
     // Bản cũ: `olds` nằm sẵn trong `docs`; dùng lại thì đổi chỗ với bản đang dùng.

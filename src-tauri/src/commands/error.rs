@@ -321,6 +321,7 @@ impl From<services::Error> for ApiError {
             E::NoteTooLong { max } => field(C::ValidationError, format!("Ghi chú có tối đa {max} ký tự."), "note", max),
             E::BookmarkNotFound(id) => not_found("Không còn Bookmark này.", "bookmark_id", id),
             E::NotBookmarkable => plain(C::ValidationError, "Ảnh và bảng tính không có Bookmark."),
+            E::SearchTooShort { min } => field(C::ValidationError, format!("Hãy gõ ít nhất {min} ký tự."), "q", min),
             E::PositionInvalid => plain(C::ValidationError, "Chỗ đang đọc không hợp lệ."),
             E::LinkBlocked => plain(C::LinkBlocked, "Link này không mở được."),
             E::FontSizeInvalid => plain(C::ValidationError, "Cỡ chữ phải là 14, 16, 18, 20 hoặc 24."),

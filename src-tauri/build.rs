@@ -37,6 +37,7 @@ const COMMANDS: &[&str] = &[
     "bookmark_update",
     "bookmark_delete",
     "bookmark_restore",
+    "search",
     "link_open",
     "note_create",
     "edit_begin",

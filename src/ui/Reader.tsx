@@ -30,12 +30,14 @@ import { Icon, STATUS_LABEL, StatusIcon } from './icons';
 import { ImageView } from './ImageView';
 import { MediaView } from './MediaView';
 import { OFFICE_NAME, type Taking } from './officeEdits';
+import { isFindKey } from './findKey';
 import { dateTime, daysLeft, OldVersions } from './OldVersions';
 import { PdfView } from './PdfView';
 import { ReadingFrame } from './ReadingFrame';
 import { SheetView } from './SheetView';
+import { findRanges, FindMarks, parseQuery, type Finding } from './read/findWords';
 import { ReadingSession } from './read/session';
-import { TextPositions } from './read/textPositions';
+import { BLOCKS, TextPositions } from './read/textPositions';
 import { fileSize, lostBookmarksText } from './text';
 
 type Props = {
@@ -44,6 +46,10 @@ type Props = {
   revisionId?: number;
   /** Câu báo hiện ngay lúc mở, ví dụ sau khi dùng lại Bản cũ. */
   startNotice?: string;
+  /** Mở từ kết quả tìm kiếm: tới chỗ này và tô từ khóa (US-24). */
+  find?: FoundAt;
+  /** Mở hộp Tìm. */
+  onFind: () => void;
   settings: Settings;
   crumb: ReactNode;
   /** Mở Tài liệu khác trong cùng Sách. */
@@ -76,6 +82,9 @@ type Props = {
   children?: ReactNode;
 };
 
+/** Từ khóa, và chỗ khớp trong Tài liệu: Trang, slide hay sheet, dòng của sheet, hoặc ký tự. */
+export type FoundAt = { q: string; page_no: number | null; row: number | null; char_offset: number | null };
+
 /** Chỗ đang xem trong nội dung, và nhảy tới một chỗ khác. */
 export type Place = {
   /** `null` khi nội dung chưa hiện xong. */
@@ -91,7 +100,7 @@ type Content = { kind: 'text'; html: string } | { kind: 'pdf'; url: string } | {
 
 /** Màn hình Đọc: cột giữa và cột phải (US-14, US-16, US-17, US-18, US-19, US-20, US-23, US-42, US-43, US-44, US-45). Mỗi Tài liệu dựng lại từ đầu. */
 export function Reader(props: Props) {
-  const { documentId, revisionId, startNotice, settings, crumb, onOpen, onBook, onEdit, onNote, onReplace, importing, taking, onOfficeDropped, officeClosed, onVersion, onSettings, onSettingsChanged, onChanged, flush, children } = props;
+  const { documentId, revisionId, startNotice, find, onFind, settings, crumb, onOpen, onBook, onEdit, onNote, onReplace, importing, taking, onOfficeDropped, officeClosed, onVersion, onSettings, onSettingsChanged, onChanged, flush, children } = props;
   const [doc, setDoc] = useState<OpenedDocument | null>(null);
   const [content, setContent] = useState<Content | null>(null);
   const [status, setStatus] = useState<ReadStatus>('unread');
@@ -103,6 +112,10 @@ export function Reader(props: Props) {
   const [noting, setNoting] = useState<number | null>(null);
   const [dropped, setDropped] = useState<number | null>(null);
   const place = useRef<Place>(null);
+  const [finding, setFinding] = useState<Finding | null>(() =>
+    find ? { query: parseQuery(find.q), seek: true, row: find.row ?? undefined, sheet: find.page_no ?? undefined } : null,
+  );
+  const found = useRef(find);
   const [restoring, setRestoring] = useState(false);
   /** Máy có app Office nào. `null` là chưa biết. */
   const [offices, setOffices] = useState<Record<OfficeApp, boolean> | null>(null);
@@ -118,8 +131,10 @@ export function Reader(props: Props) {
   useEffect(() => {
     let alive = true;
     const fail = (e: ApiError) => alive && setError(e.message);
-    documentOpen(documentId, revisionId ?? null).then(async (d) => {
+    documentOpen(documentId, revisionId ?? null).then(async (opened) => {
       if (!alive) return;
+      // Mở để xem chỗ vừa tìm thì chưa đổi Chỗ đang đọc, tới khi người dùng cuộn.
+      const d = found.current ? atFound(opened, found.current) : opened;
       setDoc(d);
       setStatus(d.status);
       changed.current();
@@ -140,6 +155,7 @@ export function Reader(props: Props) {
         flush.current = () => s.flush();
       }
       try {
+        if (d.view_mode && d.view_mode !== opened.view_mode) await readingSetView(d.id, d.view_mode);
         const next = await loadContent(d);
         if (alive) setContent(next);
       } catch (e) {
@@ -200,6 +216,7 @@ export function Reader(props: Props) {
       lastPart.current = true;
       setHeadings([]);
       setHovered(null);
+      setFinding((f) => f && { ...f, seek: false });
       setDoc(next);
       setContent(shown);
       if (at) places.current[view_mode] = at;
@@ -211,6 +228,11 @@ export function Reader(props: Props) {
 
   const go = useRef<(e: KeyboardEvent) => void>(() => {});
   go.current = (e) => {
+    // Phím bấm trong Khung đọc không tới được cửa sổ của app.
+    if (isFindKey(e)) {
+      e.preventDefault();
+      return onFind();
+    }
     if (!e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return;
     const isMark = e.key === 'b' || e.key === 'B';
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && !isMark) return;
@@ -516,6 +538,7 @@ export function Reader(props: Props) {
               place={place}
               doc={doc}
               html={content.html}
+              finding={finding}
               settings={settings}
               scroller={scroller}
               onMoved={(offset) => moved({ char_offset: offset })}
@@ -533,6 +556,7 @@ export function Reader(props: Props) {
               doc={doc}
               url={content.url}
               zoom={settings.pdf_zoom}
+              finding={finding}
               onZoom={(pdf_zoom) =>
                 settingsUpdate({ pdf_zoom }).then(onSettingsChanged, (e: ApiError) => setNotice(e.message))
               }
@@ -549,6 +573,7 @@ export function Reader(props: Props) {
           {doc && content?.kind === 'sheet' && (
             <SheetView
               doc={doc}
+              finding={finding}
               scroller={scroller}
               onMoved={(page_no, ratio) => moved({ page_no, ratio })}
               onSettled={(last) => {
@@ -701,6 +726,16 @@ const noOffice = (app: string) => `Máy này không có ${app} nên chưa sửa 
 
 const MODE_LABEL: Record<ViewMode, string> = { flow: 'Dễ đọc', layout: 'Đúng bố cục' };
 
+/** Tài liệu mở ra ở chỗ vừa tìm: đúng chế độ xem, đúng vị trí. */
+function atFound(d: OpenedDocument, at: FoundAt): OpenedDocument {
+  const mode: ViewMode = d.kind !== 'sheet' && at.page_no !== null ? 'layout' : 'flow';
+  const rows = d.sheets[(at.page_no ?? 1) - 1]?.rows ?? 0;
+  // Dòng đầu của sheet luôn nằm trên cùng, và để thêm vài dòng phía trước cho dễ hiểu.
+  const ratio = at.row !== null && rows ? Math.max(0, at.row - 4) / rows : 0;
+  const position = at.page_no !== null ? { ...d.position, page_no: at.page_no, ratio } : { ...d.position, char_offset: at.char_offset };
+  return { ...d, position, view_mode: d.modes.includes(mode) ? mode : d.view_mode };
+}
+
 async function loadContent(d: OpenedDocument): Promise<Content> {
   if (d.view_mode === 'layout') return { kind: 'pdf', url: layoutUrl(d.revision_id) };
   if (['md', 'txt', 'html', 'word', 'epub'].includes(d.kind)) return { kind: 'text', html: await viewHtml(d.revision_id) };
@@ -713,6 +748,7 @@ async function loadContent(d: OpenedDocument): Promise<Content> {
 
 type TextProps = {
   place: Ref<Place>;
+  finding: Finding | null;
   doc: OpenedDocument;
   html: string;
   settings: Settings;
@@ -729,6 +765,8 @@ type TextProps = {
 
 /** Chừng một dòng chữ, tính bằng px. */
 const LINE = 20;
+/** Từ khóa vừa tìm nằm cách mép trên bấy nhiêu px, để còn thấy vài dòng phía trước. */
+const FOUND_TOP = 120;
 
 /** Tài liệu chữ (.md, .txt, .html, .docx, .epub): Khung đọc, và giữ đúng đoạn đang đọc khi chữ đổi cỡ hay cửa sổ đổi bề rộng. */
 function TextContent(p: TextProps) {
@@ -739,6 +777,8 @@ function TextContent(p: TextProps) {
   const offset = useRef(p.doc.position.char_offset ?? 0);
   /** `scrollTop` app vừa tự đặt: event cuộn đi kèm không phải của người dùng. */
   const placed = useRef<number | null>(null);
+  /** Từ khóa vừa tìm, giữ ở gần đầu màn hình tới khi cuộn đi. */
+  const sought = useRef<Range | null>(null);
   /** Vừa nhảy tới Bookmark này và chưa cuộn đi. */
   const jumped = useRef<number | null>(null);
 
@@ -750,7 +790,8 @@ function TextContent(p: TextProps) {
     const box = scroller.current;
     const map = positions.current?.map;
     if (!box || !map || !frame.current) return;
-    box.scrollTop = offset.current > 0 ? box.scrollTop + frameTop() + map.topOf(offset.current) : 0;
+    if (sought.current) box.scrollTop += frameTop() + sought.current.getBoundingClientRect().top - FOUND_TOP;
+    else box.scrollTop = offset.current > 0 ? box.scrollTop + frameTop() + map.topOf(offset.current) : 0;
     placed.current = box.scrollTop;
   };
 
@@ -758,7 +799,14 @@ function TextContent(p: TextProps) {
     const inner = el.contentDocument!;
     frame.current = el;
     if (positions.current?.doc !== inner) {
-      positions.current = { doc: inner, map: new TextPositions(inner) };
+      const map = new TextPositions(inner);
+      positions.current = { doc: inner, map };
+      if (p.finding) {
+        const target = p.finding.seek ? map.blockAt(offset.current) : null;
+        const { ranges, focus } = findRanges(inner.body, p.finding.query, BLOCKS, target);
+        new FindMarks(inner.defaultView!).add(ranges);
+        sought.current = focus;
+      }
       const chapters = JSON.parse(inner.body.dataset.toc ?? '[]') as { text: string; level: number; href: string }[];
       onHeadings(
         chapters.length > 0
@@ -782,6 +830,7 @@ function TextContent(p: TextProps) {
       if (placed.current !== null && Math.abs(box.scrollTop - placed.current) < 2) return;
       placed.current = null;
       jumped.current = null;
+      sought.current = null;
       offset.current = positions.current.map.offsetAt(-frameTop());
       onMoved(offset.current);
     };
@@ -799,6 +848,7 @@ function TextContent(p: TextProps) {
       return { char_offset: scroller.current!.scrollTop > 0 ? map.offsetAt(-frameTop() + LINE) : 0 };
     },
     go: ({ char_offset }) => {
+      sought.current = null;
       jumped.current = offset.current = char_offset ?? 0;
       settle();
       onMoved(offset.current);

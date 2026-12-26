@@ -330,6 +330,24 @@ try {
   const olds = await w.invoke('revisions_list', { document_id: cu });
   check('dùng lại Bản cũ: không mất bản nào', olds.value?.length === 2 && olds.value[0].reason === 'restored', olds);
 
+  // Tìm (US-24): gõ không dấu, chữ vừa sửa trong app, mở ra thấy từ khóa. Bản vừa bị thay không hiện.
+  const search = async (q) => {
+    await w.js(() => document.querySelector('.side .find').click());
+    await w.until('ô tìm', () => document.activeElement?.getAttribute('aria-label') === 'Từ khóa');
+    await type(q);
+    await sleep(800);
+    return w.js(() => [...document.querySelectorAll('.find-row')].map((r) => [r.querySelector('b').textContent, [...r.querySelectorAll('mark')].map((m) => m.textContent).join('|')]));
+  };
+  const closeSearch = () => w.js(() => document.querySelector('.find-box button').click());
+  const gone = await search('"khac han"');
+  check('chữ của Bản cũ không hiện khi tìm', gone.length === 0 && (await w.js(() => document.querySelector('.find-note')?.textContent.includes('Không tìm thấy'))), gone);
+  await closeSearch();
+  const hits = await search('them tieng viet');
+  check('gõ không dấu ra chữ vừa sửa, có tô từ khóa', hits[0]?.[0] === 'Cũ' && hits[0][1] === 'Thêm. Tiếng Việt'.replace('. ', '|'), hits);
+  await w.js(() => document.querySelector('.find-row').click());
+  await w.until('từ khóa được tô trong Tài liệu', () => (document.querySelector('iframe')?.contentWindow.CSS.highlights.get('find')?.size ?? 0) >= 3);
+  check('bấm kết quả thì mở Tài liệu, từ khóa được tô', true);
+
   await w.invoke('settings_update', { changes: { theme: 'dark' } });
   await sleep(300);
   check('chọn Tối thì WebView2 cũng theo Tối', await w.js(() => matchMedia('(prefers-color-scheme: dark)').matches));

@@ -40,6 +40,7 @@
     "allow-bookmark-update",
     "allow-bookmark-delete",
     "allow-bookmark-restore",
+    "allow-search",
     "allow-link-open",
     "allow-note-create",
     "allow-edit-begin",

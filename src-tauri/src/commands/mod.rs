@@ -16,6 +16,7 @@ pub use error::ApiError;
 use crate::files;
 use crate::platform::{Backdrop, LinkOpener, OfficeApp, OfficeEditor, OfficeError, OfficePdf, Platform, WindowBackdrop};
 use crate::services::bookmarks::{Added, Bookmark};
+use crate::services::search::SearchPage;
 use crate::services::edit::{DraftImage, EditSession, Finished, NoteTarget};
 use crate::services::import::{self as import, Committed, ConvertFailure, Converted, ImportItem, ImportTarget, ItemState};
 use crate::services::layout::{Layout, ViewMode};
@@ -434,6 +435,12 @@ pub fn bookmark_delete(ctx: State<'_, AppContext>, bookmark_id: i64) -> Result<V
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn bookmark_restore(ctx: State<'_, AppContext>, bookmark_id: i64) -> Result<Vec<Bookmark>, ApiError> {
     ctx.with_library(|lib| lib.restore_bookmark(bookmark_id))
+}
+
+/// Tìm theo tên và nội dung (US-24). `cursor` là `next_cursor` của lượt trước.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn search(ctx: State<'_, AppContext>, q: String, limit: usize, cursor: Option<usize>) -> Result<SearchPage, ApiError> {
+    ctx.with_library(|lib| lib.search(&q, limit, cursor.unwrap_or(0)))
 }
 
 /// Đổi giữa Dễ đọc và Đúng bố cục, nhớ cho từng Tài liệu.

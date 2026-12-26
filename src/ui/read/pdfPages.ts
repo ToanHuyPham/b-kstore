@@ -9,6 +9,7 @@
 import { TextLayer, type PDFDocumentProxy, type PDFPageProxy, type RenderTask } from 'pdfjs-dist';
 import { openPdf, type OpenedPdf } from '../../convert/pdf';
 import type { PdfZoom } from '../commands';
+import { findRanges, FindMarks, type Finding } from './findWords';
 import { PAGE_GAP, PageLayout } from './pageLayout';
 
 const REOPEN_AFTER = 64 * 1024 * 1024;
@@ -18,6 +19,8 @@ const MAX_FREE_CANVASES = 3;
 /** Đang cuộn nhanh thì chờ một chút rồi mới vẽ, để không vẽ những Trang chỉ lướt qua. */
 const SETTLE_MS = 80;
 const PX_PER_POINT = 96 / 72;
+/** Từ khóa vừa tìm nằm cách mép trên bấy nhiêu px, để còn thấy vài dòng phía trước. */
+const FOUND_TOP = 120;
 
 export type OutlineItem = { text: string; level: number; go: () => void };
 
@@ -41,7 +44,8 @@ type Hooks = {
 /** Đích của link trong PDF: tên, hoặc `[Trang, {name: kiểu}, …tọa độ]`. */
 type Dest = string | unknown[] | null | undefined;
 type Job = { width: number; cancelled: boolean; task?: RenderTask };
-type Drawn = { width: number; canvas: HTMLCanvasElement };
+/** `found` là các chỗ đang tô từ khóa trên Trang. */
+type Drawn = { width: number; canvas: HTMLCanvasElement; found?: Range[] };
 
 export class PdfPages {
   private layout: PageLayout | null = null;
@@ -62,6 +66,10 @@ export class PdfPages {
   private at: { page: number; ratio: number };
   /** `scrollTop` app vừa tự đặt: event cuộn đi kèm không phải của người dùng. */
   private placed: number | null = null;
+  private readonly finding: Finding | null;
+  private readonly marks: FindMarks | null;
+  /** Trang có chỗ vừa tìm, còn phải cuộn tới từ khóa trong đó. */
+  private seek: number | null;
   private frame = 0;
   private reopening = false;
   private destroyed = false;
@@ -73,6 +81,7 @@ export class PdfPages {
     url: string,
     start: { page: number; ratio: number },
     zoom: PdfZoom,
+    finding: Finding | null,
     hooks: Hooks,
   ) {
     this.box = box;
@@ -80,6 +89,9 @@ export class PdfPages {
     this.url = url;
     this.at = start;
     this.zoom = zoom;
+    this.finding = finding;
+    this.seek = finding?.seek ? start.page : null;
+    this.marks = finding && new FindMarks(window);
     this.hooks = hooks;
     this.start().catch(() => this.fail());
   }
@@ -118,6 +130,7 @@ export class PdfPages {
     for (const page of [...this.jobs.keys()]) this.cancel(page);
     for (const { canvas } of this.drawn.values()) discard(canvas);
     this.free.forEach(discard);
+    this.marks?.close();
     this.root.replaceChildren();
     void this.source?.close();
   }
@@ -135,6 +148,7 @@ export class PdfPages {
 
   /** Nhảy tới Trang `page`. */
   goTo(page: number, ratio = 0) {
+    this.seek = null;
     this.at = { page, ratio };
     // Chưa mở xong thì `start` sẽ hiện ra ở chỗ này.
     if (this.layout) this.place();
@@ -180,6 +194,7 @@ export class PdfPages {
   private readonly onScroll = () => {
     if (this.placed !== null && Math.abs(this.box.scrollTop - this.placed) < 2) return;
     this.placed = null;
+    this.seek = null;
     cancelAnimationFrame(this.frame);
     this.frame = requestAnimationFrame(() => {
       const layout = this.layout!;
@@ -277,7 +292,9 @@ export class PdfPages {
       canvas = null;
       this.hooks.onDrawn();
       const layers = [await textLayer(page), await this.links(page)];
-      if (!job.cancelled) this.slots[n - 1].append(...layers.filter((l) => l !== null));
+      if (job.cancelled) return;
+      this.slots[n - 1].append(...layers.filter((l) => l !== null));
+      if (layers[0]) this.mark(n, layers[0]);
     } catch {
       // Bị hủy vì đã cuộn đi chỗ khác hay đã đóng thì không phải lỗi.
       if (!job.cancelled) this.fail();
@@ -286,6 +303,21 @@ export class PdfPages {
       // Kể cả khi bị hủy giữa chừng: không dọn thì pdf.js giữ ảnh đã giải nén của Trang này.
       page?.cleanup();
     }
+  }
+
+  /** Tô từ khóa vừa tìm trên Trang `n`, và lần đầu thì cuộn tới nó nếu còn nằm ngoài màn hình. */
+  private mark(n: number, text: HTMLElement) {
+    if (!this.finding || !this.marks) return;
+    const { ranges, focus } = findRanges(text, this.finding.query, null, this.seek === n ? text : null);
+    this.marks.add(ranges);
+    this.drawn.get(n)!.found = ranges;
+    if (this.seek !== n) return;
+    this.seek = null;
+    if (!focus) return;
+    const [word, slot, box] = [focus, this.slots[n - 1], this.box].map((x) => x.getBoundingClientRect());
+    if (word.bottom < box.bottom - FOUND_TOP / 2) return;
+    this.at = { page: n, ratio: Math.max(0, (word.top - slot.top - FOUND_TOP) / slot.height) };
+    this.place();
   }
 
   private cancel(page: number) {
@@ -300,6 +332,7 @@ export class PdfPages {
     const old = this.drawn.get(page);
     if (!old) return;
     this.drawn.delete(page);
+    this.marks?.remove(old.found ?? []);
     this.slots[page - 1].replaceChildren();
     this.release(old.canvas);
   }

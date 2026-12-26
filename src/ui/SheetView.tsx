@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import type { ApiError } from './api';
 import type { OpenedDocument, SheetCell, SheetInfo } from './commands';
+import { findRanges, FindMarks, type Finding } from './read/findWords';
 import { ROW_HEIGHT, SheetRows, columnEdges, visibleColumns } from './read/sheetRows';
 
 /** Vẽ thêm bấy nhiêu dòng ngoài màn hình, để cuộn nhanh không thấy chỗ trống. */
@@ -8,6 +9,8 @@ const SPARE_ROWS = 12;
 
 type Props = {
   doc: OpenedDocument;
+  /** Từ khóa vừa tìm, để tô. */
+  finding: Finding | null;
   scroller: { readonly current: HTMLDivElement | null };
   /** Người dùng cuộn hay đổi sheet: sheet đếm từ 1, `ratio` là độ cao trong sheet. */
   onMoved: (sheet: number, ratio: number) => void;
@@ -20,7 +23,7 @@ type Props = {
  * Đọc bảng tính (US-42): mỗi sheet một thẻ, dòng đầu và cột đầu đứng yên khi cuộn. Chỉ vẽ các ô đang thấy, và chỉ nạp
  * các dòng gần chỗ đang xem, nên sheet 50.000 dòng vẫn nhẹ. Bấm vào ô thì hiện đủ chữ của ô ở dưới bảng.
  */
-export function SheetView({ doc, scroller, onMoved, onSettled, onError }: Props) {
+export function SheetView({ doc, finding, scroller, onMoved, onSettled, onError }: Props) {
   const sheets = doc.sheets;
   const [current, setCurrent] = useState(() => Math.min(Math.max(doc.position.page_no ?? 1, 1), sheets.length));
   /** Dòng đầu tiên đang thấy của từng sheet, để đổi qua đổi lại vẫn về chỗ cũ. */
@@ -38,6 +41,7 @@ export function SheetView({ doc, scroller, onMoved, onSettled, onError }: Props)
       key={current}
       revisionId={doc.revision_id}
       number={current}
+      finding={finding}
       sheet={sheet}
       start={places.current.get(current) ?? 0}
       scroller={scroller}
@@ -64,6 +68,7 @@ export function SheetView({ doc, scroller, onMoved, onSettled, onError }: Props)
 type GridProps = {
   revisionId: number;
   number: number;
+  finding: Finding | null;
   sheet: SheetInfo;
   /** Dòng đặt ở đầu lúc mở, có phần lẻ. */
   start: number;
@@ -77,7 +82,7 @@ type GridProps = {
 
 type View = { rows: [number, number]; columns: [number, number] };
 
-function Grid({ revisionId, number, sheet, start, scroller, onRow, onSettled, onError, children }: GridProps) {
+function Grid({ revisionId, number, finding, sheet, start, scroller, onRow, onSettled, onError, children }: GridProps) {
   const top = useRef<HTMLDivElement>(null);
   const grid = useRef<HTMLDivElement>(null);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
@@ -143,6 +148,20 @@ function Grid({ revisionId, number, sheet, start, scroller, onRow, onSettled, on
   }, [edges, sheet, scroller]);
 
   useEffect(() => rows.current?.need(...view.rows), [view, revisionId, number]);
+
+  // Các ô vẽ lại khi cuộn, nên mỗi lần vẽ xong thì tô lại từ khóa. Trên màn hình chỉ có vài chục dòng.
+  const marks = useRef<FindMarks | null>(null);
+  useEffect(() => {
+    if (!finding) return;
+    marks.current = new FindMarks(window);
+    return () => marks.current?.close();
+  }, [finding]);
+  useEffect(() => {
+    if (!finding || !grid.current) return;
+    const found = finding.sheet === number ? grid.current.querySelector(`[aria-rowindex="${finding.row! + 1}"]`) : null;
+    marks.current?.clear();
+    marks.current?.add(findRanges(grid.current, finding.query, '.sheet-row', found).ranges);
+  });
 
   const width = edges[edges.length - 1];
   const [from, to] = view.columns;

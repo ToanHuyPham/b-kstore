@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import type { BookDetail, DocumentItem } from './commands';
 import { Cover } from './Cover';
 import { Icon, StatusIcon } from './icons';
@@ -5,6 +6,8 @@ import { MoreMenu } from './MoreMenu';
 
 type Props = {
   book: BookDetail;
+  /** Cuộn tới Mục này, khi mở từ kết quả tìm kiếm. */
+  section?: { id: number };
   /** Mở một Tài liệu để đọc. */
   onOpen: (documentId: number) => void;
   onEdit: () => void;
@@ -45,11 +48,14 @@ export function kindLabel(d: Pick<DocumentItem, 'kind' | 'page_count'>): string 
  * Mở Sách: bìa, tên, mô tả, Nhãn, rồi Mục lục. Mục trống vẫn hiện, ghi "Chưa có Tài liệu" (US-08).
  * Kéo file từ File Explorer thả vào một Mục, hoặc bấm Thêm file (US-09). Mỗi Mục có nút Viết mới (US-37).
  */
-export function BookPage({ book, onOpen, onEdit, onArrange, onAddFiles, onNote, importing, dropSectionId }: Props) {
+export function BookPage({ book, section, onOpen, onEdit, onArrange, onAddFiles, onNote, importing, dropSectionId }: Props) {
   const busy = importing ? 'Đang thêm file. Hãy chờ xong rồi thêm tiếp.' : undefined;
   const docs = book.sections.flatMap((s) => s.documents);
   const last = docs.find((d) => d.id === book.last_document_id);
   const start = last ?? docs[0];
+  useEffect(() => {
+    if (section) document.querySelector(`[data-section-id="${section.id}"]`)?.scrollIntoView?.({ block: 'start' });
+  }, [section]);
   return (
     <>
       <header className="book-head">

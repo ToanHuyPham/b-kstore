@@ -4,6 +4,7 @@ import type { OpenedDocument, PdfZoom } from './commands';
 import { Icon } from './icons';
 import type { Place } from './Reader';
 import { nextZoom } from './read/pageLayout';
+import type { Finding } from './read/findWords';
 import type { OutlineItem, PdfPages } from './read/pdfPages';
 
 type Props = {
@@ -12,6 +13,8 @@ type Props = {
   /** File PDF: File gốc, hoặc bản PDF do Office tạo. */
   url: string;
   zoom: PdfZoom;
+  /** Từ khóa vừa tìm, để tô và để tới đúng chỗ. */
+  finding: Finding | null;
   onZoom: (zoom: PdfZoom) => void;
   scroller: { readonly current: HTMLDivElement | null };
   /** Chỗ trên thanh trên cùng để đặt ô số Trang và nút phóng. */
@@ -44,7 +47,7 @@ export function PdfView(props: Props) {
     // pdf.js nặng nên chỉ nạp khi mở PDF.
     import('./read/pdfPages').then(({ PdfPages }) => {
       if (!alive) return;
-      pages.current = new PdfPages(scroller.current!, root.current!, url, start.current, latest.current.zoom, {
+      pages.current = new PdfPages(scroller.current!, root.current!, url, start.current, latest.current.zoom, latest.current.finding, {
         onCount: (n) => {
           total.current = n;
           setCount(n);
@@ -65,7 +68,9 @@ export function PdfView(props: Props) {
       pages.current?.destroy();
       pages.current = null;
     };
-  }, [doc, url, scroller]);
+    // Đổi File hay chế độ xem thì `url` đổi và cả phần này dựng lại. Bookmark đổi thì PDF phải đứng yên.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [url, scroller]);
 
   useEffect(() => pages.current?.setZoom(zoom), [zoom]);
 

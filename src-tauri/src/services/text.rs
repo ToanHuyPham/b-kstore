@@ -4,7 +4,9 @@ use std::borrow::Cow;
 
 use encoding_rs::{Encoding, WINDOWS_1258};
 use unicode_normalization::UnicodeNormalization;
-use unicode_normalization::char::is_combining_mark;
+
+/// Ghi vào cột `*_norm` để tìm và xếp theo tên.
+pub use crate::fold::fold;
 
 /// Dạng NFC, bỏ khoảng trắng ở hai đầu, gộp nhiều khoảng trắng liền nhau thành một dấu cách.
 /// Dùng cho tên: gõ "Học  Docker " hay dán chữ dựng sẵn dấu từ app khác đều ra cùng một tên.
@@ -64,15 +66,6 @@ pub fn decode_html(bytes: &[u8]) -> Option<Cow<'_, str>> {
 /// Số ký tự, đếm giống `length()` của SQLite.
 pub fn char_count(s: &str) -> usize {
     s.chars().count()
-}
-
-/// Bỏ dấu, đổi đ thành d, đổi chữ thường: "Học Đàn" thành "hoc dan". Ghi vào cột `*_norm` để tìm và xếp theo tên.
-pub fn fold(s: &str) -> String {
-    s.nfd()
-        .filter(|c| !is_combining_mark(*c))
-        .map(|c| if matches!(c, 'đ' | 'Đ') { 'd' } else { c })
-        .flat_map(char::to_lowercase)
-        .collect()
 }
 
 /// Chữ thường, vẫn giữ dấu: "Học" và "học" là một Nhãn, "Học" và "Hoc" là hai Nhãn.

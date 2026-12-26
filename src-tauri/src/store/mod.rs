@@ -6,6 +6,7 @@ pub mod edit;
 pub mod import;
 pub mod reader;
 pub mod revisions;
+pub mod search;
 pub mod settings;
 
 use std::path::{Path, PathBuf};
@@ -13,6 +14,7 @@ use std::time::Duration;
 
 use rusqlite::backup::{Backup, Progress};
 use rusqlite::config::DbConfig;
+use rusqlite::functions::FunctionFlags;
 use rusqlite::{Connection, ErrorCode, MAIN_DB, OpenFlags, TransactionBehavior};
 
 // Câu trong `books`, `settings` nhận `&Conn`, nên chạy được cả trong giao dịch `Tx`.
@@ -40,6 +42,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0005-revisions.sql"),
     include_str!("migrations/0006-from-web.sql"),
     include_str!("migrations/0007-bookmarks.sql"),
+    include_str!("migrations/0008-search.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]
@@ -222,6 +225,9 @@ fn connect(library_dir: &Path, flags: OpenFlags) -> rusqlite::Result<Connection>
     let conn = Connection::open_with_flags(db_path(library_dir), flags | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
     conn.pragma_update(None, "journal_mode", "WAL")?;
     conn.pragma_update(None, "foreign_keys", true)?;
+    // Trigger của doc_texts gọi hàm này để ghi chỉ mục tìm kiếm.
+    let flags = FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC;
+    conn.create_scalar_function("fold", 1, flags, |ctx| Ok(crate::fold::fold(ctx.get_raw(0).as_str()?)))?;
     Ok(conn)
 }
 

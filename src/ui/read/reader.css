@@ -162,3 +162,8 @@ section + section {
   margin: 0;
   white-space: pre-wrap;
 }
+
+/* Từ khóa vừa tìm (US-24) */
+::highlight(find) {
+  background-color: light-dark(#ffe28a, #6b4e00);
+}

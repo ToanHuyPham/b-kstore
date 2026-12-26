@@ -1,5 +1,6 @@
 mod commands;
 mod files;
+mod fold;
 mod platform;
 mod services;
 mod store;
@@ -77,6 +78,7 @@ pub fn run() {
             commands::bookmark_update,
             commands::bookmark_delete,
             commands::bookmark_restore,
+            commands::search,
             commands::link_open,
             commands::note_create,
             commands::edit_begin,

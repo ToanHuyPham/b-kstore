@@ -16,6 +16,7 @@ mod numfmt;
 pub mod office_edit;
 pub mod reader;
 pub mod revisions;
+pub mod search;
 mod settings;
 mod sheet;
 mod text;

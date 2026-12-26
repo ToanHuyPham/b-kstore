@@ -181,7 +181,7 @@ impl Library {
     }
 
     /// Bản đọc của bảng tính. Mất thì tạo lại từ File gốc, ví dụ sau khi khôi phục từ backup không có `views/`.
-    fn sheet_file(&self, revision_id: i64, blob_hash: &str) -> Result<PathBuf, Error> {
+    pub(super) fn sheet_file(&self, revision_id: i64, blob_hash: &str) -> Result<PathBuf, Error> {
         let file = files::view_dir(&self.path, revision_id).join(sheet::FILE);
         if files::is_file(&file) {
             return Ok(file);
