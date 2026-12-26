@@ -15,6 +15,14 @@ export function onDocumentChanged(handler: (e: DocumentChanged) => void): () => 
   return listen(() => tauriListen<DocumentChanged>('document:changed', ({ payload }) => handler(payload)));
 }
 
+/** Tiến độ Xuất sách: đã chép `done` trên `total` file. */
+export type JobProgress = { job: 'export'; done: number; total: number };
+
+/** Nghe tiến độ của việc dài đang chạy ở Rust. Trả về hàm thôi nghe. */
+export function onJobProgress(handler: (e: JobProgress) => void): () => void {
+  return listen(() => tauriListen<JobProgress>('job:progress', ({ payload }) => handler(payload)));
+}
+
 /** Kéo file vào cửa sổ. `x`, `y` là tọa độ CSS trong cửa sổ; `paths` chỉ có khi thả. */
 export type FileDrop = { type: 'over' | 'drop' | 'leave'; x: number; y: number; paths: string[] };
 

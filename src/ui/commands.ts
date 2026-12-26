@@ -408,3 +408,16 @@ export const trashRestore = (trashId: number, documentId: number | null = null) 
 /** Xóa hẳn các dòng này thì mất gì. Không đổi gì. */
 export const trashPurgePreview = (trashIds: number[]) => call<Purged>('trash_purge_preview', { trash_ids: trashIds });
 export const trashPurge = (trashIds: number[]) => call<Purged>('trash_purge', { trash_ids: trashIds });
+
+/** Hộp lưu file của Windows, điền sẵn tên file lúc thêm vào. Trả về `null` khi bấm Hủy. */
+export const documentSavePick = (documentId: number) =>
+  call<string | null>('document_save_pick', { document_id: documentId });
+/** Chép File gốc của bản đang dùng ra `path` (US-31). */
+export const documentSaveOriginal = (documentId: number, path: string) =>
+  call<null>('document_save_original', { document_id: documentId, path });
+
+/** Kết quả Xuất sách. `damaged` là tên các Tài liệu có File gốc bị hỏng nên không có trong folder. */
+export type Exported = { folder: string; document_count: number; damaged: string[] };
+/** Xuất sách thành một folder mới trong `folder` (US-32). Tiến độ ở event `job:progress`. */
+export const bookExport = (bookId: number, folder: string) =>
+  call<Exported>('book_export', { book_id: bookId, folder });

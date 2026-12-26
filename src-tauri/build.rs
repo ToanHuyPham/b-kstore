@@ -56,6 +56,9 @@ const COMMANDS: &[&str] = &[
     "trash_restore",
     "trash_purge_preview",
     "trash_purge",
+    "document_save_pick",
+    "document_save_original",
+    "book_export",
 ];
 
 fn main() {

@@ -263,7 +263,7 @@ function fakeRust() {
     return h((args ?? {}) as Args);
   });
   vi.stubGlobal('fetch', async () => new Response('Bản đọc', { status: 200 }));
-  return { st, find };
+  return { st, find, handlers };
 }
 
 const oldVersion = (revision_id: number, reason: OldVersion['reason'], kind: DocKind = 'md'): OldVersion => ({
@@ -715,6 +715,30 @@ describe('Đọc', () => {
     expect(calls('documents_delete')).toEqual([{ document_ids: [1] }]);
     await vi.waitFor(() => expect(within(side()).queryByRole('button', { name: /Tóm tắt/ })).toBeNull());
     expect(screen.getByRole('button', { name: 'Khôi phục' })).toBeTruthy();
+  });
+
+  it('Lưu file gốc: chọn chỗ rồi chép, bấm Hủy thì thôi, File gốc hỏng thì báo (US-31)', async () => {
+    const { handlers } = fakeRust();
+    let picked: string | null = null;
+    handlers.document_save_pick = () => picked;
+    handlers.document_save_original = () => null;
+    await read('Tóm tắt');
+    const save = () => act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Lưu file gốc…' })));
+    await save();
+    expect(calls('document_save_pick')).toEqual([{ document_id: 1 }]);
+    expect(calls('document_save_original')).toEqual([]);
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    picked = 'E:\Ra\a.md';
+    await save();
+    expect((await screen.findByRole('alert')).textContent).toContain('Đã lưu vào E:\Ra\a.md.');
+    expect(calls('document_save_original')).toEqual([{ document_id: 1, path: 'E:\Ra\a.md' }]);
+
+    handlers.document_save_original = () => {
+      throw { code: 'ORIGINAL_DAMAGED', message: 'File gốc bị hỏng. Hãy khôi phục từ backup.', details: null };
+    };
+    await save();
+    await screen.findByText('File gốc bị hỏng. Hãy khôi phục từ backup.');
   });
 
   describe('Bản cũ (US-41)', () => {

@@ -1841,6 +1841,12 @@ input.inline.h {
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--paper);
+  width: max-content;
+  max-width: min(640px, calc(100% - 32px));
+  overflow-wrap: anywhere;
+}
+.toast[role='status'] {
+  padding: 10px 16px;
 }
 
 /* Cột phải */

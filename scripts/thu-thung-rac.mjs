@@ -93,7 +93,7 @@ try {
     const r = b.getBoundingClientRect();
     return `${b.textContent} ${document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('button') === b}`;
   }));
-  check('cửa sổ 900 px: nút ⋯ có Bản cũ, Thay file, Xóa, bấm được', menu.join() === 'Bản cũ true,Thay file… true,Xóa true', menu);
+  check('cửa sổ 900 px: nút ⋯ có Bản cũ, Thay file, Lưu file gốc, Xóa, bấm được', menu.join() === 'Bản cũ true,Thay file… true,Lưu file gốc… true,Xóa true', menu);
   await shot('rong-900-doc');
   await js(() => document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })));
   await size(1280);

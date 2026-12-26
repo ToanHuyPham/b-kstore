@@ -8,6 +8,7 @@ mod documents;
 pub mod edit;
 mod epub;
 mod error;
+pub mod export;
 mod html;
 pub mod import;
 pub mod layout;

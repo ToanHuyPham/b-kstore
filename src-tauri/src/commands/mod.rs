@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use serde::Serialize;
-use tauri::State;
+use tauri::{Emitter, State};
 use tauri_plugin_dialog::DialogExt;
 
 pub use error::ApiError;
@@ -18,6 +18,7 @@ use crate::platform::{Backdrop, LinkOpener, OfficeApp, OfficeEditor, OfficeError
 use crate::services::bookmarks::{Added, Bookmark};
 use crate::services::search::SearchPage;
 use crate::services::edit::{DraftImage, EditSession, Finished, NoteTarget};
+use crate::services::export::Exported;
 use crate::services::import::{self as import, Committed, ConvertFailure, Converted, ImportItem, ImportTarget, ItemState};
 use crate::services::layout::{Layout, ViewMode};
 use crate::services::office_edit::{self, Change, Watcher};
@@ -640,6 +641,55 @@ pub fn import_pick(window: tauri::WebviewWindow, multiple: bool) -> Vec<PathBuf>
         dialog.blocking_pick_file().into_iter().collect()
     };
     picked.into_iter().filter_map(|f| f.into_path().ok()).collect()
+}
+
+// Lấy ra (US-31, US-32). Chép khi đã nhả khóa Thư viện, để file lớn không làm đứng các việc khác.
+
+/// Hộp lưu file của Windows, điền sẵn tên file lúc thêm vào. `None` là người dùng bấm Hủy.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn document_save_pick(
+    ctx: State<'_, AppContext>,
+    window: tauri::WebviewWindow,
+    document_id: i64,
+) -> Result<Option<PathBuf>, ApiError> {
+    let name = ctx.with_library(|lib| lib.original_name(document_id))?;
+    let mut dialog = window.dialog().file().set_parent(&window).set_file_name(&name);
+    if let Some((_, ext)) = name.rsplit_once('.') {
+        // Có loại file thì Windows tự thêm lại đuôi khi người dùng xóa mất.
+        dialog = dialog.add_filter(format!("File .{ext}"), &[ext]);
+    }
+    Ok(dialog.blocking_save_file().and_then(|f| f.into_path().ok()))
+}
+
+/// Chép File gốc của bản đang dùng thành file `path`.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn document_save_original(ctx: State<'_, AppContext>, document_id: i64, path: PathBuf) -> Result<(), ApiError> {
+    let plan = ctx.with_library(|lib| lib.save_plan(document_id))?;
+    Ok(plan.run(&path)?)
+}
+
+/// Tiến độ của một việc dài, gửi qua event `job:progress`.
+#[derive(Debug, Clone, Serialize)]
+struct JobProgress {
+    job: &'static str,
+    done: usize,
+    total: usize,
+}
+
+/// Xuất sách thành một folder mới trong `folder`.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn book_export(
+    ctx: State<'_, AppContext>,
+    window: tauri::WebviewWindow,
+    book_id: i64,
+    folder: PathBuf,
+) -> Result<Exported, ApiError> {
+    let plan = ctx.with_library(|lib| lib.export_plan(book_id))?;
+    Ok(plan.run(&folder, |done, total| {
+        if let Err(e) = window.emit("job:progress", JobProgress { job: "export", done, total }) {
+            eprintln!("Không báo được tiến độ: {e}");
+        }
+    })?)
 }
 
 // Viết và sửa (US-37 tới US-39).

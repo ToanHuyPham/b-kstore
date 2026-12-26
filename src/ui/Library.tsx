@@ -6,10 +6,12 @@ import { BookDialog } from './BookDialog';
 import { BookPage } from './BookPage';
 import {
   bookDelete,
+  bookExport,
   bookGet,
   booksList,
   documentsDelete,
   editBegin,
+  folderPick,
   importPick,
   MAX_FILES_PER_IMPORT,
   noteCreate,
@@ -36,9 +38,9 @@ import { Reader, type FoundAt } from './Reader';
 import { Search } from './Search';
 import { SettingsDialog } from './SettingsDialog';
 import { TagsDialog } from './TagsDialog';
-import { lostBookmarksText, restoredText } from './text';
+import { exportedText, lostBookmarksText, restoredText } from './text';
 import { TrashPage } from './TrashPage';
-import { closeWindow, onCloseRequested, onFileDrop } from './windowEvents';
+import { closeWindow, onCloseRequested, onFileDrop, onJobProgress } from './windowEvents';
 
 // Khung soạn khá nặng, chỉ nạp khi bắt đầu viết.
 const Writer = lazy(() => import('./Writer'));
@@ -116,9 +118,11 @@ export function Library() {
       files.notify(message);
     },
   });
+  /** Sách đang xuất, và đã chép được bao nhiêu file. */
+  const [exporting, setExporting] = useState<{ title: string; done: number; total: number } | null>(null);
   const leaveWriting = useRef<(closing: boolean) => Promise<boolean>>(() => Promise.resolve(true));
   const leaving = useRef(false);
-  const close = useCloseGuard(view.screen, files.running, flushReading, leaveWriting, files.askToClose);
+  const close = useCloseGuard(view.screen, files.running || exporting !== null, flushReading, leaveWriting, files.askToClose);
 
   useEffect(() => {
     settingsGet().then(setSettings, setError);
@@ -196,6 +200,24 @@ export function Library() {
       setToast({ message: 'Đã chuyển vào Thùng rác.', trashId });
     } catch (e) {
       setError(e as ApiError);
+    }
+  };
+  /** Chọn nơi lưu rồi chép cả Sách ra đó. Trong lúc chép vẫn dùng app như thường. */
+  const exportBook = async (b: BookDetail) => {
+    setToast(null);
+    let stop = () => {};
+    try {
+      const folder = await folderPick(null);
+      if (folder === null) return;
+      setExporting({ title: b.title, done: 0, total: b.document_count });
+      stop = onJobProgress(({ done, total }) => setExporting((x) => x && { ...x, done, total }));
+      setToast({ message: exportedText(await bookExport(b.id, folder)) });
+    } catch (e) {
+      setToast({ message: (e as ApiError).message });
+    } finally {
+      stop();
+      setExporting(null);
+      files.keepOpen();
     }
   };
   /** Xóa Tài liệu đang đọc rồi về Sách. Lỗi thì ném ra cho màn hình Đọc báo. */
@@ -319,6 +341,8 @@ export function Library() {
           onOpen={(documentId) => go({ screen: 'read', bookId: view.bookId, documentId })}
           onEdit={() => openDialog('edit')}
           onArrange={() => go({ screen: 'arrange', bookId: view.bookId })}
+          onExport={() => void exportBook(current)}
+          exporting={exporting !== null}
           // Sách trống thì xóa ngay như một Tài liệu, có Tài liệu thì hỏi trước.
           onDelete={() => (current.document_count ? setOpen({ kind: 'delete-book', book: current }) : void deleteBook(current))}
           onAddFiles={(sectionId) => files.pick(current, sectionId)}
@@ -342,6 +366,13 @@ export function Library() {
   const tray = (
     <>
       {files.state && <ImportTray state={files.state} onStop={files.stop} onDecide={files.decide} onClose={files.close} />}
+      {exporting && !toast && (
+        <div className="toast" role="status">
+          <span>
+            Đang xuất {exporting.title}: {exporting.done}/{exporting.total} file
+          </span>
+        </div>
+      )}
       {toast && (
         <div className="toast" role="alert">
           <span>{toast.message}</span>
@@ -497,7 +528,7 @@ export function Library() {
       )}
       {files.askClose && (
         <Dialog
-          title="Đang thêm file. Vẫn đóng?"
+          title={files.running ? 'Đang thêm file. Vẫn đóng?' : 'Đang xuất Sách. Vẫn đóng?'}
           onClose={files.keepOpen}
           noX
           footer={
@@ -512,7 +543,11 @@ export function Library() {
             </>
           }
         >
-          <p className="lead">File đã thêm xong vẫn giữ. File đang thêm dở sẽ không có trong Sách.</p>
+          <p className="lead">
+            {files.running
+              ? 'File đã thêm xong vẫn giữ. File đang thêm dở sẽ không có trong Sách.'
+              : 'Folder đang xuất sẽ thiếu file. Thư viện không bị ảnh hưởng.'}
+          </p>
         </Dialog>
       )}
       {open?.kind === 'create' && (

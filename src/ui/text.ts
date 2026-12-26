@@ -48,3 +48,11 @@ export const restoredText = (r: { section_id: number | null; place: string; lost
 
 /** Câu nối sau câu báo đổi bản file. Trống khi không Bookmark nào vừa mất chỗ. */
 export const lostBookmarksText = (n: number) => (n ? ` ${n} Bookmark không còn đúng vị trí.` : '');
+
+/** Câu báo khi Xuất sách xong. */
+export function exportedText({ folder, document_count, damaged }: { folder: string; document_count: number; damaged: string[] }): string {
+  const done = `Đã xuất ${document_count} Tài liệu vào ${folder}.`;
+  if (damaged.length === 0) return done;
+  const names = damaged.slice(0, 3).join(', ') + (damaged.length > 3 ? ` và ${damaged.length - 3} Tài liệu khác` : '');
+  return `${done} Thiếu ${names}, vì File gốc bị hỏng. Hãy khôi phục từ backup.`;
+}

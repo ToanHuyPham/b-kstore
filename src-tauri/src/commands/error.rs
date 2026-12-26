@@ -134,6 +134,19 @@ fn gigabytes(bytes: u64) -> String {
     format!("{},{}", tenths / 10, tenths % 10)
 }
 
+/// 12345 thành "12.345".
+fn thousands(n: u64) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, d) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push('.');
+        }
+        out.push(d);
+    }
+    out
+}
+
 fn not_found(message: &str, key: &str, id: i64) -> ApiError {
     ApiError { code: ErrorCode::NotFound, message: message.into(), details: Some(json!({ key: id })) }
 }
@@ -291,6 +304,15 @@ impl From<services::Error> for ApiError {
                 message: format!("Ổ đĩa sắp đầy, còn {} GB. Cần chừa lại ít nhất {min_gb} GB.", gigabytes(free_bytes)),
                 details: Some(json!({ "free_bytes": free_bytes, "min_gb": min_gb })),
             },
+            E::NoRoom { need_bytes, free_bytes } => ApiError {
+                code: C::DiskLow,
+                message: format!(
+                    "Không đủ chỗ. Cần {} MB, còn {} MB.",
+                    thousands(need_bytes.div_ceil(1 << 20)),
+                    thousands(free_bytes >> 20)
+                ),
+                details: Some(json!({ "need_bytes": need_bytes, "free_bytes": free_bytes })),
+            },
             E::SameFile => plain(C::SameFile, "File này giống hệt bản đang dùng."),
             E::DuplicateFile => plain(C::DuplicateFile, "File này đã có trong Thư viện. Hãy chọn Bỏ qua hoặc Vẫn thêm."),
             E::ImportItemInvalid(item_id) => ApiError {
@@ -313,7 +335,7 @@ impl From<services::Error> for ApiError {
             E::DocumentInTrash => plain(C::ItemInTrash, "Tài liệu này đang ở trong Thùng rác."),
             E::OriginalDamaged(revision_id) => ApiError {
                 code: C::OriginalDamaged,
-                message: "File gốc của Tài liệu này không còn hoặc đã hỏng. Hãy lấy lại từ backup.".into(),
+                message: "File gốc bị hỏng. Hãy khôi phục từ backup.".into(),
                 details: Some(json!({ "revision_id": revision_id })),
             },
             E::NotEditable => plain(C::NotEditable, "Loại Tài liệu này không sửa được trong app."),
@@ -455,6 +477,11 @@ mod tests {
                 "DISK_LOW",
                 "Ổ đĩa sắp đầy, còn 1,4 GB. Cần chừa lại ít nhất 2 GB.",
             ),
+            (
+                E::NoRoom { need_bytes: 1_234 * (1 << 20) + 1, free_bytes: 41 * (1 << 20) + 9 },
+                "DISK_LOW",
+                "Không đủ chỗ. Cần 1.235 MB, còn 41 MB.",
+            ),
             (E::ItemInTrash, "ITEM_IN_TRASH", "Mục này đang ở trong Thùng rác."),
             (E::SameFile, "SAME_FILE", "File này giống hệt bản đang dùng."),
             (E::DocumentEditing(None), "DOCUMENT_EDITING", "Tài liệu này đang được sửa. Hãy bấm Xong hoặc Bỏ thay đổi trước."),
@@ -486,7 +513,7 @@ mod tests {
             (
                 E::OriginalDamaged(88),
                 "ORIGINAL_DAMAGED",
-                "File gốc của Tài liệu này không còn hoặc đã hỏng. Hãy lấy lại từ backup.",
+                "File gốc bị hỏng. Hãy khôi phục từ backup.",
             ),
             (E::FontSizeInvalid, "VALIDATION_ERROR", "Cỡ chữ phải là 14, 16, 18, 20 hoặc 24."),
             (E::PdfZoomInvalid, "VALIDATION_ERROR", "Cỡ PDF phải từ 50% đến 300%."),

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-document-save-pick"
+description = "Enables the document_save_pick command without any pre-configured scope."
+commands.allow = ["document_save_pick"]
+
+[[permission]]
+identifier = "deny-document-save-pick"
+description = "Denies the document_save_pick command without any pre-configured scope."
+commands.deny = ["document_save_pick"]

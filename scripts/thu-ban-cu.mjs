@@ -53,7 +53,7 @@ try {
   await until('Mục lục', () => !!document.querySelector('.doc-row'));
   await js(() => document.querySelector('.doc-row').click());
   await showing('Đang dùng');
-  check('cột phải đủ năm nút, không tràn', (await js(() => document.querySelectorAll('.info .write-acts button').length)) === 5 && (await fits()).length === 0, await fits());
+  check('cột phải đủ sáu nút, không tràn', (await js(() => document.querySelectorAll('.info .write-acts button').length)) === 6 && (await fits()).length === 0, await fits());
   await shot('ban-cu-nut');
 
   await press('Bản cũ');

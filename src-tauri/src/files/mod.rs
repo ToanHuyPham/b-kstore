@@ -52,6 +52,19 @@ pub fn create_dir(path: &Path) -> Result<(), FileError> {
     std::fs::create_dir_all(path).map_err(|source| FileError::Io { path: path.to_owned(), source })
 }
 
+/// Tạo thư mục mới `name` trong `parent`. Tên đã có thì thêm số: "Học Docker (2)".
+pub fn create_unique_dir(parent: &Path, name: &str) -> Result<PathBuf, FileError> {
+    create_dir(parent)?;
+    let mut path = parent.join(name);
+    for n in 2.. {
+        match std::fs::create_dir(&path) {
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => path = parent.join(format!("{name} ({n})")),
+            other => return other.map_err(io(&path)).map(|()| path.clone()),
+        }
+    }
+    unreachable!("vòng lặp chỉ dừng khi tạo được thư mục hoặc gặp lỗi")
+}
+
 pub fn remove(path: &Path) -> Result<(), FileError> {
     std::fs::remove_file(path).map_err(|source| FileError::Io { path: path.to_owned(), source })
 }

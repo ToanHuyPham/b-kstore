@@ -96,7 +96,10 @@ pub fn run() {
             commands::trash_list,
             commands::trash_restore,
             commands::trash_purge_preview,
-            commands::trash_purge
+            commands::trash_purge,
+            commands::document_save_pick,
+            commands::document_save_original,
+            commands::book_export
         ])
         .build(tauri::generate_context!())
         .expect("không mở được app")

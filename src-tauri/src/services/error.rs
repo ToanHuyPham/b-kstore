@@ -103,6 +103,9 @@ pub enum Error {
     /// Thêm file này xong thì ổ đĩa còn dưới `min_gb` GB. `free_bytes` là chỗ trống lúc kiểm.
     #[error("ổ đĩa sắp đầy, còn {free_bytes} byte")]
     DiskLow { free_bytes: u64, min_gb: u64 },
+    /// Ổ đĩa đích không đủ chỗ để lưu File gốc hay Xuất sách.
+    #[error("cần {need_bytes} byte, còn {free_bytes} byte")]
+    NoRoom { need_bytes: u64, free_bytes: u64 },
     /// File trùng mà chưa chọn Vẫn thêm.
     #[error("file đã có trong Thư viện")]
     DuplicateFile,

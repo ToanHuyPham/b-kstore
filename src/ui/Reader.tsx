@@ -10,6 +10,8 @@ import {
   bookmarkRestore,
   bookmarkUpdate,
   documentOpen,
+  documentSaveOriginal,
+  documentSavePick,
   editDiscard,
   linkOpen,
   officeEditBegin,
@@ -317,6 +319,18 @@ export function Reader(props: Props) {
     }
   };
 
+  /** Lưu File gốc của bản đang dùng ra ngoài (US-31). */
+  async function saveOriginal() {
+    try {
+      const path = await documentSavePick(documentId);
+      if (path === null) return;
+      await documentSaveOriginal(documentId, path);
+      setNotice(`Đã lưu vào ${path}.`);
+    } catch (e) {
+      setNotice((e as ApiError).message);
+    }
+  }
+
   /** Dùng lại Bản cũ đang đọc thử. */
   async function restore() {
     if (!doc?.old_version) return;
@@ -376,6 +390,10 @@ export function Reader(props: Props) {
         <Icon name="swap" />
         <span>Thay file…</span>
       </button>
+      <button type="button" role={role} title="Chép file đã thêm vào ra ngoài, giống từng byte" onClick={() => void saveOriginal()}>
+        <Icon name="save" />
+        <span>Lưu file gốc…</span>
+      </button>
       <button
         type="button"
         role={role}
@@ -415,7 +433,7 @@ export function Reader(props: Props) {
       {wide ? (
         rareActions('button')
       ) : (
-        <MoreMenu label="Bản cũ, Thay file, Xóa">{rareActions('menuitem')}</MoreMenu>
+        <MoreMenu label="Bản cũ, Thay file, Lưu file gốc, Xóa">{rareActions('menuitem')}</MoreMenu>
       )}
     </div>
   );

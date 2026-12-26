@@ -59,6 +59,9 @@
     "allow-trash-restore",
     "allow-trash-purge-preview",
     "allow-trash-purge",
+    "allow-document-save-pick",
+    "allow-document-save-original",
+    "allow-book-export",
     "core:event:allow-listen",
     "core:event:allow-unlisten",
     "core:window:allow-destroy"

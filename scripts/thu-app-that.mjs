@@ -9,7 +9,8 @@
  * PDF lớn tạo bằng scripts/tao-pdf-thu.mjs (386 Trang).
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { crc32 } from 'node:zlib';
 import { basename, join, resolve } from 'node:path';
 import { addFile, addWord, check, files, finish, library, open, openDoc, sleep, temp } from './app-that.mjs';
@@ -287,6 +288,11 @@ try {
   check('viết tiếp rồi Xong: đọc được chữ và ảnh', await w.js(() => document.querySelector('iframe').contentDocument.body.textContent.includes('Chữ mới viết')));
 
   // Đóng app khi đang sửa: coi như bấm Xong, bản trước thành Bản cũ (US-38).
+  /** File này giống hệt một File gốc: tên File gốc là mã SHA-256 của nó. */
+  const hasOriginal = (path) => {
+    const hash = createHash('sha256').update(readFileSync(path)).digest('hex');
+    return existsSync(join(library, 'originals', hash.slice(0, 2), hash));
+  };
   const originals = () => readdirSync(join(library, 'originals'), { recursive: true }).length;
   const count = originals();
   await openRow('Cũ');
@@ -372,6 +378,24 @@ try {
   check('kéo dòng thứ ba lên đầu bằng chuột, đã ghi vào Thư viện', String(await titles()) === String(moved), [old, await titles()]);
   const stored = (await w.invoke('book_get', { book_id: now.value.book?.id ?? now.value.id })).value.sections[0].documents.map((d) => d.title);
   check('Rust giữ đúng thứ tự mới', String(stored) === String(moved), stored);
+
+  // Lấy ra (US-31, US-32). Hộp chọn chỗ của Windows không bấm từ đây được nên gọi thẳng command.
+  const out = join(temp, 'lấy ra');
+  mkdirSync(out);
+  const bookId = now.value.book?.id ?? now.value.id;
+  const sections = (await w.invoke('book_get', { book_id: bookId })).value.sections;
+  const picture = sections[0].documents.find((d) => d.title === 'Hình');
+  const saved = await w.invoke('document_save_original', { document_id: picture.id, path: join(out, 'Hình lưu ra.bin') });
+  check('Lưu file gốc: giống hệt một File gốc trong Thư viện', !saved.error && hasOriginal(join(out, 'Hình lưu ra.bin')), saved.error);
+  const exported = (await w.invoke('book_export', { book_id: bookId, folder: out })).value;
+  const total = sections.reduce((n, s) => n + s.documents.length, 0);
+  check('Xuất sách: đủ số Tài liệu, không cái nào hỏng', exported?.document_count === total && exported.damaged.length === 0, exported);
+  const first = join(exported.folder, `01 ${sections[0].title}`);
+  const names = readdirSync(first);
+  check('Xuất sách: đánh số đúng thứ tự Mục lục', names.length === sections[0].documents.length && names.every((n, i) => n.startsWith(`${String(i + 1).padStart(2, '0')} `)), names);
+  check('Xuất sách: từng file giống hệt File gốc', names.every((n) => hasOriginal(join(first, n))));
+  check('xuất lần nữa thì ra folder (2)', (await w.invoke('book_export', { book_id: bookId, folder: out })).value.folder.endsWith(' (2)'));
+  check('không xuất vào trong Thư viện', (await w.invoke('book_export', { book_id: bookId, folder: library })).error?.code === 'DIR_NOT_WRITABLE');
 
   // Thùng rác (US-28, US-29, US-30): xóa khi đang đọc, Khôi phục, rồi xóa hẳn thì File gốc mất khỏi đĩa.
   await press('Xong');

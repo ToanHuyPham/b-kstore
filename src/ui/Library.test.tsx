@@ -255,7 +255,7 @@ function fakeRust() {
     return b;
   };
 
-  return { st, addBook, trash };
+  return { st, addBook, trash, handlers };
 }
 
 const calls = (cmd: string) => invokeMock.mock.calls.filter((c) => c[0] === cmd).map((c) => c[1] as Args);
@@ -837,6 +837,59 @@ describe('Thư viện đang mở', () => {
       expect(parts).toEqual(['Mục Hai', 'Mục Một']);
       expect(screen.getByRole('region', { name: 'Mục Hai' }).textContent).toContain('Chưa có Tài liệu');
       expect(screen.getByRole('region', { name: 'Mục Một' }).textContent).toContain('1/2 đã đọc');
+    });
+  });
+
+  describe('Xuất sách (US-32)', () => {
+    const exportIt = async () => {
+      await click('Thao tác với Sách');
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Xuất sách…' }));
+    };
+    async function start(result: (a: Args) => unknown, docs: ReadStatus[] = ['done', 'unread']) {
+      const { st, handlers, addBook } = fakeRust();
+      const b = addBook('Học Docker', { docs });
+      handlers.folder_pick = () => 'E:\Ra';
+      handlers.book_export = result;
+      render(<App />);
+      await openBook('Học Docker');
+      return { st, handlers, b };
+    }
+
+    it('chọn nơi lưu, hiện tiến độ, xong thì báo folder; đang xuất thì không xuất thêm', async () => {
+      const { st, b } = await start(() => ({ folder: 'E:\Ra\Học Docker (2)', document_count: 2, damaged: [] }));
+      st.hold = 'book_export';
+      await exportIt();
+      expect((await screen.findByRole('status')).textContent).toBe('Đang xuất Học Docker: 0/2 file');
+      await click('Thao tác với Sách');
+      expect((await screen.findByRole<HTMLButtonElement>('menuitem', { name: 'Xuất sách…' })).disabled).toBe(true);
+      await act(async () => st.release());
+      await screen.findByText('Đã xuất 2 Tài liệu vào E:\Ra\Học Docker (2).');
+      expect(screen.queryByRole('status')).toBeNull();
+      expect(calls('book_export')).toEqual([{ book_id: b.id, folder: 'E:\Ra' }]);
+    });
+
+    it('bấm Hủy ở hộp chọn thư mục thì không làm gì', async () => {
+      const { handlers } = await start(() => null);
+      handlers.folder_pick = () => null;
+      await exportIt();
+      await vi.waitFor(() => expect(calls('folder_pick')).toHaveLength(1));
+      expect(calls('book_export')).toEqual([]);
+      expect(document.querySelector('.toast')).toBeNull();
+    });
+
+    it('File gốc hỏng thì ghi tên Tài liệu bị thiếu; không đủ chỗ thì báo lý do', async () => {
+      const { st } = await start(() => ({ folder: 'E:\Ra\Học Docker', document_count: 1, damaged: ['Volume'] }));
+      await exportIt();
+      await screen.findByText(/^Đã xuất 1 Tài liệu .* Thiếu Volume, vì File gốc bị hỏng\. Hãy khôi phục từ backup\.$/);
+      st.fail.book_export = { code: 'DISK_LOW', message: 'Không đủ chỗ. Cần 90 MB, còn 12 MB.', details: null };
+      await exportIt();
+      await screen.findByText('Không đủ chỗ. Cần 90 MB, còn 12 MB.');
+    });
+
+    it('Sách chưa có Tài liệu thì nút tắt', async () => {
+      await start(() => null, []);
+      await click('Thao tác với Sách');
+      expect((await screen.findByRole<HTMLButtonElement>('menuitem', { name: 'Xuất sách…' })).disabled).toBe(true);
     });
   });
 
