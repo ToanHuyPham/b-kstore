@@ -75,6 +75,7 @@ pub struct LastReadRow {
     pub kind: Option<String>,
     pub page_no: Option<i64>,
     pub page_count: Option<i64>,
+    pub time_ms: Option<i64>,
 }
 
 /// Tài liệu đang dùng của một Sách: cả Mục và Tài liệu đều không nằm trong Thùng rác.
@@ -332,7 +333,10 @@ pub fn trash_section(c: &Connection, section: &SectionRow, place: &str, days: u3
 /// Tài liệu đang dùng có `last_read_at` mới nhất, nếu đã từng đọc.
 pub fn last_read(c: &Connection, book_id: Option<i64>) -> rusqlite::Result<Option<LastReadRow>> {
     c.query_row(
-        "SELECT d.id, d.title, b.id, b.title, v.kind, r.page_no, v.page_count
+        // Bảng tính ở Đúng bố cục thì `page_no` là Trang của bản PDF, còn `page_count` vẫn là số sheet: bỏ cả hai.
+        "SELECT d.id, d.title, b.id, b.title, v.kind,
+                iif(v.kind = 'sheet' AND r.view_mode = 'layout', NULL, r.page_no),
+                iif(v.kind = 'sheet' AND r.view_mode = 'layout', NULL, v.page_count), r.time_ms
          FROM reading_states r JOIN documents d ON d.id = r.document_id
          JOIN sections s ON s.id = d.section_id JOIN books b ON b.id = s.book_id
          LEFT JOIN revisions v ON v.document_id = d.id AND v.trash_id IS NULL
@@ -348,6 +352,7 @@ pub fn last_read(c: &Connection, book_id: Option<i64>) -> rusqlite::Result<Optio
                 kind: r.get(4)?,
                 page_no: r.get(5)?,
                 page_count: r.get(6)?,
+                time_ms: r.get(7)?,
             })
         },
     )

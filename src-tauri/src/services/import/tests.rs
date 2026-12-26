@@ -933,3 +933,48 @@ fn bo_hay_hong_giua_chung_thi_khong_de_lai_ban_doc() {
     f.restart();
     assert_eq!(files::view_ids(&f.library_dir()), [kept]);
 }
+
+// US-10, US-45: âm thanh, video
+
+const MP4: &[u8] = include_bytes!("../../../mau/mau.mp4");
+const MP3: &[u8] = &[0xFF, 0xFB, 0x90, 0x64, 0, 0, 0, 0];
+
+#[test]
+fn mp3_mp4_nhan_duoc_va_doc_dung_kieu() {
+    let mut f = Fixture::new();
+    f.add("Bai nghe.mp3", MP3);
+    f.add("Bai giang.MP4", MP4);
+    let kind = |f: &Fixture, id: i64| -> String {
+        f.lib.db.conn().query_row("SELECT kind FROM revisions WHERE id = ?1", [id], |r| r.get(0)).unwrap()
+    };
+    assert_eq!((kind(&f, 1).as_str(), kind(&f, 2).as_str()), ("audio", "video"));
+    assert_eq!(f.lib.original_file(1).unwrap().unwrap().1, "audio/mpeg");
+    assert_eq!(f.lib.original_file(2).unwrap().unwrap().1, "video/mp4");
+}
+
+#[test]
+fn mp3_mp4_sai_loai_thi_bao_theo_duoi() {
+    let mut f = Fixture::new();
+    for (name, bytes, expected) in [("a.mp3", MP4, "MP3"), ("a.mp4", MP3, "MP4"), ("b.mp3", PDF, "MP3")] {
+        assert!(matches!(f.rejected(name, bytes), Error::FileTypeMismatch { expected: e } if e == expected), "{name}");
+    }
+}
+
+#[test]
+fn am_thanh_video_co_gioi_han_co_rieng() {
+    let mut f = Fixture::new();
+    f.sql("INSERT INTO settings (key, value) VALUES ('max_file_mb', '1'), ('max_media_mb', '2')");
+    let of = |mb: usize| [MP3, &vec![0; mb * 1024 * 1024]].concat();
+    f.add("vua.mp3", &of(1));
+    assert!(matches!(f.rejected("lon.mp3", &of(2)), Error::FileTooLarge { size_mb: 3, max_mb: 2 }));
+}
+
+#[test]
+fn webview_khong_phat_duoc_thi_bo_file_va_bao() {
+    let mut f = Fixture::new();
+    let item = f.begin(&[f.file("la.mp4", MP4)]).pop().unwrap();
+    let id = item.item_id.unwrap();
+    let result = f.lib.import_commit(&id, false, None, Some(ConvertFailure::Unsupported));
+    assert!(matches!(result, Err(Error::MediaUnsupported)));
+    assert!(matches!(f.lib.import_commit(&id, false, None, None), Err(Error::ImportItemInvalid(_))));
+}

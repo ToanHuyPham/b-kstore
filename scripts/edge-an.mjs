@@ -19,7 +19,7 @@ if (!existsSync(join(DIST, 'index.html'))) throw new Error('Chưa có dist/, hã
 /** Chạy trong trang trước mọi script: thay cầu nối của Tauri bằng Rust giả giữ dữ liệu ở sessionStorage. */
 function fakeTauri(docs) {
   if (window !== window.top) return;
-  const load = () => JSON.parse(sessionStorage.st ?? 'null') ?? { settings: { books_sort: 'recent', theme: 'light', font_size: 18, pdf_zoom: 'fit-page' }, pos: {}, status: {}, calls: [] };
+  const load = () => JSON.parse(sessionStorage.st ?? 'null') ?? { settings: { books_sort: 'recent', theme: 'light', font_size: 18, pdf_zoom: 'fit-page', play_rate: 1 }, pos: {}, status: {}, calls: [] };
   const save = (st) => (sessionStorage.st = JSON.stringify(st));
   const book = (st) => ({
     id: 1, title: 'Học Docker', description: '', cover_hash: null, cover_color: '#1F4E79', tags: [], document_count: docs.length, done_count: 0,

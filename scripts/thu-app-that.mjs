@@ -13,6 +13,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { crc32 } from 'node:zlib';
 import { basename, join, resolve } from 'node:path';
+import { silentMp3, tryPlay, unknownCodec } from './mau-am-thanh.mjs';
 
 const EXE = resolve(process.argv[2] ?? '');
 const BIG = process.argv[3] ? resolve(process.argv[3]) : null;
@@ -270,6 +271,20 @@ try {
   check('PowerPoint: thêm được, có bản PDF do Office tạo', !slides.error, slides.error);
   const oldWord = await addFile(w, section, join(OFFICE, 'word.doc'), { page_count: 1, texts: [] }, true);
   check('.doc: thêm được, có bản PDF do Office tạo', !oldWord.error, oldWord.error);
+  // MP3 60 MB, để biết trình phát đọc từng đoạn qua bookdoc:// thật; MP4 H.264; MP4 kiểu nén lạ.
+  const mp4 = readFileSync(join(SAMPLES, 'mau.mp4'));
+  writeFileSync(join(files, 'Bài nghe.mp3'), silentMp3(3750));
+  writeFileSync(join(files, 'Bài giảng.mp4'), mp4);
+  writeFileSync(join(files, 'Kiểu lạ.mp4'), unknownCodec(mp4));
+  const player = readdirSync(join(import.meta.dirname, '../dist/assets')).find((f) => /^media-.*\.js$/.test(f));
+  for (const [name, kind, want] of [['Bài nghe.mp3', 'audio', 'ok'], ['Bài giảng.mp4', 'video', 'ok'], ['Kiểu lạ.mp4', 'video', 'unsupported']]) {
+    const begin = await w.invoke('import_begin', { target: { section_id: section }, paths: [join(files, name)] });
+    const item = begin.value.items[0];
+    const tried = await w.js(tryPlay, player, `http://bookdoc.localhost/import/${item.item_id}`, kind);
+    check(`${name}: WebView2 thử phát trước khi ghi`, item.kind === kind && tried === want, [item, tried]);
+    const r = await w.invoke('import_commit', { item_id: item.item_id, allow_duplicate: false, converted: null, failure: want === 'ok' ? null : want });
+    check(want === 'ok' ? `thêm ${name}` : `${name} bị từ chối`, want === 'ok' ? !r.error : r.error?.code === 'MEDIA_UNSUPPORTED', r);
+  }
   const locked = await addFile(w, section, join(SAMPLES, 'mat-khau.xlsx'));
   check('.xlsx có password bị từ chối', locked.error?.code === 'FILE_PASSWORD', locked);
   check('File gốc nằm trong originals/', readdirSync(join(library, 'originals'), { recursive: true }).length >= 3);
@@ -347,6 +362,27 @@ try {
   await openRow('powerpoint');
   await w.until('slide', () => document.querySelector('.pdf-page')?.textContent.includes('Quyển sách mẫu PowerPoint'));
   check('PowerPoint: hiện slide, ô "Slide 1/1"', await w.js(() => document.querySelector('.page-box').textContent === 'Slide/1'));
+
+  await openRow('Bài nghe');
+  await w.until('MP3', () => document.querySelector('audio')?.readyState >= 2);
+  const sound = await w.js(async () => {
+    const a = document.querySelector('audio');
+    const long = a.duration;
+    a.currentTime = 3600;
+    await new Promise((r) => (a.onseeked = r));
+    a.muted = true;
+    await a.play();
+    await new Promise((r) => setTimeout(r, 1500));
+    a.pause();
+    return { long, at: a.currentTime };
+  });
+  check('MP3 60 MB: tua tới phút 60 rồi phát được trên WebView2', Math.abs(sound.long - 3750) < 10 && sound.at > 3600.5, sound);
+  await openRow('Bài giảng');
+  await w.until('MP4', () => document.querySelector('video')?.readyState >= 2 && document.querySelector('video').videoWidth === 320);
+  check('MP4 hiện hình trên WebView2', true);
+  await openRow('Bài nghe');
+  await w.until('về đúng giây', () => document.querySelector('audio')?.currentTime > 3600);
+  check('mở lại MP3 thì đứng ở giây đang dở, không tự phát', await w.js(() => document.querySelector('audio').paused));
 
   await openRow('Truyện');
   await w.until('EPUB', () => document.querySelector('iframe')?.contentDocument?.body?.textContent.includes('Chữ chương hai') && document.querySelector('iframe').contentDocument.querySelector('img')?.naturalWidth === 40);

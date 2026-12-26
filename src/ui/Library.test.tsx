@@ -86,10 +86,10 @@ function fakeRust() {
     app_state: () => ({ screen: 'home', library_path: 'C:\\Users\\u\\BookStore' }),
     window_backdrop: () => 'mica',
     home_get: () => ({ continue_reading: st.continueReading }),
-    settings_get: () => ({ books_sort: st.sort, theme: 'system', font_size: 18, pdf_zoom: 'fit-page' }),
+    settings_get: () => ({ books_sort: st.sort, theme: 'system', font_size: 18, pdf_zoom: 'fit-page', play_rate: 1 }),
     settings_update: (a) => {
       st.sort = (a.changes as { books_sort: BooksSort }).books_sort;
-      return { books_sort: st.sort, theme: 'system', font_size: 18, pdf_zoom: 'fit-page' };
+      return { books_sort: st.sort, theme: 'system', font_size: 18, pdf_zoom: 'fit-page', play_rate: 1 };
     },
     books_list: (a) => {
       const list = st.books.filter((b) => a.tag_id === null || b.tags.includes(a.tag_id as number)).map(summary);
@@ -269,6 +269,7 @@ describe('Thư viện đang mở', () => {
         kind: 'pdf',
         page_no: 23,
         page_count: 60,
+        time_ms: null,
       };
       render(<App />);
       const card = await screen.findByRole('region', { name: 'Đọc tiếp' });

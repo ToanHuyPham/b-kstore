@@ -44,6 +44,7 @@ pub enum ErrorCode {
     FilePassword,
     FileCorrupt,
     FileDrm,
+    MediaUnsupported,
     OfficeRequired,
     OfficeFailed,
     ZipContentInvalid,
@@ -260,6 +261,10 @@ impl From<services::Error> for ApiError {
             E::FileEmpty => plain(C::FileEmpty, "File không có nội dung."),
             E::FilePassword => plain(C::FilePassword, "File này có password. Hãy bỏ password rồi thêm lại."),
             E::FileDrm => plain(C::FileDrm, "File EPUB này có khóa bản quyền, app không mở được."),
+            E::MediaUnsupported => plain(
+                C::MediaUnsupported,
+                "App không phát được file này. Hãy đổi sang MP4 (H.264) hoặc MP3.",
+            ),
             E::OfficeRequired { app, ext } => {
                 plain(C::OfficeRequired, &format!("Cần cài {} trên máy này để thêm file .{ext}.", app_name(app)))
             }
@@ -299,6 +304,7 @@ impl From<services::Error> for ApiError {
             E::PositionInvalid => plain(C::ValidationError, "Chỗ đang đọc không hợp lệ."),
             E::LinkBlocked => plain(C::LinkBlocked, "Link này không mở được."),
             E::FontSizeInvalid => plain(C::ValidationError, "Cỡ chữ phải là 14, 16, 18, 20 hoặc 24."),
+            E::PlayRateInvalid => plain(C::ValidationError, "Tốc độ phát phải là 0,75; 1; 1,25; 1,5 hoặc 2."),
             E::PdfZoomInvalid => plain(C::ValidationError, "Cỡ PDF phải từ 50% đến 300%."),
             E::ConvertedInvalid(reason) => ApiError {
                 code: C::ValidationError,
@@ -405,6 +411,11 @@ mod tests {
             (E::FileTooLarge { size_mb: 312, max_mb: 300 }, "FILE_TOO_LARGE", "File nặng 312 MB, tối đa 300 MB."),
             (E::FileEmpty, "FILE_EMPTY", "File không có nội dung."),
             (E::FilePassword, "FILE_PASSWORD", "File này có password. Hãy bỏ password rồi thêm lại."),
+            (
+                E::MediaUnsupported,
+                "MEDIA_UNSUPPORTED",
+                "App không phát được file này. Hãy đổi sang MP4 (H.264) hoặc MP3.",
+            ),
             (E::FileDrm, "FILE_DRM", "File EPUB này có khóa bản quyền, app không mở được."),
             (
                 E::OfficeRequired { app: OfficeApp::PowerPoint, ext: "pptx" },

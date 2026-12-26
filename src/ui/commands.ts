@@ -74,6 +74,8 @@ export type ContinueReading = {
   /** Trang đang đọc của PDF, slide, hay thứ tự sheet của bảng tính. */
   page_no: number | null;
   page_count: number | null;
+  /** Mili giây đang dở của âm thanh, video. */
+  time_ms: number | null;
 };
 export type HomeInfo = { continue_reading: ContinueReading | null };
 export type BooksSort = 'recent' | 'title';
@@ -83,7 +85,9 @@ export type PdfZoom = 'fit-page' | number;
 export type Theme = 'light' | 'dark' | 'system';
 /** 5 mức cỡ chữ khi đọc (US-22). */
 export const FONT_SIZES = [14, 16, 18, 20, 24] as const;
-export type Settings = { books_sort: BooksSort; theme: Theme; font_size: number; pdf_zoom: PdfZoom };
+export type Settings = { books_sort: BooksSort; theme: Theme; font_size: number; pdf_zoom: PdfZoom; play_rate: number };
+/** Các tốc độ phát âm thanh, video (US-45). */
+export const PLAY_RATES = [0.75, 1, 1.25, 1.5, 2] as const;
 /** Tên, mô tả, Nhãn như trong hộp Tạo Sách hay Sửa Sách. */
 export type BookInput = { title: string; description: string; tags: string[] };
 
@@ -131,7 +135,7 @@ export type PdfText = { page_count: number; texts: { page_no: number; body: stri
 /** Thứ giao diện đọc ra từ file đang thêm: chữ của PDF, hoặc HTML của .docx do mammoth.js đổi. */
 export type Converted = PdfText | { html: string };
 /** pdf.js hay mammoth.js không mở được file: có password, hoặc hỏng. */
-export type ConvertFailure = 'password' | 'corrupt';
+export type ConvertFailure = 'password' | 'corrupt' | 'unsupported';
 export type ImportedDocument = {
   id: number;
   title: string;

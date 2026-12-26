@@ -50,6 +50,12 @@ vi.mock('../convert/word', () => ({
 }));
 /** Địa chỉ pdf.js giả đã đọc. */
 const read: string[] = [];
+/** WebView2 giả: file tên có "la" thì không phát được. */
+vi.mock('../convert/media', () => ({
+  checkMedia: async (url: string) => {
+    if (pdfNames.get(url.split('/').pop()!)?.includes('la')) throw { reason: 'unsupported' };
+  },
+}));
 const pdfNames = new Map<string, string>();
 
 type Args = Record<string, unknown>;
@@ -57,7 +63,7 @@ type Doc = { id: number; title: string; kind: DocKind; page_count: number | null
 
 /** Ảnh thiếu Rust giả báo, theo tên file. */
 const MISSING: Record<string, string[]> = { 'thiếu 3': ['images/so-do.png', 'b.png', 'c.png'], 'thiếu 1': ['a b.png'] };
-const KINDS: Record<string, DocKind> = { pdf: 'pdf', md: 'md', txt: 'txt', png: 'image', svg: 'image', docx: 'word', doc: 'word', pptx: 'slide', xlsx: 'sheet' };
+const KINDS: Record<string, DocKind> = { pdf: 'pdf', md: 'md', txt: 'txt', png: 'image', svg: 'image', docx: 'word', doc: 'word', pptx: 'slide', xlsx: 'sheet', mp3: 'audio', mp4: 'video' };
 
 /**
  * Rust giả: một Sách "Học Docker". File tên có "exe" bị từ chối, "trung" là file đã có,
@@ -94,7 +100,7 @@ function fakeRust(sectionTitles = ['Nội dung']) {
     app_state: () => ({ screen: 'home', library_path: 'C:\\Users\\u\\BookStore' }),
     window_backdrop: () => 'mica',
     home_get: () => ({ continue_reading: null }),
-    settings_get: () => ({ books_sort: 'recent', theme: 'system', font_size: 18, pdf_zoom: 'fit-page' }),
+    settings_get: () => ({ books_sort: 'recent', theme: 'system', font_size: 18, pdf_zoom: 'fit-page', play_rate: 1 }),
     books_list: () => {
       const { sections: _, ...summary } = detail();
       return [summary];
@@ -115,7 +121,7 @@ function fakeRust(sectionTitles = ['Nội dung']) {
       const trung = name.includes('trung');
       const rac = name.includes('rac');
       st.pending.set(itemId, { name, sectionId, dup: trung || rac });
-      if (ext === 'pdf' || ext === 'docx') pdfNames.set(itemId, name);
+      if (['pdf', 'docx', 'mp3', 'mp4'].includes(ext)) pdfNames.set(itemId, name);
       const item: ImportItem = {
         item_id: itemId,
         file_name: name,
@@ -138,6 +144,9 @@ function fakeRust(sectionTitles = ['Nội dung']) {
       st.pending.delete(a.item_id as string);
       if (a.failure === 'password') {
         throw { code: 'FILE_PASSWORD', message: 'File này có password. Hãy bỏ password rồi thêm lại.', details: null };
+      }
+      if (a.failure === 'unsupported') {
+        throw { code: 'MEDIA_UNSUPPORTED', message: 'App không phát được file này. Hãy đổi sang MP4 (H.264) hoặc MP3.', details: null };
       }
       if (a.failure) throw { code: 'FILE_CORRUPT', message: 'Không mở được file, có thể file đã hỏng.', details: null };
       if (p.dup && !a.allow_duplicate) throw { code: 'DUPLICATE_FILE', message: 'trùng', details: null };
@@ -223,6 +232,15 @@ describe('Thêm file', () => {
       await vi.waitFor(() => expect(calls('import_commit')).toHaveLength(2));
       expect(calls('import_commit').map((a) => [a.converted, a.failure])).toEqual([[{ html: '<p>Docker</p>' }, null], [null, 'corrupt']]);
       expect(await screen.findByText(/có thể file đã hỏng/)).toBeTruthy();
+    });
+
+    it('MP3, MP4: thử phát trước, WebView2 không phát được thì không thêm (US-10)', async () => {
+      const st = fakeRust();
+      await openBook();
+      await addFiles(['D:\\Tai\\bai nghe.mp3', 'D:\\Tai\\kieu la.mp4'], st);
+      await done('Đã thêm 1 file. 1 file không thêm được.');
+      expect((await tray()).textContent).toContain('App không phát được file này. Hãy đổi sang MP4 (H.264) hoặc MP3.');
+      await vi.waitFor(() => expect(docRows('Nội dung')).toEqual(['bai ngheÂm thanh']));
     });
 
     it('PowerPoint và .doc: Office tạo PDF, chữ lấy từ bản đó; chuyển lỗi thì không thêm, file khác vẫn chạy (US-46)', async () => {

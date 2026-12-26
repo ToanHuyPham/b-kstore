@@ -1,7 +1,7 @@
 /**
  * Một lượt Thêm file (US-09, US-10, US-11, US-13): chạy từng file một, file lỗi không kéo theo file khác.
  * Mỗi file: `import_begin` (Rust kiểm, chép vào tmp/), PDF thì pdf.js đọc số Trang và chữ, Word thì mammoth.js đổi sang HTML,
- * file Office thì nhờ Office tạo bản PDF (US-46), rồi `import_commit`.
+ * MP3, MP4 thì thử mở bằng trình phát của WebView2, file Office thì nhờ Office tạo bản PDF (US-46), rồi `import_commit`.
  * Gặp file trùng thì dừng chờ người dùng chọn Vẫn thêm hay Bỏ qua, để thứ tự trong Mục giữ đúng thứ tự tên.
  */
 import type { ApiError } from './api';
@@ -41,6 +41,13 @@ async function readPdf(url: string): Promise<Converted> {
 async function readDocx(url: string): Promise<Converted> {
   const { readWord } = await import('../convert/word');
   return readWord(url);
+}
+
+/** Không đổi gì, chỉ thử xem WebView2 có phát được không. */
+async function tryMedia(url: string, kind: 'audio' | 'video'): Promise<null> {
+  const { checkMedia } = await import('../convert/media');
+  await checkMedia(url, kind);
+  return null;
 }
 
 const OFFICE_APP: Partial<Record<DocKind, string>> = { word: 'Word', sheet: 'Excel', slide: 'PowerPoint' };
@@ -121,12 +128,13 @@ export class ImportRun {
       }
       let converted: Converted | null = null;
       let failure: ConvertFailure | null = null;
-      const read = async (reader: (url: string) => Promise<Converted>, url: string) => {
+      const read = async (reader: (url: string) => Promise<Converted | null>, url: string) => {
         try {
           converted = await reader(url);
         } catch (e) {
-          // PdfUnreadable cho biết lý do; lỗi khác cũng coi như không mở được file.
-          failure = (e as { reason?: unknown }).reason === 'password' ? 'password' : 'corrupt';
+          // PdfUnreadable, checkMedia cho biết lý do; lỗi khác cũng coi như không mở được file.
+          const { reason } = e as { reason?: unknown };
+          failure = reason === 'password' || reason === 'unsupported' ? reason : 'corrupt';
         }
       };
       // PowerPoint và .doc chỉ đọc bằng bản PDF, nên số Trang và chữ lấy từ bản đó.
@@ -137,6 +145,11 @@ export class ImportRun {
       } else if (item.kind === 'word' && !onlyLayout) {
         this.row(r, 'run', 'Đang đọc Word…');
         await read(readDocx, importUrl(itemId));
+      }
+      if (item.kind === 'audio' || item.kind === 'video') {
+        const kind = item.kind;
+        this.row(r, 'run', 'Đang thử phát…');
+        await read((url) => tryMedia(url, kind), importUrl(itemId));
       }
       const app = item.kind && OFFICE_APP[item.kind];
       let note = '';

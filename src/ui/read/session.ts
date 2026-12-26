@@ -3,6 +3,8 @@ import { readingSave, readingSetStatus, type Position, type ReadStatus } from '.
 
 /** Ngừng cuộn bấy lâu thì ghi Chỗ đang đọc. Spec cho chậm nhất 2 giây. */
 const SAVE_AFTER_MS = 1000;
+/** Nghe hay cuộn liên tục thì cứ bấy lâu ghi một lần, để app tắt ngang cũng không mất chỗ. */
+const SAVE_AT_LEAST_MS = 5000;
 /** Ở cuối Tài liệu đủ bấy lâu thì thành Đã đọc (US-20). */
 const DONE_AFTER_MS = 3000;
 
@@ -14,6 +16,8 @@ export class ReadingSession {
   private readonly hooks: Hooks;
   private status: ReadStatus;
   private pending: Position | null = null;
+  /** Lúc có vị trí đầu tiên chưa ghi. */
+  private waitingSince = 0;
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
   private doneTimer: ReturnType<typeof setTimeout> | undefined;
   /** Người dùng vừa tự đổi Trạng thái đọc: lần mở này thôi tự đổi. */
@@ -25,11 +29,13 @@ export class ReadingSession {
     this.hooks = hooks;
   }
 
-  /** Người dùng vừa cuộn tới `position`. */
+  /** Người dùng vừa cuộn, hay bài nghe vừa chạy tới `position`. */
   moved(position: Position) {
+    if (!this.pending) this.waitingSince = Date.now();
     this.pending = position;
     clearTimeout(this.saveTimer);
-    this.saveTimer = setTimeout(() => void this.flush(), SAVE_AFTER_MS);
+    const left = SAVE_AT_LEAST_MS - (Date.now() - this.waitingSince);
+    this.saveTimer = setTimeout(() => void this.flush(), Math.max(0, Math.min(SAVE_AFTER_MS, left)));
   }
 
   /** Đang ở cuối Tài liệu hay không. Rời cuối trước 3 giây thì tính lại từ đầu. */

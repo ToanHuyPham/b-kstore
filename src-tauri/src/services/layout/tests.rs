@@ -199,6 +199,10 @@ fn bang_tinh_doi_che_do_thi_quen_cho_cu_vi_sheet_khac_trang() {
     assert_eq!(f.lib.open_document(id).unwrap().position, at, "chọn lại đúng chế độ đang dùng thì không mất gì");
     f.lib.set_view_mode(id, ViewMode::Layout).unwrap();
     assert_eq!(f.lib.open_document(id).unwrap().position, Position::default());
+    // Nút Đọc tiếp không được ghi "Sheet 7/3" từ số Trang của bản PDF.
+    f.lib.save_reading(id, Some(Position { page_no: Some(7), ..Default::default() }), false).unwrap();
+    let next = f.lib.home().unwrap().continue_reading.unwrap();
+    assert_eq!((next.page_no, next.page_count), (None, None));
 }
 
 #[test]

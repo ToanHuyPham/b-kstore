@@ -14,8 +14,8 @@ use serde::{Deserialize, Serialize};
 use super::books::{MAX_TITLE, ReadStatus};
 use super::archive::{Archive, Limits};
 use super::bundle::Bundle;
-use super::settings::{self, MAX_FILE_MB, MAX_FILES_PER_IMPORT, MAX_SHEET_ROWS, MAX_ZIP_ENTRIES, MIN_FREE_GB};
-use super::{Error, Library, epub, layout, sheet, text, view};
+use super::settings::{self, MAX_FILE_MB, MAX_FILES_PER_IMPORT, MAX_MEDIA_MB, MAX_SHEET_ROWS, MAX_ZIP_ENTRIES, MIN_FREE_GB};
+use super::{Error, Library, epub, layout, media, sheet, text, view};
 use crate::files::{self, CopyError};
 use crate::platform::{DiskSpace, OfficeFormat, Region};
 use crate::store::import::{self as sql, FoundIn, NewRevision, TextPart};
@@ -24,7 +24,7 @@ use crate::store::{Tx, books as books_sql};
 /// Đuôi file Thêm file nhận ở bản này. Loại khác thêm ở ticket đọc của loại đó.
 pub const ACCEPTED_EXTENSIONS: &[&str] = &[
     "pdf", "docx", "doc", "xlsx", "xls", "csv", "pptx", "ppt", "epub", "md", "txt", "html", "htm", "zip", "png", "jpg", "jpeg",
-    "webp", "gif", "svg",
+    "webp", "gif", "svg", "mp3", "mp4",
 ];
 
 /// Loại file của một bản, như cột `revisions.kind`.
@@ -42,6 +42,8 @@ pub enum Kind {
     Html,
     Txt,
     Image,
+    Audio,
+    Video,
 }
 
 impl Kind {
@@ -56,6 +58,8 @@ impl Kind {
             Kind::Html => "html",
             Kind::Txt => "txt",
             Kind::Image => "image",
+            Kind::Audio => "audio",
+            Kind::Video => "video",
         }
     }
 
@@ -63,6 +67,9 @@ impl Kind {
         match ext {
             "pdf" => Some(Kind::Pdf),
             "docx" | "doc" => Some(Kind::Word),
+            "mp3" => Some(Kind::Audio),
+            // .mp4 chỉ có tiếng thì đổi thành Audio sau khi chép xong.
+            "mp4" => Some(Kind::Video),
             "pptx" | "ppt" => Some(Kind::Slide),
             "xlsx" | "xls" | "csv" => Some(Kind::Sheet),
             "epub" => Some(Kind::Epub),
@@ -87,6 +94,7 @@ pub struct StagePlan {
     section_id: i64,
     max_bytes: u64,
     max_zip_entries: usize,
+    max_media_bytes: u64,
     min_free_bytes: u64,
     min_free_gb: u64,
     max_sheet_rows: u32,
@@ -208,6 +216,8 @@ pub struct ConvertedText {
 pub enum ConvertFailure {
     Password,
     Corrupt,
+    /// WebView2 không phát được âm thanh hay video này.
+    Unsupported,
 }
 
 /// Tài liệu vừa thêm.
@@ -245,6 +255,7 @@ impl Library {
             library_dir: self.path.clone(),
             section_id: target.section_id,
             max_bytes: settings::read(c, MAX_FILE_MB)? * MIB,
+            max_media_bytes: settings::read(c, MAX_MEDIA_MB)? * MIB,
             max_zip_entries: settings::read(c, MAX_ZIP_ENTRIES)?,
             min_free_bytes: min_free_gb * GIB,
             min_free_gb,
@@ -332,6 +343,7 @@ impl Library {
             return Err(match f {
                 ConvertFailure::Password => Error::FilePassword,
                 ConvertFailure::Corrupt => Error::FileCorrupt,
+                ConvertFailure::Unsupported => Error::MediaUnsupported,
             });
         }
         if p.duplicate && !allow_duplicate {
@@ -430,6 +442,7 @@ impl Library {
         let mime = match p.kind {
             _ if p.is_zip => "application/zip",
             Kind::Image => image_mime(&files::read_range(&p.tmp, 0, 512).ok()?),
+            Kind::Audio | Kind::Video => media::mime(&files::read_range(&p.tmp, 0, 512).ok()?),
             kind => kind_mime(kind),
         };
         Some((p.tmp.clone(), mime))
@@ -448,6 +461,7 @@ impl Library {
             "html" => kind_mime(Kind::Html),
             "txt" => kind_mime(Kind::Txt),
             "image" => image_mime(&files::read_range(&path, 0, 512).unwrap_or_default()),
+            "audio" | "video" => media::mime(&files::read_range(&path, 0, 512).unwrap_or_default()),
             _ => "application/octet-stream",
         };
         Ok(Some((path, mime)))
@@ -508,8 +522,9 @@ fn stage_file(plan: &StagePlan, path: &Path) -> Result<StagedFile, Error> {
     if size == 0 {
         return Err(Error::FileEmpty);
     }
-    if size > plan.max_bytes {
-        return Err(Error::FileTooLarge { size_mb: size.div_ceil(MIB), max_mb: plan.max_bytes / MIB });
+    let max = if matches!(kind, Some(Kind::Audio | Kind::Video)) { plan.max_media_bytes } else { plan.max_bytes };
+    if size > max {
+        return Err(Error::FileTooLarge { size_mb: size.div_ceil(MIB), max_mb: max / MIB });
     }
     // Không đọc được chỗ trống thì vẫn thêm; chép lỗi vì đầy đĩa thì báo lỗi ghi.
     if let Ok(free) = plan.disk.free_bytes(&plan.library_dir)
@@ -538,6 +553,7 @@ fn stage_file(plan: &StagePlan, path: &Path) -> Result<StagedFile, Error> {
         return Err(discard(Error::FileEmpty));
     }
     let kind = match kind {
+        Some(Kind::Video) => media::mp4_kind(&copied.path).map_err(discard)?,
         Some(kind) => kind,
         None => check_zip(&copied.path, plan).map_err(discard)?,
     };
@@ -664,6 +680,8 @@ fn expected_name(kind: Kind, ext: &str) -> &'static str {
         (Kind::Txt, _) => "file chữ",
         (Kind::Image, "svg") => "ảnh SVG",
         (Kind::Image, _) => "ảnh",
+        (Kind::Audio, _) => "MP3",
+        (Kind::Video, _) => "MP4",
     }
 }
 
@@ -674,6 +692,8 @@ fn check_head(kind: Kind, ext: &str, head: &[u8]) -> Result<(), Error> {
         (Kind::Pdf, _) => head[..head.len().min(1024)].windows(5).any(|w| w == b"%PDF-"),
         (Kind::Image, "svg") => true,
         (Kind::Image, _) => raster_mime(head).is_some(),
+        (Kind::Audio, _) => media::is_mp3(head),
+        (Kind::Video, _) => media::is_mp4(head),
         (Kind::Word, "doc") | (Kind::Slide, "ppt") => head.starts_with(OLE),
         (Kind::Word | Kind::Slide, _) | (Kind::Sheet, "xlsx") => head.starts_with(b"PK\x03\x04") || head.starts_with(OLE),
         (Kind::Sheet, "xls") => head.starts_with(OLE),
@@ -757,7 +777,7 @@ fn kind_mime(kind: Kind) -> &'static str {
         Kind::Txt => "text/plain; charset=utf-8",
         // File lạ: để trình duyệt không bao giờ coi đây là một trang web. Bản đọc đi qua bookdoc://view/.
         Kind::Html => "text/plain; charset=utf-8",
-        Kind::Word | Kind::Sheet | Kind::Slide | Kind::Epub | Kind::Image => "application/octet-stream",
+        Kind::Word | Kind::Sheet | Kind::Slide | Kind::Epub | Kind::Image | Kind::Audio | Kind::Video => "application/octet-stream",
     }
 }
 

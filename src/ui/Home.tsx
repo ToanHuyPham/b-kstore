@@ -14,6 +14,7 @@ import {
 } from './commands';
 import { Cover } from './Cover';
 import { Icon } from './icons';
+import { clock } from './text';
 
 type Props = {
   /** Đổi mỗi khi Sách hay Nhãn vừa đổi, để đọc lại. */
@@ -95,6 +96,7 @@ export function Home({ version, onOpenBook, onRead, onCreateBook, onManageTags }
                 {next.kind === 'slide' ? 'Slide' : next.kind === 'sheet' ? 'Sheet' : 'Trang'} {next.page_no ?? 1}/{next.page_count}
               </small>
             )}
+            {!!next.time_ms && <small>Đang ở {clock(next.time_ms)}</small>}
           </div>
           <button type="button" className="primary" onClick={() => onRead(next.book_id, next.document_id)}>
             Đọc tiếp

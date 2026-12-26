@@ -40,7 +40,7 @@ type Open =
   | { kind: 'settings' };
 
 /** Dùng khi chưa đọc được cài đặt, giống mặc định của Rust. */
-const DEFAULT_SETTINGS: Settings = { books_sort: 'recent', theme: 'system', font_size: 18, pdf_zoom: 'fit-page' };
+const DEFAULT_SETTINGS: Settings = { books_sort: 'recent', theme: 'system', font_size: 18, pdf_zoom: 'fit-page', play_rate: 1 };
 
 /** Thư viện đang mở: cột trái có danh sách Sách, cột giữa là màn hình chính, Sách, Sắp xếp Mục lục hoặc Đọc. */
 export function Library() {

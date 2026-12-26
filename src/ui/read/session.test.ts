@@ -43,3 +43,15 @@ it('về Chưa đọc thì bỏ vị trí còn chờ', async () => {
   await vi.advanceTimersByTimeAsync(5000);
   expect(saved()).toEqual([]);
 });
+
+it('nghe hay cuộn liên tục thì vẫn ghi vài giây một lần', async () => {
+  const s = session();
+  for (let i = 1; i <= 48; i++) {
+    s.moved({ time_ms: i * 250 });
+    await vi.advanceTimersByTimeAsync(250);
+  }
+  // 12 giây nghe liền.
+  expect(saved().length).toBe(2);
+  await s.close();
+  expect(saved().at(-1)).toEqual({ time_ms: 12_000 });
+});

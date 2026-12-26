@@ -54,13 +54,17 @@ impl PdfZoom {
     }
 }
 
+/// Các tốc độ phát âm thanh, video (US-45).
+pub const PLAY_RATES: [f64; 5] = [0.75, 1.0, 1.25, 1.5, 2.0];
+
 /// Các cài đặt giao diện đổi được. Ticket sau thêm `backup_folder`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Settings {
     pub books_sort: BooksSort,
     pub theme: Theme,
     pub font_size: u8,
     pub pdf_zoom: PdfZoom,
+    pub play_rate: f64,
 }
 
 /// Những cài đặt muốn đổi. Key lạ thì báo lỗi dạng dữ liệu, không lưu.
@@ -71,6 +75,7 @@ pub struct SettingsChange {
     pub theme: Option<Theme>,
     pub font_size: Option<u8>,
     pub pdf_zoom: Option<PdfZoom>,
+    pub play_rate: Option<f64>,
 }
 
 /// Số ngày một thứ nằm trong Thùng rác.
@@ -81,6 +86,8 @@ pub(super) const MAX_COVER_MB: (&str, u64) = ("max_cover_mb", 10);
 pub(super) const MAX_FILES_PER_IMPORT: (&str, usize) = ("max_files_per_import", 100);
 /// File thêm vào tối đa bao nhiêu MB, trừ âm thanh và video (US-10).
 pub(super) const MAX_FILE_MB: (&str, u64) = ("max_file_mb", 300);
+/// Âm thanh, video tối đa bao nhiêu MB (US-10).
+pub(super) const MAX_MEDIA_MB: (&str, u64) = ("max_media_mb", 2048);
 /// File .zip chứa tối đa bao nhiêu file (US-12).
 pub(super) const MAX_ZIP_ENTRIES: (&str, usize) = ("max_zip_entries", 500);
 /// Mỗi sheet hiện tối đa bao nhiêu dòng (US-42).
@@ -93,6 +100,7 @@ const BOOKS_SORT: &str = "books_sort";
 const THEME: &str = "theme";
 const FONT_SIZE: (&str, u8) = ("font_size", 18);
 const PDF_ZOOM: (&str, PdfZoom) = ("pdf_zoom", PdfZoom::Fit(FitPage::FitPage));
+const PLAY_RATE: (&str, f64) = ("play_rate", 1.0);
 
 /// Giá trị của `key`, hoặc `default` khi chưa lưu. Giá trị lưu sai dạng cũng coi như chưa lưu.
 pub(super) fn read<T: DeserializeOwned>(c: &Conn, (key, default): (&str, T)) -> Result<T, Error> {
@@ -110,11 +118,13 @@ impl Library {
         let c = self.db.conn();
         let font_size = read(c, FONT_SIZE)?;
         let pdf_zoom = read(c, PDF_ZOOM)?;
+        let play_rate = read(c, PLAY_RATE)?;
         Ok(Settings {
             books_sort: read(c, (BOOKS_SORT, BooksSort::default()))?,
             theme: read(c, (THEME, Theme::default()))?,
             font_size: if FONT_SIZES.contains(&font_size) { font_size } else { FONT_SIZE.1 },
             pdf_zoom: if pdf_zoom.is_valid() { pdf_zoom } else { PDF_ZOOM.1 },
+            play_rate: if PLAY_RATES.contains(&play_rate) { play_rate } else { PLAY_RATE.1 },
         })
     }
 
@@ -124,6 +134,9 @@ impl Library {
         }
         if change.pdf_zoom.is_some_and(|z| !z.is_valid()) {
             return Err(Error::PdfZoomInvalid);
+        }
+        if change.play_rate.is_some_and(|r| !PLAY_RATES.contains(&r)) {
+            return Err(Error::PlayRateInvalid);
         }
         let tx = self.db.transaction()?;
         if let Some(sort) = change.books_sort {
@@ -137,6 +150,9 @@ impl Library {
         }
         if let Some(zoom) = change.pdf_zoom {
             write(&tx, PDF_ZOOM.0, &zoom)?;
+        }
+        if let Some(rate) = change.play_rate {
+            write(&tx, PLAY_RATE.0, &rate)?;
         }
         tx.commit()?;
         self.settings()
@@ -195,6 +211,21 @@ mod tests {
         assert_eq!(json(lib.settings().unwrap()), 300);
         assert_eq!(json(lib.update_settings(change("fit-page".into())).unwrap()), "fit-page");
         assert!(serde_json::from_str::<SettingsChange>(r#"{"pdf_zoom": "to"}"#).is_err());
+    }
+
+    #[test]
+    fn toc_do_phat_mac_dinh_1_chi_nhan_nam_muc() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut lib = Library::create_for_test(dir.path());
+        assert_eq!(lib.settings().unwrap().play_rate, 1.0);
+        let change = |r| SettingsChange { play_rate: Some(r), ..Default::default() };
+        for ok in PLAY_RATES {
+            assert_eq!(lib.update_settings(change(ok)).unwrap().play_rate, ok);
+        }
+        for wrong in [0.0, 1.1, 3.0, f64::NAN] {
+            assert!(matches!(lib.update_settings(change(wrong)), Err(Error::PlayRateInvalid)));
+        }
+        assert_eq!(lib.settings().unwrap().play_rate, 2.0);
     }
 
     #[test]

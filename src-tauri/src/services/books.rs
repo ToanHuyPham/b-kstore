@@ -110,9 +110,11 @@ pub struct ContinueReading {
     pub book_id: i64,
     pub book_title: String,
     pub kind: Option<String>,
-    /// Trang đang đọc của PDF, slide.
+    /// Trang đang đọc của PDF, slide, hay thứ tự sheet. Bảng tính ở Đúng bố cục thì không có.
     pub page_no: Option<i64>,
     pub page_count: Option<i64>,
+    /// Mili giây đang dở của âm thanh, video.
+    pub time_ms: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -144,6 +146,7 @@ impl Library {
                 kind: r.kind,
                 page_no: r.page_no,
                 page_count: r.page_count,
+                time_ms: r.time_ms,
             }),
         })
     }

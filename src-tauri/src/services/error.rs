@@ -69,6 +69,9 @@ pub enum Error {
     /// Nội dung không khớp đuôi. `expected` là tên loại theo đuôi, ví dụ "PDF".
     #[error("file này không phải {expected}")]
     FileTypeMismatch { expected: &'static str },
+    /// Âm thanh, video dùng kiểu nén mà WebView2 không phát được.
+    #[error("WebView2 không phát được file này")]
+    MediaUnsupported,
     /// Loại này chỉ đọc được qua Office mà máy không có app đó.
     #[error("cần {app:?} để thêm file .{ext}")]
     OfficeRequired { app: OfficeApp, ext: &'static str },
@@ -128,6 +131,8 @@ pub enum Error {
     FontSizeInvalid,
     #[error("cỡ PDF ngoài khoảng 50% tới 300%")]
     PdfZoomInvalid,
+    #[error("tốc độ phát không hợp lệ")]
+    PlayRateInvalid,
     /// Kết quả đổi sang Bản đọc gửi lên không hợp lệ, ví dụ PDF không có số Trang.
     #[error("kết quả đọc file không hợp lệ: {0}")]
     ConvertedInvalid(&'static str),

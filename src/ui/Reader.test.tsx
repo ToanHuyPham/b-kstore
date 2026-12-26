@@ -69,7 +69,7 @@ function fakeRust() {
       { id: 11, title: 'Trống', docs: [] as Doc[] },
       { id: 12, title: 'Nâng cao', docs: [doc(3, 'Truyện', 'audio')] },
     ],
-    settings: { books_sort: 'recent', theme: 'system', font_size: 18, pdf_zoom: 'fit-page' } as Settings,
+    settings: { books_sort: 'recent', theme: 'system', font_size: 18, pdf_zoom: 'fit-page', play_rate: 1 } as Settings,
     last: null as number | null,
   };
   const docs = () => st.sections.flatMap((s) => s.docs);
@@ -104,6 +104,7 @@ function fakeRust() {
         kind: find(st.last).kind,
         page_no: null,
         page_count: null,
+        time_ms: find(st.last).position.time_ms ?? null,
       },
     }),
     settings_get: () => st.settings,
@@ -236,7 +237,7 @@ describe('Đọc', () => {
     await vi.waitFor(() => expect(crumb()).toContain('Sơ đồ'));
     fireEvent.click(await (await ends()).findByRole('button', { name: /Tiếp ?Truyện/ }));
     await vi.waitFor(() => expect(crumb()).toContain('Truyện'));
-    expect(await screen.findByText('Bản này chưa đọc được Âm thanh.')).toBeTruthy();
+    expect(await screen.findByLabelText('Truyện', { selector: 'audio' })).toBeTruthy();
     vi.useFakeTimers();
     scrollTo(1500, 2000);
     await act(() => vi.advanceTimersByTimeAsync(5000));
@@ -289,6 +290,87 @@ describe('Đọc', () => {
     expect(screen.queryByRole('radiogroup')).toBeNull();
     await key('ArrowRight');
     await vi.waitFor(() => expect(crumb()).toContain('Sơ đồ'));
+  });
+
+  describe('Nghe MP3, xem MP4 (US-45)', () => {
+    /** Trình phát thật cần trình duyệt thật, xem scripts/thu-am-thanh.mjs. Ở đây chỉ có trạng thái. */
+    async function play(kind: DocKind, position: Position = {}) {
+      const rust = fakeRust();
+      Object.assign(rust.find(3), { title: 'Bài nghe', kind, position });
+      await read('Bài nghe');
+      const el = (await screen.findByLabelText('Bài nghe', { selector: kind })) as HTMLVideoElement;
+      let paused = true;
+      let ended = false;
+      Object.defineProperties(el, {
+        paused: { get: () => paused, configurable: true },
+        ended: { get: () => ended, configurable: true },
+        currentTime: { value: 0, writable: true, configurable: true },
+        play: { value: vi.fn(async () => void (paused = false)), configurable: true },
+        pause: { value: vi.fn(() => void (paused = true)), configurable: true },
+      });
+      const at = (seconds: number, end = false) => {
+        ended = end;
+        el.currentTime = seconds;
+        fireEvent.timeUpdate(el);
+      };
+      return { ...rust, el, at };
+    }
+
+    it('đứng ở giây đang dở, không tự phát; phím cách phát rồi dừng, kể cả khi vừa bấm tốc độ', async () => {
+      const { el } = await play('video', { time_ms: 725_000 });
+      expect(el.getAttribute('src')).toBe('http://bookdoc.localhost/original/83');
+      fireEvent.loadedMetadata(el);
+      expect(el.currentTime).toBe(725);
+      expect(el.play).not.toHaveBeenCalled();
+      expect(el.autoplay).toBe(false);
+
+      fireEvent.keyDown(document.body, { key: ' ' });
+      expect(el.play).toHaveBeenCalledTimes(1);
+      fireEvent.keyDown(screen.getByRole('radio', { name: '1,5' }), { key: ' ' });
+      expect(el.pause).toHaveBeenCalledTimes(1);
+      // Nút ngoài trình phát, hay ô nhập, vẫn dùng phím cách như thường.
+      fireEvent.keyDown(screen.getByRole('button', { name: 'Cỡ chữ, sáng tối' }), { key: ' ' });
+      expect(el.play).toHaveBeenCalledTimes(1);
+    });
+
+    it('năm tốc độ, chọn thì đổi ngay và được nhớ', async () => {
+      const { el, st } = await play('audio');
+      const rates = within(screen.getByRole('radiogroup', { name: 'Tốc độ phát' })).getAllByRole('radio');
+      expect(rates.map((b) => b.textContent)).toEqual(['0,75', '1', '1,25', '1,5', '2']);
+      fireEvent.click(rates[2]);
+      await vi.waitFor(() => expect(el.playbackRate).toBe(1.25));
+      expect(st.settings.play_rate).toBe(1.25);
+    });
+
+    it('ghi giây đang nghe; hết bài đủ 3 giây thì Đã đọc, cuộn trang không tính', async () => {
+      const { at, find } = await play('audio');
+      vi.useFakeTimers();
+      at(12.3456);
+      await act(() => vi.advanceTimersByTimeAsync(1500));
+      expect(find(3).position).toEqual({ time_ms: 12_345 });
+      scrollTo(1500, 2000);
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(find(3).status).toBe('reading');
+      at(60, true);
+      await act(() => vi.advanceTimersByTimeAsync(3000));
+      expect(find(3).status).toBe('done');
+    });
+
+    it('sang Tài liệu khác hoặc về Mục lục thì dừng, ghi giây cuối cùng', async () => {
+      const { el, at, find } = await play('audio');
+      at(33);
+      await key('ArrowLeft');
+      await vi.waitFor(() => expect(crumb()).toContain('Sơ đồ'));
+      expect(el.pause).toHaveBeenCalled();
+      expect(el.hasAttribute('src')).toBe(false);
+      await vi.waitFor(() => expect(find(3).position).toEqual({ time_ms: 33_000 }));
+    });
+
+    it('file hỏng thì báo', async () => {
+      const { el } = await play('video');
+      fireEvent.error(el);
+      expect(await screen.findByText('Không phát được file này. File có thể đã hỏng.')).toBeTruthy();
+    });
   });
 
   describe('Đúng bố cục và slide (US-16, US-42, US-43)', () => {

@@ -9,6 +9,7 @@ mod html;
 pub mod import;
 pub mod layout;
 mod library;
+mod media;
 mod numfmt;
 pub mod reader;
 mod settings;

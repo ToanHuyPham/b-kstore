@@ -14,6 +14,14 @@ export function charCount(s: string): number {
   return Array.from(s.normalize('NFC')).length;
 }
 
+/** Mốc trong bài nghe: "12:05", "1:02:05". */
+export function clock(ms: number): string {
+  const s = Math.floor(ms / 1000);
+  const two = (n: number) => String(n).padStart(2, '0');
+  const minutes = Math.floor(s / 60) % 60;
+  return s < 3600 ? `${minutes}:${two(s % 60)}` : `${Math.floor(s / 3600)}:${two(minutes)}:${two(s % 60)}`;
+}
+
 /** Hai tên coi như trùng: không phân biệt hoa thường, vẫn giữ dấu. */
 export function sameName(a: string, b: string): boolean {
   return cleanName(a).toLocaleLowerCase('vi') === cleanName(b).toLocaleLowerCase('vi');

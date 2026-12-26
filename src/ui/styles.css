@@ -1631,6 +1631,52 @@ input.inline.h {
   max-height: none;
 }
 
+/* Nghe MP3, xem MP4 */
+.media {
+  display: grid;
+  gap: 16px;
+  justify-items: center;
+  align-content: center;
+  min-height: calc(100vh - 240px); /* trình phát lẫn hai nút Trước, Tiếp nằm gọn trong một màn hình */
+}
+.media audio {
+  width: min(100%, 640px);
+}
+.media video {
+  max-width: 100%;
+  max-height: calc(100vh - 300px);
+  min-height: 160px;
+  border-radius: 8px;
+  background: #000;
+}
+.rates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: var(--muted);
+}
+.rates span {
+  margin-right: 6px;
+}
+.rates button {
+  justify-content: center;
+  min-width: 48px;
+  padding: 5px 8px;
+  border: 0;
+  background: none;
+  font-weight: 400;
+}
+.rates button:hover {
+  background: var(--hover);
+}
+.rates button[aria-checked='true'] {
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--line);
+  font-weight: 600;
+}
+
 /* Địa chỉ thật của link đang rê chuột */
 .link-at {
   position: absolute;
