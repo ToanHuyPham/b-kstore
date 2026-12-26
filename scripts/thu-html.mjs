@@ -98,6 +98,29 @@ try {
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 820, deviceScaleFactor: 1, mobile: false });
   await sleep(300);
 
+  const measure = () =>
+    js(() => {
+      const f = document.querySelector('iframe');
+      const d = f.contentDocument;
+      return { text: d.querySelector('#chu').getBoundingClientRect().height, hero: d.querySelector('.hero').getBoundingClientRect().height, area: document.querySelector('.scroll.read').clientHeight, frame: f.offsetHeight, end: Math.max(d.querySelector('.tuyet-doi').getBoundingClientRect().bottom, d.body.getBoundingClientRect().bottom, [...d.querySelectorAll('p')].at(-1).getBoundingClientRect().bottom) };
+    });
+  const pick = async (label) => {
+    await js(() => document.querySelector('[aria-label="Cỡ chữ, sáng tối"]').click());
+    await until('hộp Cài đặt', () => !!document.querySelector('[role="dialog"]'));
+    await js((l) => [...document.querySelectorAll('[role="dialog"] label')].find((x) => x.textContent.trim() === l).click(), label);
+    await sleep(400);
+    await js(() => [...document.querySelectorAll('[role="dialog"] button')].at(-1).click());
+    await sleep(400);
+  };
+  const normal = await measure();
+  const place = await atTop();
+  await pick('24');
+  const big = await measure();
+  check('cỡ chữ 24 thì HTML phóng theo cùng tỉ lệ 24/18', Math.abs(big.text / normal.text - 24 / 18) < 0.03, [normal, big]);
+  check('phóng to mà 100vh vẫn là vùng đọc, khung vẫn tới hết bài', Math.abs(big.hero - big.area) <= 2 && big.frame >= Math.floor(big.end) && big.frame < big.end + 40, big);
+  check('đổi cỡ chữ vẫn ở đúng đoạn', (await atTop()) === place, [place, await atTop()]);
+  await pick('18');
+
   asked.length = 0;
   await js(() => [...document.querySelectorAll('.doc-ends button')].at(-1).click());
   await until('Trang rộng', () => document.querySelector('iframe')?.title === 'Trang rộng' && document.querySelector('iframe').style.visibility === 'visible');

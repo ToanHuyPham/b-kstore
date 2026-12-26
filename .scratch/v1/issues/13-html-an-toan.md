@@ -39,3 +39,5 @@ Cần người dùng chốt:
 
 - .zip có thêm file loại khác (.js, .pdf, …) thì vẫn nhận, bỏ qua các file đó và không báo. Đề xuất: giữ. Lấy ra thì vẫn là .zip nguyên gốc nên không mất gì.
 - .md có script bên trong cũng hiện dòng báo như HTML. Đề xuất: giữ.
+
+**2026-12-26, sửa sau khi đóng ticket.** Lần đầu HTML không theo cỡ chữ, trái với US-22. Đã sửa: cả trang phóng theo tỉ lệ cỡ chữ chia 18, có phép kiểm trong `scripts/thu-html.mjs`.

@@ -7,7 +7,7 @@ type Props = {
   html: string;
   /** Địa chỉ ảnh đi kèm Tài liệu, xem `viewBase`. */
   base: string;
-  /** File .html: giữ màu, chữ và bố cục của file, không theo sáng tối và cỡ chữ của app. */
+  /** File .html: giữ màu, chữ và bố cục của file. Đổi cỡ chữ thì cả trang phóng theo cùng tỉ lệ (US-22). */
   own: boolean;
   title: string;
   theme: Theme;
@@ -20,6 +20,9 @@ type Props = {
   onHover: (href: string | null) => void;
   onKeyDown: (e: KeyboardEvent) => void;
 };
+
+/** Cỡ chữ mặc định: .html hiện đúng cỡ của file. */
+const DEFAULT_SIZE = 18;
 
 /**
  * Khung hiện Bản đọc của Tài liệu. Nội dung file coi như không tin được.
@@ -63,7 +66,7 @@ export function ReadingFrame({ html, base, own, title, theme, fontSize, ...event
       doc.documentElement.addEventListener('mouseleave', () => latest.current.onHover(null));
       doc.addEventListener('keydown', (e) => latest.current.onKeyDown(e));
       observer = new ResizeObserver(() => {
-        if (own) fitPage(el, doc);
+        if (own) fitPage(el, doc, looks.current.fontSize / DEFAULT_SIZE);
         else el.style.height = `${Math.ceil(doc.body.getBoundingClientRect().height)}px`;
         latest.current.onLayout(el);
       });
@@ -81,7 +84,10 @@ export function ReadingFrame({ html, base, own, title, theme, fontSize, ...event
 
   useEffect(() => {
     const doc = frame.current?.contentDocument;
-    if (doc && !own) dress(doc, { theme, fontSize });
+    if (!doc?.body) return;
+    if (!own) return dress(doc, { theme, fontSize });
+    fitPage(frame.current!, doc, fontSize / DEFAULT_SIZE);
+    latest.current.onLayout(frame.current!);
   }, [own, theme, fontSize]);
 
   return (
@@ -100,10 +106,12 @@ export function ReadingFrame({ html, base, own, title, theme, fontSize, ...event
  * Cỡ khung cho .html: rộng bằng vùng đọc, hoặc rộng hơn khi file cố định bề rộng (vùng đọc kéo ngang được);
  * cao bằng nội dung, tính cả phần đặt vị trí tuyệt đối nằm ngoài <body>.
  */
-function fitPage(el: HTMLIFrameElement, doc: Document) {
+function fitPage(el: HTMLIFrameElement, doc: Document, zoom: number) {
   const root = doc.documentElement;
   const area = el.closest('.scroll');
-  if (area) root.style.setProperty(VH, `${area.clientHeight / 100}px`);
+  doc.body.style.setProperty('zoom', String(zoom), 'important');
+  // Đơn vị px bên trong đã phóng theo `zoom`, nên chia lại để 100vh vẫn là chiều cao vùng đọc.
+  if (area) root.style.setProperty(VH, `${area.clientHeight / 100 / zoom}px`);
   el.style.width = '100%';
   el.style.height = '0';
   if (root.scrollWidth > root.clientWidth + 1) el.style.width = `${root.scrollWidth}px`;
