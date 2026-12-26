@@ -26,8 +26,8 @@ export function daysLeft(expiresAt: string, now = Date.now()): string {
 
 type Props = {
   documentId: number;
-  /** Đang thêm hay thay file khác nên chưa Thay file được. */
-  importing: boolean;
+  /** Vì sao chưa Thay file được, ví dụ đang thêm file khác. */
+  blocked: string | null;
   /** Đọc thử một Bản cũ. */
   onOpen: (revisionId: number) => void;
   onReplace: () => void;
@@ -35,7 +35,7 @@ type Props = {
 };
 
 /** Danh sách Bản cũ của một Tài liệu (US-41). Bấm vào một bản thì đọc thử bản đó. */
-export function OldVersions({ documentId, importing, onOpen, onReplace, onClose }: Props) {
+export function OldVersions({ documentId, blocked, onOpen, onReplace, onClose }: Props) {
   const [list, setList] = useState<OldVersion[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -58,7 +58,7 @@ export function OldVersions({ documentId, importing, onOpen, onReplace, onClose 
       onClose={onClose}
       footer={
         <>
-          <button type="button" disabled={importing} onClick={onReplace}>
+          <button type="button" disabled={blocked !== null} title={blocked ?? undefined} onClick={onReplace}>
             Thay file…
           </button>
           <span className="gap" />

@@ -5,6 +5,7 @@ mod error;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Instant;
 
 use serde::Serialize;
 use tauri::State;
@@ -13,10 +14,11 @@ use tauri_plugin_dialog::DialogExt;
 pub use error::ApiError;
 
 use crate::files;
-use crate::platform::{Backdrop, LinkOpener, OfficeError, OfficePdf, Platform, WindowBackdrop};
+use crate::platform::{Backdrop, LinkOpener, OfficeApp, OfficeEditor, OfficeError, OfficePdf, Platform, WindowBackdrop};
 use crate::services::edit::{DraftImage, EditSession, Finished, NoteTarget};
 use crate::services::import::{self as import, Committed, ConvertFailure, Converted, ImportItem, ImportTarget, ItemState};
 use crate::services::layout::{Layout, ViewMode};
+use crate::services::office_edit::{self, Change, Watcher};
 use crate::services::revisions::{OldVersion, Restored};
 use crate::services::reader::{self, OpenedDocument, Position};
 use crate::services::{
@@ -30,17 +32,21 @@ pub struct AppContext {
     backdrop: Box<dyn WindowBackdrop>,
     links: Box<dyn LinkOpener>,
     office: Arc<dyn OfficePdf>,
+    editor: Box<dyn OfficeEditor>,
+    /// Các bản làm việc đang mở trong Office.
+    watcher: Mutex<Watcher>,
     /// Lỗi khi hệ điều hành không cho biết thư mục cấu hình.
     session: std::io::Result<Mutex<LibrarySession>>,
 }
 
 impl AppContext {
     pub fn new(platform: Platform) -> Self {
-        let Platform { backdrop, config, office, lock, cloud, disk, links, region } = platform;
+        let Platform { backdrop, config, office, editor, web, lock, cloud, disk, links, region } = platform;
         let session = config.config_dir().map(|config_dir| {
-            Mutex::new(LibrarySession::new(Surroundings { config_dir, home_dir: std::env::home_dir(), lock, cloud, disk, region }))
+            let home_dir = std::env::home_dir();
+            Mutex::new(LibrarySession::new(Surroundings { config_dir, home_dir, lock, cloud, disk, region, web }))
         });
-        AppContext { backdrop, links, office, session }
+        AppContext { backdrop, links, office, editor, watcher: Mutex::default(), session }
     }
 
     pub fn apply_backdrop(&self, window: &tauri::WebviewWindow) {
@@ -57,6 +63,29 @@ impl AppContext {
     /// Dừng việc đang nhờ Office làm, để không để lại Office chạy ẩn. Gọi lúc tắt app.
     pub fn close_office(&self) {
         self.office.shutdown();
+    }
+
+    /// Nhìn các bản làm việc đang mở trong Office một lượt. Gọi mỗi giây ở luồng riêng.
+    pub fn watch_office(&self) -> Vec<DocumentChanged> {
+        let Ok(files) = self.with_library(|lib| lib.office_work_files()) else { return Vec::new() };
+        let seen = self.watcher().look(&files, |path| self.editor.is_open(path), Instant::now());
+        let changed = seen.into_iter().map(|(work, change)| {
+            let mut dto = DocumentChanged { document_id: work.document_id, app: work.app, change: "saved", kept_dir: None };
+            if change == Change::Closed {
+                dto.change = "closed";
+                match self.with_library(|lib| lib.end_office_edit(&work.session_id)) {
+                    Ok(kept) => dto.kept_dir = kept,
+                    // Lần nhìn sau làm lại.
+                    Err(e) => eprintln!("Chưa đóng được lần sửa bằng Office: {e:?}"),
+                }
+            }
+            dto
+        });
+        changed.collect()
+    }
+
+    fn watcher(&self) -> MutexGuard<'_, Watcher> {
+        self.watcher.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Làm một việc với Thư viện đang mở.
@@ -551,9 +580,70 @@ pub fn note_create(ctx: State<'_, AppContext>, target: NoteTarget) -> Result<Edi
 }
 
 /// Sửa Bài viết, .md, .txt trong app. Còn bản nháp của lần viết dở thì mở lại bản nháp đó.
+/// Word, Excel, PowerPoint thì mở bản làm việc bằng app Office của nó (US-40); đang sửa dở thì mở lại đúng bản đó.
 #[tauri::command(async, rename_all = "snake_case")]
-pub fn edit_begin(ctx: State<'_, AppContext>, document_id: i64) -> Result<EditSession, ApiError> {
-    ctx.with_library(|lib| lib.begin_edit(document_id))
+pub fn edit_begin(ctx: State<'_, AppContext>, document_id: i64) -> Result<EditBegun, ApiError> {
+    let Some(app) = ctx.with_library(|lib| lib.office_app(document_id))? else {
+        return Ok(EditBegun::App(ctx.with_library(|lib| lib.begin_edit(document_id))?));
+    };
+    if !ctx.editor.is_installed(app) {
+        return Err(services::Error::OfficeMissing(app).into());
+    }
+    let work = ctx.with_library(|lib| lib.begin_office_edit(document_id))?;
+    // Mở không được thì không báo `opening`: vài giây sau `watch_office` thấy file không mở và tự đóng lần sửa.
+    ctx.editor.open(app, &work.path).map_err(|e| {
+        eprintln!("Không mở được {app:?}: {e}");
+        services::Error::OfficeNotOpened(app)
+    })?;
+    ctx.watcher().opening(&work.session_id, Instant::now());
+    Ok(EditBegun::Office { app, session_id: work.session_id })
+}
+
+/// Kết quả `edit_begin`: khung soạn trong app, hoặc app Office vừa mở.
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub enum EditBegun {
+    App(EditSession),
+    Office { app: OfficeApp, session_id: String },
+}
+
+/// Nội dung event `document:changed`.
+#[derive(Debug, Clone, Serialize)]
+pub struct DocumentChanged {
+    document_id: i64,
+    app: OfficeApp,
+    /// `saved`: có bản vừa lưu, giao diện gọi `office_take`; báo lại mỗi giây tới khi lấy. `closed`: hết lần sửa.
+    change: &'static str,
+    /// Thư mục có file người dùng lưu thành tên khác ngay trong `drafts/`, được giữ lại.
+    kept_dir: Option<PathBuf>,
+}
+
+/// Máy có Word, Excel, PowerPoint không.
+#[derive(Debug, Serialize)]
+pub struct OfficeStatus {
+    word: bool,
+    excel: bool,
+    powerpoint: bool,
+}
+
+#[tauri::command(async)]
+pub fn office_status(ctx: State<'_, AppContext>) -> OfficeStatus {
+    let has = |app| ctx.editor.is_installed(app);
+    OfficeStatus { word: has(OfficeApp::Word), excel: has(OfficeApp::Excel), powerpoint: has(OfficeApp::PowerPoint) }
+}
+
+/// Lấy bản vừa lưu trong Office: kiểm và chép vào `tmp/` như `import_begin`, rồi giao diện đi tiếp bằng
+/// `import_layout` và `import_commit`. `null` là file đang bị giữ, lần báo sau thử lại.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn office_take(ctx: State<'_, AppContext>, document_id: i64) -> Result<Option<ImportItemDto>, ApiError> {
+    let (work, plan) = ctx.with_library(|lib| lib.office_take_plan(document_id))?;
+    let staged = import::stage(&plan, &work.path);
+    let item = ctx.with_library(|lib| lib.import_accept(plan, vec![staged]))?.pop();
+    let item = item.filter(|i| !office_edit::is_passing(&i.state));
+    if item.is_some() {
+        ctx.watcher().tried(&work.session_id);
+    }
+    Ok(item.map(Into::into))
 }
 
 #[derive(Debug, Serialize)]
@@ -621,8 +711,17 @@ pub fn edit_finish(
 }
 
 /// Bỏ thay đổi của lần sửa. Bài viết chưa bấm Xong lần nào thì mất hẳn.
+/// Lần sửa bằng Office thì bỏ bản vừa lưu mà chưa lấy về được; file còn mở trong Office thì chưa bỏ được.
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn edit_discard(ctx: State<'_, AppContext>, session_id: String) -> Result<(), ApiError> {
+    let works = ctx.with_library(|lib| lib.office_work_files())?;
+    if let Some(work) = works.iter().find(|w| w.session_id == session_id) {
+        if ctx.editor.is_open(&work.path) {
+            return Err(services::Error::DocumentEditing(Some(work.app)).into());
+        }
+        ctx.with_library(|lib| lib.end_office_edit(&session_id))?;
+        return Ok(());
+    }
     ctx.with_library(|lib| lib.discard_edit(&session_id))
 }
 

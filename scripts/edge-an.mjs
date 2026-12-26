@@ -1,7 +1,7 @@
 /**
  * Mở app trên Edge chạy ẩn, cùng nhân với WebView2, để kiểm giao diện bằng trình duyệt thật.
  * Không mở cửa sổ, không cần Rust: command và `bookdoc://` là giả. Trang chạy với đúng CSP của bản phát hành.
- * Dùng ở các script thu-man-hinh-doc, thu-doc-pdf, thu-html, thu-bang-tinh-epub, thu-viet, thu-ban-cu. Cần `dist/`, tức chạy `npm run build` trước.
+ * Dùng ở các script thu-man-hinh-doc, thu-doc-pdf, thu-html, thu-bang-tinh-epub, thu-viet, thu-ban-cu, thu-sua-office. Cần `dist/`, tức chạy `npm run build` trước.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -44,6 +44,7 @@ function fakeTauri(docs) {
         ...docs[i], book_id: 1, book_title: 'Học Docker', section_title: 'Cơ bản', revision_id: old?.revision_id ?? st.used?.[a.document_id] ?? docs[i].id, old_version: old, file_name: 'a', page_count: docs[i].page_count ?? null,
         size_bytes: 1000, added_at: '2026-12-25T00:00:00Z', status: st.status[a.document_id], position: old ? {} : (st.pos[a.document_id] ?? {}),
         had_script: docs[i].had_script ?? false, previous: near(docs[i - 1]), next: near(docs[i + 1]), damaged: false, sheets: docs[i].sheets ?? [], modes: docs[i].modes ?? [],
+        office_app: docs[i].office_app ?? null, office_session: old ? null : (st.office?.[a.document_id] ?? null),
         view_mode: st.view?.[a.document_id] ?? docs[i].modes?.[0] ?? null,
       };
     },
@@ -77,7 +78,20 @@ function fakeTauri(docs) {
     },
     import_pick: () => ['C:\\Tai\\moi.md'],
     import_begin: () => ({ items: [{ item_id: 'i1', file_name: 'moi.md', kind: 'md', state: 'ready', found_in: null, in_trash: false, error: null }] }),
-    import_commit: (st) => {
+    // Sửa bằng Office: `edit_begin` mở lần sửa, `office_take` lấy bản vừa lưu, `__take` là lỗi muốn giả.
+    office_status: () => ({ word: true, excel: !window.__noExcel, powerpoint: true }),
+    office_take: (st, a) => {
+      if (window.__take) return { item_id: null, file_name: '', kind: null, state: 'rejected', found_in: null, in_trash: false, error: window.__take };
+      st.taking = a.document_id;
+      const d = docs.find((x) => x.id === a.document_id);
+      return { item_id: 'office', file_name: d.file ?? 'a.docx', kind: d.kind, state: 'ready', found_in: null, in_trash: false, error: null };
+    },
+    import_layout: () => ({ ready: true, note: null }),
+    import_commit: (st, a) => {
+      if (a.item_id === 'office') {
+        (st.used ??= {})[st.taking] = 600;
+        return { document: { id: st.taking }, lost_bookmarks: 0, missing_images: [] };
+      }
       const { document_id } = st.calls.findLast(([c]) => c === 'import_begin')[1].target;
       (st.used ??= {})[document_id] = 800;
       delete st.pos[document_id];
@@ -88,7 +102,12 @@ function fakeTauri(docs) {
       docs.push({ id: 900, title: 'Chưa đặt tên', kind: 'md', body: '' });
       return session(docs.at(-1), null, true);
     },
-    edit_begin: (st, a) => session(docs.find((d) => d.id === a.document_id), st.pos[a.document_id]?.char_offset ?? null, false),
+    edit_begin: (st, a) => {
+      const d = docs.find((x) => x.id === a.document_id);
+      if (!d.office_app) return session(d, st.pos[a.document_id]?.char_offset ?? null, false);
+      (st.office ??= {})[d.id] = 'office';
+      return { app: d.office_app, session_id: 'office' };
+    },
     edit_save_draft: () => ({ saved_at: new Date().toISOString() }),
     edit_add_image: () => ({ src: `images/${++images}.svg` }),
     edit_finish: (st, a) => {
@@ -97,7 +116,7 @@ function fakeTauri(docs) {
       if (a.char_offset !== null) st.pos[d.id] = { char_offset: a.char_offset };
       return { document: { id: d.id, title: d.title, kind: d.kind, status: 'reading' }, old_revision: null, lost_bookmarks: 0 };
     },
-    edit_discard: () => null,
+    edit_discard: (st) => void (st.office = {}),
   };
   const olds = (st, id) => st.olds?.[id] ?? docs.find((d) => d.id === id)?.olds ?? [];
   let images = 0;
@@ -121,7 +140,7 @@ function fakeTauri(docs) {
       if (command === 'plugin:event|listen') (listeners[args.event] ??= []).push(args.handler);
       if (command.startsWith('plugin:')) return 0;
       const st = load();
-      const result = handlers[command](st, args ?? {});
+      const result = handlers[command](st, args ?? {}) ?? null;
       st.calls.push([command, args]);
       save(st);
       return result;

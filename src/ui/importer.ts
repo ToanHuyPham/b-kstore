@@ -56,6 +56,50 @@ async function tryMedia(url: string, kind: 'audio' | 'video'): Promise<null> {
 
 const OFFICE_APP: Partial<Record<DocKind, string>> = { word: 'Word', sheet: 'Excel', slide: 'PowerPoint' };
 
+/**
+ * Đọc một file đã nhận để gửi kèm `import_commit`: PDF thì số Trang và chữ, Word thì HTML, âm thanh và video thì thử phát,
+ * file Office thì nhờ Office tạo bản PDF. `failure` là không mở được file; `note` là lý do không có Đúng bố cục.
+ * `say` báo đang làm gì; `stopped` là người dùng đã bấm Dừng, lúc đó không nhờ Office nữa.
+ */
+export async function convertItem(
+  item: { item_id: string; file_name: string; kind: DocKind | null },
+  say: (doing: string) => void = () => {},
+  stopped: () => boolean = () => false,
+): Promise<{ converted: Converted | null; failure: ConvertFailure | null; note: string | null }> {
+  const { item_id: id, kind } = item;
+  let converted: Converted | null = null;
+  let failure: ConvertFailure | null = null;
+  let note: string | null = null;
+  const read = async (reader: (url: string) => Promise<Converted | null>, url: string) => {
+    try {
+      converted = await reader(url);
+    } catch (e) {
+      // PdfUnreadable, checkMedia cho biết lý do; lỗi khác cũng coi như không mở được file.
+      const { reason } = e as { reason?: unknown };
+      failure = reason === 'password' || reason === 'unsupported' ? reason : 'corrupt';
+    }
+  };
+  // PowerPoint và .doc chỉ đọc bằng bản PDF, nên số Trang và chữ lấy từ bản đó.
+  const onlyLayout = kind === 'slide' || /\.doc$/i.test(item.file_name);
+  if (kind === 'pdf') {
+    say('Đang đọc PDF…');
+    await read(readPdf, importUrl(id));
+  } else if (kind === 'word' && !onlyLayout) {
+    say('Đang đọc Word…');
+    await read(readDocx, importUrl(id));
+  } else if (kind === 'audio' || kind === 'video') {
+    say('Đang thử phát…');
+    await read((url) => tryMedia(url, kind), importUrl(id));
+  }
+  const app = kind && OFFICE_APP[kind];
+  if (app && !failure && !stopped()) {
+    if (!/\.csv$/i.test(item.file_name)) say(`Đang nhờ ${app} tạo bản Đúng bố cục…`);
+    note = (await importLayout(id)).note;
+    if (onlyLayout) await read(readPdf, importLayoutUrl(id));
+  }
+  return { converted, failure, note };
+}
+
 const collator = new Intl.Collator('vi', { numeric: true, sensitivity: 'base' });
 
 /** Tên file từ đường dẫn Windows hay POSIX. */
@@ -130,39 +174,11 @@ export class ImportRun {
         allow = true;
         this.row(r, 'run', 'Đang thêm…');
       }
-      let converted: Converted | null = null;
-      let failure: ConvertFailure | null = null;
-      const read = async (reader: (url: string) => Promise<Converted | null>, url: string) => {
-        try {
-          converted = await reader(url);
-        } catch (e) {
-          // PdfUnreadable, checkMedia cho biết lý do; lỗi khác cũng coi như không mở được file.
-          const { reason } = e as { reason?: unknown };
-          failure = reason === 'password' || reason === 'unsupported' ? reason : 'corrupt';
-        }
-      };
-      // PowerPoint và .doc chỉ đọc bằng bản PDF, nên số Trang và chữ lấy từ bản đó.
-      const onlyLayout = item.kind === 'slide' || /\.doc$/i.test(item.file_name);
-      if (item.kind === 'pdf') {
-        this.row(r, 'run', 'Đang đọc PDF…');
-        await read(readPdf, importUrl(itemId));
-      } else if (item.kind === 'word' && !onlyLayout) {
-        this.row(r, 'run', 'Đang đọc Word…');
-        await read(readDocx, importUrl(itemId));
-      }
-      if (item.kind === 'audio' || item.kind === 'video') {
-        const kind = item.kind;
-        this.row(r, 'run', 'Đang thử phát…');
-        await read((url) => tryMedia(url, kind), importUrl(itemId));
-      }
-      const app = item.kind && OFFICE_APP[item.kind];
-      let note = '';
-      if (app && !failure && !this.state.stopping) {
-        if (!/\.csv$/i.test(item.file_name)) this.row(r, 'run', `Đang nhờ ${app} tạo bản Đúng bố cục…`);
-        const layout = await importLayout(itemId);
-        if (layout.note) note = ` ${layout.note}`;
-        if (onlyLayout) await read(readPdf, importLayoutUrl(itemId));
-      }
+      const { converted, failure, note } = await convertItem(
+        { ...item, item_id: itemId },
+        (doing) => this.row(r, 'run', doing),
+        () => this.state.stopping,
+      );
       if (this.state.stopping && !failure) {
         await importCancel([itemId]);
         this.row(r, 'skip', this.stopped());
@@ -171,7 +187,7 @@ export class ImportRun {
       const { document, missing_images, lost_bookmarks } = await importCommit(itemId, allow, converted, failure);
       const added = isReplace(this.state) ? 'Bản trước nằm trong Bản cũ 30 ngày.' : allow ? 'Đã thêm. Trên đĩa vẫn một File gốc.' : 'Đã thêm.';
       this.set({ lostBookmarks: lost_bookmarks });
-      this.row(r, 'ok', added + missingNote(missing_images) + note);
+      this.row(r, 'ok', added + missingNote(missing_images) + (note && ` ${note}`));
       this.hooks.onAdded(document.id);
       return false;
     } catch (e) {

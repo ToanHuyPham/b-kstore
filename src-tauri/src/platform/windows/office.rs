@@ -116,7 +116,7 @@ impl ComOffice {
     }
 }
 
-fn is_installed(app: OfficeApp) -> bool {
+pub(super) fn is_installed(app: OfficeApp) -> bool {
     windows_registry::CLASSES_ROOT.open(prog_id(app)).is_ok()
 }
 
@@ -415,7 +415,7 @@ fn collection(app: OfficeApp) -> &'static str {
 }
 
 /// Tên file .exe.
-fn image(app: OfficeApp) -> &'static str {
+pub(super) fn image(app: OfficeApp) -> &'static str {
     match app {
         OfficeApp::Word => "WINWORD.EXE",
         OfficeApp::Excel => "EXCEL.EXE",

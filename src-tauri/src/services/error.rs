@@ -118,9 +118,15 @@ pub enum Error {
     /// Tài liệu, hoặc Mục hay Sách chứa nó, đang ở trong Thùng rác.
     #[error("Tài liệu đang ở trong Thùng rác")]
     DocumentInTrash,
-    /// Đang có lần sửa mở, trong app hoặc bằng Office, nên chưa Thay file hay dùng lại Bản cũ được.
+    /// Đang có lần sửa mở nên chưa Thay file, xóa hay dùng lại Bản cũ được. `None` là sửa trong app.
     #[error("Tài liệu đang được sửa")]
-    DocumentEditing,
+    DocumentEditing(Option<OfficeApp>),
+    /// Muốn sửa bằng app Office mà máy không có.
+    #[error("máy không có {0:?}")]
+    OfficeMissing(OfficeApp),
+    /// Không mở được app Office để sửa.
+    #[error("không mở được {0:?}")]
+    OfficeNotOpened(OfficeApp),
     /// Không có dòng này trong Thùng rác, hoặc loại của nó chưa khôi phục được.
     #[error("không thấy dòng {0} trong Thùng rác")]
     TrashItemNotFound(i64),

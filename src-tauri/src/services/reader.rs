@@ -12,10 +12,11 @@ use super::layout::{self, ViewMode};
 use super::revisions::OldVersion;
 use super::settings::{self, MAX_SHEET_ROWS};
 use super::sheet::{self, Cell, SheetInfo};
-use super::{Error, Library, view};
+use super::{Error, Library, office_edit, view};
 use crate::files;
+use crate::platform::OfficeApp;
 use crate::store::reader::{self as sql, OpenRow};
-use crate::store::{Conn, books as books_sql, import as import_sql, revisions as revisions_sql};
+use crate::store::{Conn, books as books_sql, edit as edit_sql, import as import_sql, revisions as revisions_sql};
 
 /// Chỗ đang đọc. PDF, slide, bảng tính dùng `page_no` và `ratio` (độ cao trong Trang hay trong sheet); âm thanh, video dùng `time_ms`; loại khác dùng `char_offset`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
@@ -85,6 +86,10 @@ pub struct OpenedDocument {
     pub modes: Vec<ViewMode>,
     /// Chế độ đang dùng.
     pub view_mode: Option<ViewMode>,
+    /// App Office sửa được Tài liệu này. `None` với loại khác.
+    pub office_app: Option<OfficeApp>,
+    /// Mã lần sửa bằng `office_app` đang mở.
+    pub office_session: Option<String>,
     /// Có khi đang đọc thử một Bản cũ.
     pub old_version: Option<OldVersion>,
 }
@@ -133,6 +138,8 @@ impl Library {
             Vec::new()
         };
         let modes = layout::view_modes(&row.kind, &row.file_name, row.has_layout);
+        let office_app = office_edit::app_of(&row.file_name);
+        let office_session = edit_sql::office_session_of(self.db.conn(), id)?.map(|s| s.id);
         let p = row.position;
         Ok(OpenedDocument {
             id,
@@ -155,6 +162,8 @@ impl Library {
             sheets,
             view_mode: layout::current_mode(&modes, row.view_mode.as_deref()),
             modes,
+            office_app,
+            office_session,
             old_version,
         })
     }

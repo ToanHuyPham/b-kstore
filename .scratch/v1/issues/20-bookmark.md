@@ -20,3 +20,5 @@ Thêm, sửa, xóa có Hoàn tác, nhảy tới đúng chỗ, "Không còn đún
 **2026-12-26, từ ticket 18.**
 - Dò lại Bookmark thêm vào cạnh `keep_place` trong `services/revisions.rs`, dùng cho cả Thay file và dùng lại Bản cũ. `relocate` ở đó dò đoạn chữ. Giao diện đã hiện `lost_bookmarks` khi khác 0.
 - Thanh trên ở cửa sổ hẹp đã hết chỗ khi xem Word ở Đúng bố cục. Thêm nút Bookmark thì phải gom bớt nút, `thu-doc-pdf.mjs` kiểm ở 900 và 480 px.
+
+**2026-12-26, từ ticket 19.** Lấy bản vừa lưu trong Office cũng đổi bản đang dùng, qua `replace_revision` trong `services/import.rs`. Dò lại Bookmark ở đó. Mỗi lần lưu là một lần dò, nên phải dò từ chữ của bản ngay trước.

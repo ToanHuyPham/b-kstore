@@ -23,7 +23,7 @@ use super::reader::live_document;
 use super::revisions::{self, Reason};
 use super::settings::{self, DRAFT_SAVE_SECONDS, MAX_FILE_MB, MIN_FREE_GB, TRASH_DAYS};
 use super::view::{self, Attached};
-use super::{Error, Library, text};
+use super::{Error, Library, office_edit, text};
 use crate::files;
 use crate::store::edit::{self as sql, SessionRow};
 use crate::store::reader::{self as reader_sql, OpenRow};
@@ -205,7 +205,7 @@ impl Library {
             if let Some(after) = after {
                 sql::move_after(&tx, id, section_id, after)?;
             }
-            let base = NewFile { hash: empty.clone(), size: 0, name: format!("{UNTITLED}.md"), kind: Kind::Md, is_zip: false, layout: false };
+            let base = NewFile { hash: empty.clone(), size: 0, name: format!("{UNTITLED}.md"), kind: Kind::Md, is_zip: false, layout: false, from_web: false };
             let revision_id = import::insert_revision(&tx, id, &base, "written", &Default::default())?;
             sql::insert_session(&tx, &session_id, id, revision_id, true, "")?;
             Ok(id)
@@ -438,8 +438,9 @@ impl Library {
         }
         let known: HashSet<String> = sql::all_session_ids(self.db.conn())?.into_iter().collect();
         for id in files::draft_ids(&self.path) {
-            if !known.contains(&id) {
-                files::remove_dir(&files::draft_dir(&self.path, &id))?;
+            let dir = files::draft_dir(&self.path, &id);
+            if !known.contains(&id) && !office_edit::is_kept(&dir) {
+                files::remove_dir(&dir)?;
             }
         }
         Ok(())
@@ -531,7 +532,7 @@ impl Library {
             let content = view::of_file(&tmp, kind, is_zip)?.map(Into::into).unwrap_or_default();
             let ext = if is_zip { "zip" } else { kind.as_str() };
             let name = if s.is_new || is_zip != row.is_zip { format!("{stem}.{ext}") } else { row.file_name.clone() };
-            Ok((NewFile { hash: files::sha256_file(&tmp)?, size: files::len(&tmp)?, name, kind, is_zip, layout: false }, content))
+            Ok((NewFile { hash: files::sha256_file(&tmp)?, size: files::len(&tmp)?, name, kind, is_zip, layout: false, from_web: row.from_web }, content))
         });
         match made {
             Ok((file, content)) => Ok((file, content, tmp)),
@@ -543,7 +544,7 @@ impl Library {
     }
 
     /// Ghi thêm `size` byte xong thì ổ đĩa vẫn phải còn chỗ (US-13). Không đọc được chỗ trống thì cứ ghi.
-    fn check_disk(&self, size: u64) -> Result<(), Error> {
+    pub(super) fn check_disk(&self, size: u64) -> Result<(), Error> {
         let min_gb = settings::read(self.db.conn(), MIN_FREE_GB)?;
         match self.disk.free_bytes(&self.path) {
             Ok(free) if free < size.saturating_add(min_gb * 1024 * MIB) => Err(Error::DiskLow { free_bytes: free, min_gb }),

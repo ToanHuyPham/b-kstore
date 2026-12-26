@@ -48,6 +48,17 @@ pub fn bring_back(c: &Connection, old: &OldRow) -> rusqlite::Result<()> {
     Ok(())
 }
 
+/// Xóa hẳn một Bản cũ cùng dòng Thùng rác của nó.
+pub fn delete_old(c: &Connection, revision_id: i64) -> rusqlite::Result<()> {
+    let trash_id: Option<i64> =
+        c.query_row("DELETE FROM revisions WHERE id = ?1 AND trash_id IS NOT NULL RETURNING trash_id", [revision_id], |r| r.get(0))
+            .optional()?;
+    if let Some(trash_id) = trash_id {
+        c.execute("DELETE FROM trash_items WHERE id = ?1", [trash_id])?;
+    }
+    Ok(())
+}
+
 const OLD: &str = "SELECT v.id, t.id, v.document_id, v.kind, v.file_name, f.size_bytes, t.reason, t.deleted_at, t.expires_at
      FROM revisions v JOIN trash_items t ON t.id = v.trash_id JOIN blobs f ON f.hash = v.blob_hash";
 

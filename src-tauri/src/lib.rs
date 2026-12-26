@@ -4,7 +4,7 @@ mod platform;
 mod services;
 mod store;
 
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 use tauri_plugin_window_state::StateFlags;
 
 pub fn run() {
@@ -22,6 +22,7 @@ pub fn run() {
         .setup(|app| {
             let window = app.get_webview_window("main").expect("không có cửa sổ main");
             app.state::<commands::AppContext>().apply_backdrop(&window);
+            watch_office(app.handle().clone());
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol("bookdoc", |ctx, req, responder| {
@@ -79,6 +80,8 @@ pub fn run() {
             commands::edit_add_image,
             commands::edit_finish,
             commands::edit_discard,
+            commands::office_status,
+            commands::office_take,
             commands::revisions_list,
             commands::trash_restore
         ])
@@ -92,6 +95,20 @@ pub fn run() {
                 ctx.close_office();
             }
         });
+}
+
+/// Báo cho giao diện khi người dùng lưu hay đóng file đang sửa bằng Office (US-40).
+fn watch_office(app: tauri::AppHandle) {
+    std::thread::spawn(move || {
+        loop {
+            std::thread::sleep(services::office_edit::WATCH_EVERY);
+            for changed in app.state::<commands::AppContext>().watch_office() {
+                if let Err(e) = app.emit("document:changed", changed) {
+                    eprintln!("Không báo được cho giao diện: {e}");
+                }
+            }
+        }
+    });
 }
 
 /// Đưa cửa sổ đang có lên trước, kể cả khi đang thu nhỏ (US-03).

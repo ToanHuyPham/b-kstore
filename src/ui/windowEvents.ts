@@ -1,9 +1,19 @@
 /**
- * Event của cửa sổ mà Tauri gửi cho giao diện: kéo file từ File Explorer vào, bấm nút đóng cửa sổ.
+ * Event mà Tauri gửi cho giao diện: kéo file từ File Explorer vào, bấm nút đóng cửa sổ, file đang sửa bằng Office vừa đổi.
  * Ngoài app (test, trình duyệt) không có Tauri thì không nghe gì.
  */
+import { listen as tauriListen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import type { OfficeApp } from './commands';
+
+/** Lần sửa bằng Office vừa có chuyện: `saved` là có bản vừa lưu chưa lấy về, `closed` là hết lần sửa (US-40). */
+export type DocumentChanged = { document_id: number; app: OfficeApp; change: 'saved' | 'closed'; kept_dir: string | null };
+
+/** Nghe Rust báo người dùng vừa lưu hay đóng file trong Office. Trả về hàm thôi nghe. */
+export function onDocumentChanged(handler: (e: DocumentChanged) => void): () => void {
+  return listen(() => tauriListen<DocumentChanged>('document:changed', ({ payload }) => handler(payload)));
+}
 
 /** Kéo file vào cửa sổ. `x`, `y` là tọa độ CSS trong cửa sổ; `paths` chỉ có khi thả. */
 export type FileDrop = { type: 'over' | 'drop' | 'leave'; x: number; y: number; paths: string[] };

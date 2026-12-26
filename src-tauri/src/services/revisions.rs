@@ -6,6 +6,7 @@
 use serde::Serialize;
 
 use super::layout::{self, ViewMode};
+use super::office_edit::editing_app;
 use super::reader::live_document;
 use super::settings::{self, TRASH_DAYS};
 use super::{Error, Library};
@@ -19,6 +20,8 @@ use crate::store::{Conn, Tx};
 pub(super) enum Reason {
     /// Bấm Xong sau khi sửa trong app.
     Edited,
+    /// Bấm Lưu trong Office.
+    Office,
     /// Thay file.
     Replaced,
     /// Dùng lại một Bản cũ khác.
@@ -29,6 +32,7 @@ impl Reason {
     fn as_str(self) -> &'static str {
         match self {
             Reason::Edited => "edited",
+            Reason::Office => "office",
             Reason::Replaced => "replaced",
             Reason::Restored => "restored",
         }
@@ -100,7 +104,10 @@ impl Library {
 /// Tài liệu đổi bản đang dùng được: không nằm trong Thùng rác và không đang được sửa.
 pub(super) fn replaceable(c: &Conn, document_id: i64) -> Result<OpenRow, Error> {
     let row = live_document(c, document_id)?;
-    if sql::is_editing(c, document_id)? { Err(Error::DocumentEditing) } else { Ok(row) }
+    if sql::is_editing(c, document_id)? {
+        return Err(Error::DocumentEditing(editing_app(c, &row, document_id)?));
+    }
+    Ok(row)
 }
 
 /// Bản đang dùng `row` vào Thùng rác `days` ngày. Trả về ngày hết hạn.

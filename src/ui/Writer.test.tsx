@@ -15,6 +15,7 @@ const invokeMock = vi.mocked(invoke);
 type Drop = { type: 'over' | 'drop' | 'leave'; x: number; y: number; paths: string[] };
 const win = vi.hoisted(() => ({ close: null as null | (() => void), closed: 0, drop: null as null | ((e: unknown) => void) }));
 vi.mock('./windowEvents', () => ({
+  onDocumentChanged: () => () => {},
   onFileDrop: (h: (e: unknown) => void) => {
     win.drop = h;
     return () => (win.drop = null);

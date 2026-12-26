@@ -26,3 +26,5 @@ Backup API của SQLite, manifest.json ghi sau cùng, giữ 7 bản, khôi phụ
 
 **2026-12-26, từ ticket 17.**
 - Backup phải gồm cả `drafts/`: ảnh của bài đang viết dở nằm ở đó, chữ của bản nháp thì nằm trong database.
+
+**2026-12-26, từ ticket 19.** `drafts/` có thể có thư mục mang file `.giu-lai`: đó là file người dùng lưu thành tên khác trong Office. Quyết xem backup có chép không.

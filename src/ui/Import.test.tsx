@@ -18,6 +18,7 @@ const win = vi.hoisted(() => ({
   closed: 0,
 }));
 vi.mock('./windowEvents', () => ({
+  onDocumentChanged: () => () => {},
   onFileDrop: (h: (e: FileDrop) => void) => {
     win.drop = h;
     return () => (win.drop = null);

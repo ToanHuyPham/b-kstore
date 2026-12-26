@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
 import { App } from './App';
-import type { BookDetail, DocKind, OldVersion, Position, ReadStatus, Settings, SheetInfo, ViewMode } from './commands';
+import type { BookDetail, DocKind, OfficeApp, OldVersion, Position, ReadStatus, Settings, SheetInfo, ViewMode } from './commands';
+import type { DocumentChanged } from './windowEvents';
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),
@@ -10,8 +11,12 @@ vi.mock('@tauri-apps/api/core', () => ({
 }));
 const invokeMock = vi.mocked(invoke);
 
-const win = vi.hoisted(() => ({ close: null as null | (() => void), closed: 0 }));
+const win = vi.hoisted(() => ({ close: null as null | (() => void), closed: 0, changed: null as null | ((e: unknown) => void) }));
 vi.mock('./windowEvents', () => ({
+  onDocumentChanged: (h: (e: unknown) => void) => {
+    win.changed = h;
+    return () => (win.changed = null);
+  },
   onFileDrop: () => () => {},
   onCloseRequested: (h: () => void) => {
     win.close = h;
@@ -57,7 +62,7 @@ vi.mock('./read/pdfPages', () => ({
   },
 }));
 
-type Doc = { id: number; title: string; kind: DocKind; status: ReadStatus; position: Position; damaged?: boolean; has_text?: boolean; page_count?: number; sheets?: SheetInfo[]; modes?: ViewMode[]; view_mode?: ViewMode; revision?: number; olds?: OldVersion[] };
+type Doc = { id: number; title: string; kind: DocKind; status: ReadStatus; position: Position; damaged?: boolean; has_text?: boolean; page_count?: number; sheets?: SheetInfo[]; modes?: ViewMode[]; view_mode?: ViewMode; revision?: number; olds?: OldVersion[]; office_app?: OfficeApp; office_session?: string | null };
 type Args = Record<string, unknown>;
 
 /** Rust giả: một Sách, hai Mục có Tài liệu và một Mục trống ở giữa. */
@@ -74,6 +79,9 @@ function fakeRust() {
     /** File hộp chọn file trả về, và lỗi của `import_begin`, `import_commit`. */
     pick: [] as string[],
     same: false,
+    offices: { word: true, excel: true, powerpoint: true } as Record<OfficeApp, boolean>,
+    /** Lỗi của `office_take`. `busy` là file đang bị giữ. */
+    take: null as null | 'busy' | { code: string; message: string; details: null },
     commitError: null as null | { code: string; message: string; details: null },
     lost: 0,
   };
@@ -181,8 +189,28 @@ function fakeRust() {
       const error = { code: 'SAME_FILE', message: 'File này giống hệt bản đang dùng.', details: null };
       return { items: [st.same ? { ...item, item_id: null, kind: null, state: 'rejected', error } : item] };
     },
-    import_commit: () => {
+    office_status: () => st.offices,
+    edit_begin: (a) => {
+      const d = find(a.document_id);
+      d.office_session = 'o1';
+      return { app: d.office_app, session_id: 'o1' };
+    },
+    edit_discard: () => {
+      for (const d of docs()) d.office_session = null;
+      return null;
+    },
+    office_take: () => {
+      if (st.take === 'busy') return null;
+      const item = { item_id: 'i9', file_name: 'so.xlsx', kind: 'sheet', state: 'ready', found_in: null, in_trash: false, error: null };
+      return st.take ? { ...item, item_id: null, kind: null, state: 'rejected', error: st.take } : item;
+    },
+    import_layout: () => ({ ready: true, note: null }),
+    import_commit: (a) => {
       if (st.commitError) throw st.commitError;
+      if (a.item_id === 'i9') {
+        find(1).revision = 600;
+        return { document: { id: 1 }, lost_bookmarks: 0, missing_images: [] };
+      }
       const d = find((calls('import_begin').at(-1)!.target as { document_id: number }).document_id);
       d.olds = [oldVersion(d.revision ?? d.id + 80, 'replaced', d.kind), ...(d.olds ?? [])];
       Object.assign(d, { revision: 500, kind: 'md', position: {} });
@@ -747,6 +775,86 @@ describe('Đọc', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Thay file…' }));
       await vi.waitFor(() => expect(calls('import_pick')).toHaveLength(1));
       expect(screen.queryByRole('status', { name: 'Thay file' })).toBeNull();
+    });
+  });
+
+  describe('Sửa bằng Office (US-40)', () => {
+    const excel = () => {
+      const rust = fakeRust();
+      Object.assign(rust.find(1), { kind: 'sheet', office_app: 'excel', sheets: [{ name: 'Tổng', rows: 3, widths: [60, 60, 60], cut: false }] });
+      return rust;
+    };
+    const emit = (change: DocumentChanged['change'], kept_dir: string | null = null) =>
+      act(async () => win.changed!({ document_id: 1, app: 'excel', change, kept_dir } satisfies DocumentChanged));
+    const bar = () => document.querySelector('.old-bar');
+
+    it('bấm Sửa bằng Excel thì hiện dải báo, đang sửa thì không Thay file; đóng file thì hết', async () => {
+      excel();
+      await read('Tóm tắt');
+      expect(screen.queryByRole('button', { name: 'Sửa' })).toBeNull();
+      fireEvent.click(await screen.findByRole('button', { name: 'Sửa bằng Excel' }));
+      await vi.waitFor(() => expect(bar()?.textContent).toBe('Đang sửa bằng Excel.Lưu trong Excel thì bản mới tự về đây.'));
+      expect(calls('edit_begin')).toEqual([{ document_id: 1 }]);
+      const replace = screen.getByRole('button', { name: 'Thay file…' }) as HTMLButtonElement;
+      expect([replace.disabled, replace.title]).toEqual([true, 'Tài liệu đang được sửa bằng Excel. Hãy đóng file trong Excel trước.']);
+
+      await emit('closed');
+      expect(bar()).toBeNull();
+      expect(replace.disabled).toBe(false);
+      expect(calls('document_open')).toHaveLength(1);
+    });
+
+    it('máy không có app thì nút tắt kèm lời giải thích', async () => {
+      excel().st.offices.excel = false;
+      await read('Tóm tắt');
+      expect(await screen.findByText('Máy này không có Excel nên chưa sửa được loại file này.')).toBeTruthy();
+      expect((screen.getByRole('button', { name: 'Sửa bằng Excel' }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it('lưu trong Excel thì lấy bản mới về rồi mở lại; file đang bị giữ thì chờ lần báo sau', async () => {
+      const { st, find } = excel();
+      find(1).office_session = 'o1';
+      st.take = 'busy';
+      await read('Tóm tắt');
+      await emit('saved');
+      expect([calls('office_take').length, calls('import_commit').length]).toEqual([1, 0]);
+
+      st.take = null;
+      await emit('saved');
+      await vi.waitFor(() => expect(calls('document_open')).toHaveLength(2));
+      expect(calls('import_commit')).toEqual([{ item_id: 'i9', allow_duplicate: true, converted: null, failure: null }]);
+      expect(calls('import_layout')).toEqual([{ item_id: 'i9' }]);
+      await vi.waitFor(() => expect(bar()?.textContent).toContain('Đang sửa bằng Excel.'));
+    });
+
+    it('bản lưu có password: giữ bản đang dùng, báo lý do, Mở lại được và bỏ được', async () => {
+      const { st, find } = excel();
+      find(1).office_session = 'o1';
+      st.take = { code: 'FILE_PASSWORD', message: 'File này có password.', details: null };
+      await read('Tóm tắt');
+      await emit('saved');
+      expect(bar()?.textContent).toContain('Không lấy được bản mới.File này có password. Hãy bỏ password trong Excel rồi lưu lại.');
+      expect(calls('document_open')).toHaveLength(1);
+      fireEvent.click(screen.getByRole('button', { name: 'Mở lại bằng Excel' }));
+      await vi.waitFor(() => expect(calls('edit_begin')).toHaveLength(1));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Bỏ bản chưa lấy được' }));
+      await vi.waitFor(() => expect(bar()).toBeNull());
+      expect(calls('edit_discard')).toEqual([{ session_id: 'o1' }]);
+      fireEvent.click(screen.getByRole('button', { name: 'Sửa bằng Excel' }));
+      await vi.waitFor(() => expect(bar()?.textContent).toContain('Đang sửa bằng Excel.'));
+    });
+
+    it('lưu trong lúc đang ở màn hình khác vẫn lấy về; file lưu thành tên khác thì báo chỗ', async () => {
+      const { find } = excel();
+      render(<App />);
+      await screen.findAllByText('Học Docker');
+      find(1).office_session = 'o1';
+      await emit('saved');
+      await vi.waitFor(() => expect(calls('import_commit')).toHaveLength(1));
+      expect(calls('document_open')).toHaveLength(0);
+      await emit('closed', 'D:\\BookStore\\drafts\\o1');
+      expect(screen.getByRole('alert').textContent).toContain('File đó nằm ở D:\\BookStore\\drafts\\o1.');
     });
   });
 });

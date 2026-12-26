@@ -15,12 +15,14 @@ use super::books::{MAX_TITLE, ReadStatus};
 use super::archive::{Archive, Limits};
 use super::bundle::Bundle;
 use super::settings::{self, MAX_FILE_MB, MAX_FILES_PER_IMPORT, MAX_MEDIA_MB, MAX_SHEET_ROWS, MAX_ZIP_ENTRIES, MIN_FREE_GB, TRASH_DAYS};
+use super::reader::live_document;
 use super::revisions::{self, Reason};
 use super::{Error, Library, epub, layout, media, sheet, text, view};
 use crate::files::{self, CopyError};
-use crate::platform::{DiskSpace, OfficeFormat, Region};
+use crate::platform::{DiskSpace, OfficeFormat, Region, WebMark};
 use crate::store::import::{self as sql, FoundIn, NewRevision, TextPart};
-use crate::store::{Tx, books as books_sql, edit as edit_sql, reader as reader_sql};
+use crate::store::reader::OpenRow;
+use crate::store::{Conn, Tx, books as books_sql, edit as edit_sql, reader as reader_sql, revisions as revisions_sql};
 
 /// Đuôi file Thêm file nhận ở bản này. Loại khác thêm ở ticket đọc của loại đó.
 pub const ACCEPTED_EXTENSIONS: &[&str] = &[
@@ -89,6 +91,9 @@ impl Kind {
 pub enum ImportTarget {
     SectionId(i64),
     DocumentId(i64),
+    /// Bản vừa lưu trong Office của Tài liệu đang sửa (US-40). Giao diện không gửi được: file lấy luôn là bản làm việc.
+    #[serde(skip)]
+    OfficeEdit(i64),
 }
 
 /// Những gì `stage` cần biết về Thư viện, lấy ra lúc còn khóa để chép file khi đã nhả khóa.
@@ -103,6 +108,7 @@ pub struct StagePlan {
     max_sheet_rows: u32,
     region: Region,
     disk: Arc<dyn DiskSpace>,
+    web: Arc<dyn WebMark>,
 }
 
 /// Kết quả `stage` một file: đã chép vào `tmp/`, hoặc lý do từ chối.
@@ -118,6 +124,7 @@ struct StagedFile {
     kind: Kind,
     is_zip: bool,
     office: Option<OfficeFormat>,
+    from_web: bool,
     ready: Ready,
 }
 
@@ -171,6 +178,7 @@ pub(super) struct Pending {
     duplicate: bool,
     /// Loại file Office, để nhờ Office tạo bản PDF.
     pub(super) office: Option<OfficeFormat>,
+    from_web: bool,
     /// Đã có `layout.pdf` trong thư mục Bản đọc.
     pub(super) layout: bool,
     ready: Ready,
@@ -193,6 +201,7 @@ impl Pending {
             kind: self.kind,
             is_zip: self.is_zip,
             layout: self.layout,
+            from_web: self.from_web,
         }
     }
 
@@ -261,7 +270,7 @@ impl Library {
         let c = self.db.conn();
         let max = match target {
             ImportTarget::SectionId(_) => settings::read(c, MAX_FILES_PER_IMPORT)?,
-            ImportTarget::DocumentId(_) => 1,
+            ImportTarget::DocumentId(_) | ImportTarget::OfficeEdit(_) => 1,
         };
         if count > max {
             return Err(Error::TooManyFiles { max, count });
@@ -269,6 +278,7 @@ impl Library {
         match target {
             ImportTarget::SectionId(id) => live_section(c, id)?,
             ImportTarget::DocumentId(id) => drop(revisions::replaceable(c, id)?),
+            ImportTarget::OfficeEdit(id) => drop(office_edited(c, id)?),
         }
         let min_free_gb = settings::read(c, MIN_FREE_GB)?;
         Ok(StagePlan {
@@ -282,6 +292,7 @@ impl Library {
             max_sheet_rows: settings::read(c, MAX_SHEET_ROWS)?,
             region: self.region.region(),
             disk: Arc::clone(&self.disk),
+            web: Arc::clone(&self.web),
         })
     }
 
@@ -301,7 +312,9 @@ impl Library {
         // Bản đang dùng, khi là Thay file. Tài liệu có thể vừa vào Thùng rác trong lúc chép: `import_commit` sẽ báo.
         let current = match plan.target {
             ImportTarget::SectionId(_) => None,
-            ImportTarget::DocumentId(id) => reader_sql::open_row(self.db.conn(), id, None)?.map(|r| r.blob_hash),
+            ImportTarget::DocumentId(id) | ImportTarget::OfficeEdit(id) => {
+                reader_sql::open_row(self.db.conn(), id, None)?.map(|r| r.blob_hash)
+            }
         };
         let mut items = Vec::with_capacity(staged.len());
         for Staged { file_name, result } in staged {
@@ -339,6 +352,7 @@ impl Library {
                     file_name: file_name.clone(),
                     duplicate: !matches!(state, ItemState::Ready),
                     office: f.office,
+                    from_web: f.from_web,
                     layout: false,
                     ready: f.ready,
                 },
@@ -442,13 +456,18 @@ impl Library {
         match p.target {
             ImportTarget::SectionId(id) => live_section(self.db.conn(), id)?,
             ImportTarget::DocumentId(id) => drop(revisions::replaceable(self.db.conn(), id)?),
+            ImportTarget::OfficeEdit(id) => drop(office_edited(self.db.conn(), id)?),
         }
         let created = files::promote_to_original(&self.path, &p.tmp, &p.hash)?;
         let tx = self.db.transaction()?;
-        let mut new_view = None;
+        let (mut new_view, mut dropped) = (None, None);
         let written = match p.target {
             ImportTarget::SectionId(id) => insert_document(&tx, id, p, content),
             ImportTarget::DocumentId(id) => replace_file(&tx, id, p, content, days),
+            ImportTarget::OfficeEdit(id) => take_office_edit(&tx, id, p, content, days).map(|(made, last)| {
+                dropped = last;
+                made
+            }),
         };
         let committed = written.and_then(|(doc, revision_id)| {
             if let Some(dir) = &p.ready.view {
@@ -463,6 +482,13 @@ impl Library {
         if committed.is_err() && created && !sql::blob_exists(self.db.conn(), &p.hash).unwrap_or(true) {
             // Không dòng nào trỏ tới File gốc vừa tạo. Xóa không được thì lần mở sau dọn.
             let _ = files::remove_original(&self.path, &p.hash);
+        }
+        if let (Ok(_), Some(last)) = (&committed, dropped) {
+            // Bản của lần lưu trước trong cùng lần sửa. Xóa không được thì lần mở sau dọn.
+            let _ = files::remove_dir(&files::view_dir(&self.path, last.revision_id));
+            if let Some(hash) = last.unused_hash {
+                let _ = files::remove_original(&self.path, &hash);
+            }
         }
         committed
     }
@@ -605,7 +631,8 @@ fn stage_file(plan: &StagePlan, path: &Path) -> Result<StagedFile, Error> {
     }
     let ready = prepare(plan, kind, &ext, &copied.path).map_err(discard)?;
     let office = OfficeFormat::from_extension(&ext);
-    Ok(StagedFile { tmp: copied.path, hash: copied.sha256, size: copied.len, kind, is_zip, office, ready })
+    let from_web = plan.web.is_marked(path);
+    Ok(StagedFile { tmp: copied.path, hash: copied.sha256, size: copied.len, kind, is_zip, office, from_web, ready })
 }
 
 /// Giới hạn của gói .docx, .xlsx, .epub sau khi bung.
@@ -877,6 +904,8 @@ pub(super) struct NewFile {
     pub is_zip: bool,
     /// Có bản PDF do Office tạo.
     pub layout: bool,
+    /// Có dấu "tải từ mạng".
+    pub from_web: bool,
 }
 
 /// Ghi bản file và chữ của nó. `origin` như cột `revisions.origin`. Trả về `id` của bản.
@@ -891,6 +920,7 @@ pub(super) fn insert_revision(tx: &Tx<'_>, document_id: i64, file: &NewFile, ori
         page_count: content.page_count,
         has_text: content.texts.iter().any(|t| !t.body.trim().is_empty()),
         has_layout: file.layout,
+        from_web: file.from_web,
         had_script: content.had_script,
         missing_images: &serde_json::to_string(&content.missing_images).expect("danh sách chữ luôn đổi được ra JSON"),
     };
@@ -928,12 +958,60 @@ fn replace_file(
     days: u32,
 ) -> Result<(ImportedDocument, i64), Error> {
     let old = revisions::replaceable(tx, document_id)?;
-    if old.blob_hash == p.hash {
+    replace_revision(tx, document_id, old, &p.new_file(), content, Reason::Replaced, days)
+}
+
+/// Lấy bản vừa lưu trong Office (US-40). Lần lấy đầu của lần sửa thì bản trước lúc sửa thành Bản cũ; các lần sau thì
+/// bản của lần lấy trước bị bỏ hẳn, nên cả lần sửa chỉ có một Bản cũ.
+fn take_office_edit(
+    tx: &Tx<'_>,
+    document_id: i64,
+    p: &Pending,
+    content: &Content,
+    days: u32,
+) -> Result<((ImportedDocument, i64), Option<LastTake>), Error> {
+    let (session, old) = office_edited(tx, document_id)?;
+    // Bản làm việc có tên cắt ngắn, và Office lưu xong có thể mất dấu "tải từ mạng": giữ như bản trước.
+    let file = NewFile { name: old.file_name.clone(), from_web: old.from_web || p.from_web, ..p.new_file() };
+    let last = (old.revision_id != session.base_revision_id).then(|| (old.revision_id, old.blob_hash.clone()));
+    let made = replace_revision(tx, document_id, old, &file, content, Reason::Office, days)?;
+    edit_sql::set_last_hash(tx, &session.id, &p.hash)?;
+    let Some((revision_id, hash)) = last else { return Ok((made, None)) };
+    revisions_sql::delete_old(tx, revision_id)?;
+    let unused = books_sql::delete_blob_if_unused(tx, &hash)?;
+    Ok((made, Some(LastTake { revision_id, unused_hash: unused.then_some(hash) })))
+}
+
+/// Bản của lần lấy trước, vừa bị bỏ khỏi database: còn phải xóa Bản đọc và File gốc của nó.
+struct LastTake {
+    revision_id: i64,
+    unused_hash: Option<String>,
+}
+
+/// Lần sửa bằng Office đang mở của Tài liệu, và Tài liệu đó.
+fn office_edited(c: &Conn, document_id: i64) -> Result<(edit_sql::OfficeRow, OpenRow), Error> {
+    let row = live_document(c, document_id)?;
+    let session = edit_sql::office_session_of(c, document_id)?.ok_or(Error::EditSessionInvalid)?;
+    Ok((session, row))
+}
+
+/// Bản đang dùng `old` vào Thùng rác, `file` lên thay. Tên, vị trí và Trạng thái đọc giữ nguyên.
+fn replace_revision(
+    tx: &Tx<'_>,
+    document_id: i64,
+    old: OpenRow,
+    file: &NewFile,
+    content: &Content,
+    reason: Reason,
+    days: u32,
+) -> Result<(ImportedDocument, i64), Error> {
+    if old.blob_hash == file.hash {
         return Err(Error::SameFile);
     }
-    books_sql::insert_blob(tx, &p.hash, p.size)?;
-    revisions::retire(tx, &old, Reason::Replaced, days)?;
-    let revision_id = insert_revision(tx, document_id, &p.new_file(), "import", content)?;
+    books_sql::insert_blob(tx, &file.hash, file.size)?;
+    revisions::retire(tx, &old, reason, days)?;
+    let origin = if reason == Reason::Office { "office" } else { "import" };
+    let revision_id = insert_revision(tx, document_id, file, origin, content)?;
     revisions::keep_place(tx, document_id, &old)?;
     let (section_id, position) = edit_sql::place(tx, document_id)?.ok_or(Error::DocumentNotFound(document_id))?;
     let (last_read_at, finished_at) = reader_sql::read_times(tx, document_id)?;
@@ -942,7 +1020,7 @@ fn replace_file(
         title: old.title,
         section_id,
         position,
-        kind: p.kind,
+        kind: file.kind,
         page_count: content.page_count,
         status: ReadStatus::of(last_read_at.as_deref(), finished_at.as_deref()),
     };

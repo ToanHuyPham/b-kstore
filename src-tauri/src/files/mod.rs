@@ -219,6 +219,11 @@ pub fn sha256_file(path: &Path) -> Result<String, FileError> {
     Ok(hasher.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
 
+/// Chuyển file sang chỗ khác trên cùng ổ đĩa.
+pub fn rename(from: &Path, to: &Path) -> Result<(), FileError> {
+    std::fs::rename(from, to).map_err(io(to))
+}
+
 /// Xóa cả thư mục. Không có thì thôi.
 pub fn remove_dir(dir: &Path) -> Result<(), FileError> {
     match std::fs::remove_dir_all(dir) {

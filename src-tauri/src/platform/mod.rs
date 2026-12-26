@@ -29,7 +29,8 @@ pub trait ConfigDir: Send + Sync {
 }
 
 /// App Office đọc được một loại file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum OfficeApp {
     Word,
     Excel,
@@ -117,6 +118,22 @@ pub trait OfficePdf: Send + Sync {
     fn shutdown(&self);
 }
 
+/// Mở file bằng Office cho người dùng sửa (US-40).
+pub trait OfficeEditor: Send + Sync {
+    /// Máy có app này không.
+    fn is_installed(&self, app: OfficeApp) -> bool;
+    /// Mở `path` bằng đúng `app`, dù app mặc định của loại file là app khác. Không chờ mở xong.
+    fn open(&self, app: OfficeApp, path: &Path) -> std::io::Result<()>;
+    /// File có đang mở trong Office không. Office giữ khóa file suốt lúc mở, chỉ nhả vài chục mili giây lúc lưu.
+    fn is_open(&self, path: &Path) -> bool;
+}
+
+/// Dấu "tải từ mạng" mà hệ điều hành gắn vào file tải về. Office thấy dấu này thì mở ở Protected View và chặn macro.
+pub trait WebMark: Send + Sync {
+    fn is_marked(&self, path: &Path) -> bool;
+    fn mark(&self, path: &Path) -> std::io::Result<()>;
+}
+
 pub trait LibraryLock: Send + Sync {
     /// Giữ riêng thư mục Thư viện, để hai bản app không cùng mở. Bỏ giá trị trả về là nhả khóa.
     /// `None` là Thư viện đang được mở ở nơi khác, kể cả ở tài khoản khác trên cùng máy.
@@ -168,6 +185,8 @@ pub struct Platform {
     pub backdrop: Box<dyn WindowBackdrop>,
     pub config: Box<dyn ConfigDir>,
     pub office: std::sync::Arc<dyn OfficePdf>,
+    pub editor: Box<dyn OfficeEditor>,
+    pub web: std::sync::Arc<dyn WebMark>,
     pub lock: Box<dyn LibraryLock>,
     pub cloud: Box<dyn CloudFolders>,
     pub disk: std::sync::Arc<dyn DiskSpace>,

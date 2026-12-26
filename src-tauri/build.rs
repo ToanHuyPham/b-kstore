@@ -40,6 +40,8 @@ const COMMANDS: &[&str] = &[
     "edit_add_image",
     "edit_finish",
     "edit_discard",
+    "office_status",
+    "office_take",
     "revisions_list",
     "trash_restore",
 ];

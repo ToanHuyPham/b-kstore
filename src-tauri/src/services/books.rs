@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use super::edit::Draft;
 use super::settings::{self, BooksSort, MAX_COVER_MB, TRASH_DAYS};
-use super::{Error, Library, text};
+use super::{Error, Library, office_edit, text};
 use crate::files;
 use crate::store::books::{self as sql, BookRow, BooksOrder};
 use crate::store::{Conn, Tx};
@@ -330,6 +330,9 @@ impl Library {
         let section = sql::section(&tx, id)?.ok_or(Error::SectionNotFound(id))?;
         if sql::sections(&tx, section.book_id)?.len() <= 1 {
             return Err(Error::LastSection);
+        }
+        if let Some(app) = office_edit::editing_in_section(&tx, id)? {
+            return Err(Error::DocumentEditing(Some(app)));
         }
         let book = live_book(&tx, section.book_id)?;
         sql::trash_section(&tx, &section, &book.title, days)?;

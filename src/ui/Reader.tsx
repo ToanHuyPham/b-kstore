@@ -5,10 +5,14 @@ import { layoutUrl, originalUrl, viewBase, viewHtml } from './bookdoc';
 import { kindLabel } from './BookPage';
 import {
   documentOpen,
+  editDiscard,
   linkOpen,
+  officeEditBegin,
+  officeStatus,
   readingSetView,
   settingsUpdate,
   trashRestore,
+  type OfficeApp,
   type OpenedDocument,
   type Position,
   type ReadStatus,
@@ -18,6 +22,7 @@ import {
 import { Icon, STATUS_LABEL, StatusIcon } from './icons';
 import { ImageView } from './ImageView';
 import { MediaView } from './MediaView';
+import { OFFICE_NAME, type Taking } from './officeEdits';
 import { dateTime, daysLeft, OldVersions } from './OldVersions';
 import { PdfView } from './PdfView';
 import { ReadingFrame } from './ReadingFrame';
@@ -46,6 +51,12 @@ type Props = {
   onReplace: (title: string) => Promise<void>;
   /** Đang thêm hay thay file khác nên chưa Thay file được. */
   importing: boolean;
+  /** Đang lấy bản vừa lưu trong Office của Tài liệu này về, hoặc lần lấy gần nhất bị lỗi (US-40). */
+  taking?: Taking;
+  /** Vừa bỏ bản không lấy được. */
+  onOfficeDropped: () => void;
+  /** Tăng mỗi khi một lần sửa Tài liệu này bằng Office kết thúc. */
+  officeClosed: number;
   /** Đọc thử một Bản cũ, hoặc `null` để về bản đang dùng. */
   onVersion: (revisionId: number | null, notice?: string) => void;
   onSettings: () => void;
@@ -63,7 +74,7 @@ type Content = { kind: 'text'; html: string } | { kind: 'pdf'; url: string } | {
 
 /** Màn hình Đọc: cột giữa và cột phải (US-14, US-16, US-17, US-18, US-19, US-20, US-23, US-42, US-43, US-44, US-45). Mỗi Tài liệu dựng lại từ đầu. */
 export function Reader(props: Props) {
-  const { documentId, revisionId, startNotice, settings, crumb, onOpen, onBook, onEdit, onNote, onReplace, importing, onVersion, onSettings, onSettingsChanged, onChanged, flush, children } = props;
+  const { documentId, revisionId, startNotice, settings, crumb, onOpen, onBook, onEdit, onNote, onReplace, importing, taking, onOfficeDropped, officeClosed, onVersion, onSettings, onSettingsChanged, onChanged, flush, children } = props;
   const [doc, setDoc] = useState<OpenedDocument | null>(null);
   const [content, setContent] = useState<Content | null>(null);
   const [status, setStatus] = useState<ReadStatus>('unread');
@@ -71,6 +82,8 @@ export function Reader(props: Props) {
   const [notice, setNotice] = useState<string | null>(startNotice ?? null);
   const [listing, setListing] = useState(false);
   const [restoring, setRestoring] = useState(false);
+  /** Máy có app Office nào. `null` là chưa biết. */
+  const [offices, setOffices] = useState<Record<OfficeApp, boolean> | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
   const [headings, setHeadings] = useState<Heading[]>([]);
   const session = useRef<ReadingSession | null>(null);
@@ -119,6 +132,21 @@ export function Reader(props: Props) {
       session.current = null;
     };
   }, [documentId, revisionId, flush]);
+
+  // Đóng file trong Office là hết lần sửa. Tài liệu có thể còn đang mở lúc đó, nên so với lần đếm lúc bắt đầu.
+  const closedBefore = useRef(officeClosed);
+  const latestClosed = useRef(officeClosed);
+  latestClosed.current = officeClosed;
+  useEffect(() => {
+    if (officeClosed === closedBefore.current || !doc?.office_session) return;
+    closedBefore.current = officeClosed;
+    setDoc({ ...doc, office_session: null });
+  }, [officeClosed, doc]);
+
+  const officeApp = doc?.office_app ?? null;
+  useEffect(() => {
+    if (officeApp) officeStatus().then(setOffices, () => {});
+  }, [officeApp]);
 
   // Cho phím mũi tên, Page Down cuộn được ngay, không phải bấm vào nội dung trước.
   useEffect(() => scroller.current?.focus({ preventScroll: true }), []);
@@ -201,10 +229,34 @@ export function Reader(props: Props) {
     }
   }
   const old = doc?.old_version;
+  const office = officeApp && OFFICE_NAME[officeApp];
+  const missing = officeApp !== null && offices?.[officeApp] === false;
+  const editingIn = !old && doc?.office_session ? office : null;
+
+  /** Mở bản làm việc bằng Office. Đang sửa dở thì mở lại đúng bản đó. */
+  const editInOffice = () =>
+    write(async () => {
+      const { session_id } = await officeEditBegin(documentId);
+      closedBefore.current = latestClosed.current;
+      setDoc((d) => d && { ...d, office_session: session_id });
+    });
+  /** Bỏ bản không lấy về được, giữ bản đang dùng. */
+  const dropOfficeEdit = () =>
+    write(async () => {
+      if (doc?.office_session) await editDiscard(doc.office_session);
+      onOfficeDropped();
+      setDoc((d) => d && { ...d, office_session: null });
+    });
   const replace = () => {
     setListing(false);
     if (doc) void onReplace(doc.title).catch((e: ApiError) => setNotice(e.message));
   };
+
+  const cannotReplace = editingIn
+    ? `Tài liệu đang được sửa bằng ${editingIn}. Hãy đóng file trong ${editingIn} trước.`
+    : importing
+      ? 'Đang thêm file. Hãy chờ xong rồi Thay file.'
+      : null;
 
   const writeButtons = doc && !old && (
     <div className="write-acts">
@@ -214,7 +266,18 @@ export function Reader(props: Props) {
           <span>Sửa</span>
         </button>
       )}
-      <button type="button" title="Viết một bài mới, đặt ngay sau Tài liệu này" onClick={() => void write(onNote)}>
+      {!doc.damaged && office && (
+        <button
+          type="button"
+          disabled={missing}
+          title={missing ? noOffice(office) : `Mở bằng ${office}. Lưu trong ${office} thì bản mới tự về đây.`}
+          onClick={() => void editInOffice()}
+        >
+          <Icon name="pen" />
+          <span>Sửa bằng {office}</span>
+        </button>
+      )}
+      <button type="button" className="note-new" title="Viết một bài mới, đặt ngay sau Tài liệu này" onClick={() => void write(onNote)}>
         <Icon name="plus" />
         <span>Viết mới</span>
       </button>
@@ -225,8 +288,8 @@ export function Reader(props: Props) {
       {wide && (
         <button
           type="button"
-          disabled={importing}
-          title={importing ? 'Đang thêm file. Hãy chờ xong rồi Thay file.' : 'Chọn một file để thay cho file đang dùng'}
+          disabled={cannotReplace !== null}
+          title={cannotReplace ?? 'Chọn một file để thay cho file đang dùng'}
           onClick={replace}
         >
           <Icon name="swap" />
@@ -301,6 +364,29 @@ export function Reader(props: Props) {
             <button type="button" className="primary" disabled={restoring} onClick={() => void restore()}>
               Dùng lại bản này
             </button>
+          </div>
+        )}
+        {editingIn && (
+          <div className={taking?.error ? 'old-bar' : 'old-bar calm'} role="status">
+            {taking?.error ? (
+              <>
+                <p>
+                  <b>Không lấy được bản mới.</b>
+                  <span>{taking.error} Sách vẫn giữ bản đang dùng.</span>
+                </p>
+                <button type="button" onClick={() => void dropOfficeEdit()}>
+                  Bỏ bản chưa lấy được
+                </button>
+                <button type="button" className="primary" onClick={() => void editInOffice()}>
+                  Mở lại bằng {editingIn}
+                </button>
+              </>
+            ) : (
+              <p>
+                <b>Đang sửa bằng {editingIn}.</b>
+                <span>{taking?.busy ? 'Đang lấy bản vừa lưu về…' : `Lưu trong ${editingIn} thì bản mới tự về đây.`}</span>
+              </p>
+            )}
           </div>
         )}
         <div className="scroll read" ref={scroller} tabIndex={-1} onScroll={content && content.kind !== 'none' && content.kind !== 'media' ? checkEnd : undefined}>
@@ -418,7 +504,7 @@ export function Reader(props: Props) {
         {listing && (
           <OldVersions
             documentId={documentId}
-            importing={importing}
+            blocked={cannotReplace}
             onOpen={onVersion}
             onReplace={replace}
             onClose={() => setListing(false)}
@@ -428,6 +514,7 @@ export function Reader(props: Props) {
       {wide && (
         <aside className="info" aria-label="Thông tin Tài liệu">
           {writeButtons}
+          {!old && office && missing && <p className="hint">{noOffice(office)}</p>}
           {headings.length > 1 && (
             <section>
               <h3>Trong bài</h3>
@@ -470,6 +557,8 @@ export function Reader(props: Props) {
     </>
   );
 }
+
+const noOffice = (app: string) => `Máy này không có ${app} nên chưa sửa được loại file này.`;
 
 const MODE_LABEL: Record<ViewMode, string> = { flow: 'Dễ đọc', layout: 'Đúng bố cục' };
 

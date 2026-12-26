@@ -24,6 +24,7 @@ import { Dialog } from './Dialog';
 import { Home } from './Home';
 import { Icon, StatusIcon } from './icons';
 import { ImportRun, type ImportState } from './importer';
+import { useOfficeEdits } from './officeEdits';
 import { ImportTray } from './ImportTray';
 import { Reader } from './Reader';
 import { SettingsDialog } from './SettingsDialog';
@@ -63,18 +64,37 @@ export function Library() {
   const [error, setError] = useState<ApiError | null>(null);
   const bookId = view.screen === 'home' ? null : view.bookId;
   const refresh = () => setVersion((v) => v + 1);
+  /** Tài liệu vừa có bản đang dùng mới: đang đọc nó thì mở lại để đọc bản mới. */
+  const reopen = (documentId: number, notice?: string) =>
+    setView((v) =>
+      v.screen === 'read' && v.documentId === documentId
+        ? { screen: 'read', bookId: v.bookId, documentId, notice, opened: (v.opened ?? 0) + 1 }
+        : v,
+    );
   const files = useImport((documentId, replaced) => {
     refresh();
-    // Đang đọc đúng Tài liệu vừa được Thay file: mở lại để đọc bản mới.
-    if (replaced)
-      setView((v) =>
-        v.screen === 'read' && v.documentId === documentId
-          ? { screen: 'read', bookId: v.bookId, documentId, opened: (v.opened ?? 0) + 1 }
-          : v,
-      );
+    if (replaced) reopen(documentId);
   });
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
   const flushReading = useRef<() => Promise<void>>(() => Promise.resolve());
+  /** Đếm số lần sửa bằng Office đã kết thúc của từng Tài liệu. */
+  const [officeClosed, setOfficeClosed] = useState<Record<number, number>>({});
+  const { takings, forget } = useOfficeEdits({
+    // Ghi Chỗ đang đọc của bản này trước, để bản mới mở ra đúng chỗ đó.
+    beforeCommit: () => flushReading.current(),
+    onTaken: (documentId) => {
+      refresh();
+      // Đang đọc thử Bản cũ thì để yên ở đó.
+      if (view.screen !== 'read' || view.revisionId === undefined) reopen(documentId);
+    },
+    onClosed: (documentId, keptDir) => {
+      setOfficeClosed((all) => ({ ...all, [documentId]: (all[documentId] ?? 0) + 1 }));
+      if (!keptDir) return;
+      const message = `File bạn lưu thành tên khác không về Sách. File đó nằm ở ${keptDir}.`;
+      if (view.screen === 'read') reopen(documentId, message);
+      files.notify(message);
+    },
+  });
   const leaveWriting = useRef<(closing: boolean) => Promise<boolean>>(() => Promise.resolve(true));
   const leaving = useRef(false);
   const close = useCloseGuard(view.screen, files.running, flushReading, leaveWriting, files.askToClose);
@@ -283,6 +303,9 @@ export function Library() {
           onNote={() => write(noteCreate({ after_document_id: view.documentId }))}
           onReplace={(title) => files.replace(view.documentId, title)}
           importing={files.running}
+          taking={takings[view.documentId]}
+          onOfficeDropped={() => forget(view.documentId)}
+          officeClosed={officeClosed[view.documentId] ?? 0}
           onVersion={(revisionId, notice) =>
             show({ ...view, revisionId: revisionId ?? undefined, notice, opened: (view.opened ?? 0) + 1 })
           }

@@ -221,12 +221,18 @@ export type OpenedDocument = {
   /** Các chế độ xem của Word, Excel, PowerPoint. Loại khác thì trống. */
   modes: ViewMode[];
   view_mode: ViewMode | null;
+  /** App Office sửa được Tài liệu này. `null` với loại khác. */
+  office_app: OfficeApp | null;
+  /** Mã lần sửa bằng `office_app` đang mở. */
+  office_session: string | null;
   /** Có khi đang đọc thử một Bản cũ. */
   old_version: OldVersion | null;
 };
 
-/** Mở Tài liệu: Trạng thái đọc thành Đang đọc, trừ khi đã là Đã đọc. */
-/** `revisionId` là đọc thử Bản cũ đó: không đổi Trạng thái đọc hay Chỗ đang đọc. */
+/**
+ * Mở Tài liệu: Trạng thái đọc thành Đang đọc, trừ khi đã là Đã đọc.
+ * `revisionId` là đọc thử Bản cũ đó: không đổi Trạng thái đọc hay Chỗ đang đọc.
+ */
 export const documentOpen = (documentId: number, revisionId: number | null) =>
   call<OpenedDocument>('document_open', { document_id: documentId, revision_id: revisionId });
 /** `count` dòng của sheet thứ `sheet` (đếm từ 1), từ dòng `from` (đếm từ 0). Ô trống không có trong danh sách. */
@@ -272,7 +278,7 @@ export type Finished = {
 export type NoteTarget = { section_id: number } | { after_document_id: number };
 
 export const noteCreate = (target: NoteTarget) => call<EditSession>('note_create', { target });
-/** Bắt đầu sửa, hoặc mở lại lần sửa còn dở. */
+/** Bắt đầu sửa trong app, hoặc mở lại lần sửa còn dở. */
 export const editBegin = (documentId: number) => call<EditSession>('edit_begin', { document_id: documentId });
 /** `body` là `null` khi chữ giống hệt bản trước. */
 export const editSaveDraft = (sessionId: string, title: string, body: string | null) =>
@@ -287,6 +293,17 @@ export const editAddImageFile = async (sessionId: string, path: string) =>
 export const editFinish = (sessionId: string, title: string, body: string | null, charOffset: number | null) =>
   call<Finished>('edit_finish', { session_id: sessionId, title, body, char_offset: charOffset });
 export const editDiscard = (sessionId: string) => call<null>('edit_discard', { session_id: sessionId });
+
+// Sửa bằng Word, Excel, PowerPoint (US-40)
+
+export type OfficeApp = 'word' | 'excel' | 'powerpoint';
+/** Máy có app nào. */
+export const officeStatus = () => call<Record<OfficeApp, boolean>>('office_status');
+/** Mở bản làm việc của Tài liệu bằng app Office của nó, hoặc mở lại khi đang sửa dở. */
+export const officeEditBegin = (documentId: number) =>
+  call<{ app: OfficeApp; session_id: string }>('edit_begin', { document_id: documentId });
+/** Nhận bản vừa lưu trong Office, rồi đi tiếp như Thêm file. `null` là file đang bị giữ, chưa lấy được. */
+export const officeTake = (documentId: number) => call<ImportItem | null>('office_take', { document_id: documentId });
 
 /** Mở link bằng app của Windows. Chỉ http, https, mailto; loại khác báo `LINK_BLOCKED`. */
 export const linkOpen = (url: string) => call<null>('link_open', { url });

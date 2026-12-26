@@ -301,7 +301,15 @@ impl From<services::Error> for ApiError {
             E::DocumentNotFound(id) => not_found("Không tìm thấy Tài liệu này.", "document_id", id),
             E::RevisionNotFound(id) => not_found("Không tìm thấy bản này. Có thể nó vừa được dùng lại hoặc đã bị xóa hẳn.", "revision_id", id),
             E::TrashItemNotFound(id) => not_found("Không còn mục này trong Thùng rác.", "trash_id", id),
-            E::DocumentEditing => plain(C::DocumentEditing, "Tài liệu này đang được sửa. Hãy bấm Xong hoặc Bỏ thay đổi trước."),
+            E::DocumentEditing(None) => {
+                plain(C::DocumentEditing, "Tài liệu này đang được sửa. Hãy bấm Xong hoặc Bỏ thay đổi trước.")
+            }
+            E::DocumentEditing(Some(app)) => {
+                let app = app_name(app);
+                plain(C::DocumentEditing, &format!("Tài liệu đang được sửa bằng {app}. Hãy đóng file trong {app} trước."))
+            }
+            E::OfficeMissing(app) => plain(C::OfficeRequired, &format!("Máy này không có {}.", app_name(app))),
+            E::OfficeNotOpened(app) => plain(C::OfficeFailed, &format!("Không mở được {}. Hãy thử lại.", app_name(app))),
             E::DocumentInTrash => plain(C::ItemInTrash, "Tài liệu này đang ở trong Thùng rác."),
             E::OriginalDamaged(revision_id) => ApiError {
                 code: C::OriginalDamaged,
@@ -445,7 +453,14 @@ mod tests {
             ),
             (E::ItemInTrash, "ITEM_IN_TRASH", "Mục này đang ở trong Thùng rác."),
             (E::SameFile, "SAME_FILE", "File này giống hệt bản đang dùng."),
-            (E::DocumentEditing, "DOCUMENT_EDITING", "Tài liệu này đang được sửa. Hãy bấm Xong hoặc Bỏ thay đổi trước."),
+            (E::DocumentEditing(None), "DOCUMENT_EDITING", "Tài liệu này đang được sửa. Hãy bấm Xong hoặc Bỏ thay đổi trước."),
+            (
+                E::DocumentEditing(Some(OfficeApp::Word)),
+                "DOCUMENT_EDITING",
+                "Tài liệu đang được sửa bằng Word. Hãy đóng file trong Word trước.",
+            ),
+            (E::OfficeMissing(OfficeApp::Excel), "OFFICE_REQUIRED", "Máy này không có Excel."),
+            (E::OfficeNotOpened(OfficeApp::Word), "OFFICE_FAILED", "Không mở được Word. Hãy thử lại."),
             (E::DuplicateFile, "DUPLICATE_FILE", "File này đã có trong Thư viện. Hãy chọn Bỏ qua hoặc Vẫn thêm."),
             (E::ImportItemInvalid("x".into()), "IMPORT_ITEM_INVALID", "File này không còn trong danh sách đang thêm. Hãy thêm lại."),
         ] {

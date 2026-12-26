@@ -93,6 +93,61 @@ pub fn save_draft(c: &Connection, id: &str, title: &str, body: Option<&str>) -> 
     .optional()
 }
 
+/// Một lần sửa bằng Office đang mở.
+#[derive(Debug, Clone)]
+pub struct OfficeRow {
+    pub id: String,
+    pub document_id: i64,
+    pub base_revision_id: i64,
+    /// Mã băm bản làm việc lần lấy gần nhất.
+    pub last_hash: String,
+    /// Tên file của bản đang dùng.
+    pub file_name: String,
+}
+
+const OFFICE: &str = "SELECT e.id, e.document_id, e.base_revision_id, e.last_hash, v.file_name FROM edit_sessions e
+     JOIN revisions v ON v.document_id = e.document_id AND v.trash_id IS NULL WHERE e.kind = 'office'";
+
+fn office_row(r: &Row<'_>) -> rusqlite::Result<OfficeRow> {
+    Ok(OfficeRow { id: r.get(0)?, document_id: r.get(1)?, base_revision_id: r.get(2)?, last_hash: r.get(3)?, file_name: r.get(4)? })
+}
+
+/// Mọi lần sửa bằng Office đang mở.
+pub fn office_sessions(c: &Connection) -> rusqlite::Result<Vec<OfficeRow>> {
+    c.prepare_cached(OFFICE)?.query_map([], office_row)?.collect()
+}
+
+/// Lần sửa bằng Office đang mở của một Tài liệu.
+pub fn office_session_of(c: &Connection, document_id: i64) -> rusqlite::Result<Option<OfficeRow>> {
+    c.query_row(&format!("{OFFICE} AND e.document_id = ?1"), [document_id], office_row).optional()
+}
+
+/// Mở lần sửa bằng Office. Đã mở rồi thì chỉ đặt lại mã băm, vì bản làm việc vừa được chép lại.
+pub fn put_office_session(
+    c: &Connection,
+    id: &str,
+    document_id: i64,
+    base_revision_id: i64,
+    title: &str,
+    hash: &str,
+) -> rusqlite::Result<()> {
+    c.execute(
+        &format!(
+            "INSERT INTO edit_sessions (id, document_id, kind, base_revision_id, title, last_hash, started_at, updated_at)
+             VALUES (?1, ?2, 'office', ?3, ?4, ?5, {NOW}, {NOW})
+             ON CONFLICT (id) DO UPDATE SET last_hash = excluded.last_hash, updated_at = excluded.updated_at"
+        ),
+        params![id, document_id, base_revision_id, title, hash],
+    )?;
+    Ok(())
+}
+
+/// Vừa lấy về bản có mã băm `hash`.
+pub fn set_last_hash(c: &Connection, id: &str, hash: &str) -> rusqlite::Result<()> {
+    c.execute(&format!("UPDATE edit_sessions SET last_hash = ?2, updated_at = {NOW} WHERE id = ?1"), [id, hash])?;
+    Ok(())
+}
+
 pub fn delete_session(c: &Connection, id: &str) -> rusqlite::Result<()> {
     c.execute("DELETE FROM edit_sessions WHERE id = ?1", [id])?;
     Ok(())

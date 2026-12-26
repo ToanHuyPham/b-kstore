@@ -75,8 +75,8 @@ const app = await openApp({
   docs: [
     { id: 1, title: 'Handbook', kind: 'pdf', page_count: 12 },
     { id: 2, title: 'Hỏng', kind: 'pdf', page_count: 3 },
-    { id: 3, title: 'Báo cáo', kind: 'word', modes: ['flow', 'layout'] },
-    { id: 4, title: 'Bài giảng', kind: 'slide', page_count: 12, modes: ['layout'] },
+    { id: 3, title: 'Báo cáo', kind: 'word', modes: ['flow', 'layout'], office_app: 'word' },
+    { id: 4, title: 'Bài giảng', kind: 'slide', page_count: 12, modes: ['layout'], office_app: 'powerpoint' },
   ],
   // Như Rust: chỉ trả từng đoạn, tối đa 8 MiB.
   bookdoc: (url, req) => {

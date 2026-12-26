@@ -9,8 +9,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::window::{Effect, EffectsBuilder};
 
 use super::{
-    Backdrop, CloudFolders, ConfigDir, DiskSpace, LibraryLock, LibraryLockGuard, LinkOpener, Platform, Region, RegionFormat,
-    WindowBackdrop,
+    Backdrop, CloudFolders, ConfigDir, DiskSpace, LibraryLock, LibraryLockGuard, LinkOpener, OfficeApp, OfficeEditor, Platform,
+    Region, RegionFormat, WebMark, WindowBackdrop,
 };
 
 pub fn platform() -> Platform {
@@ -18,6 +18,8 @@ pub fn platform() -> Platform {
         backdrop: Box::new(Mica { applied: AtomicBool::new(false) }),
         config: Box::new(AppData),
         office: std::sync::Arc::new(office::ComOffice::default()),
+        editor: Box::new(OfficeExe),
+        web: std::sync::Arc::new(ZoneIdentifier),
         lock: Box::new(ExclusiveFile),
         cloud: Box::new(OneDrive),
         disk: std::sync::Arc::new(Volume),
@@ -48,31 +50,78 @@ struct DefaultApp;
 
 impl LinkOpener for DefaultApp {
     fn open(&self, url: &str) -> std::io::Result<()> {
-        use windows::Win32::System::Com::{
-            COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize,
-        };
-        use windows::Win32::UI::Shell::ShellExecuteW;
-        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-        use windows::core::{HSTRING, PCWSTR, w};
-
-        let url = HSTRING::from(url);
-        // ShellExecute cần COM kiểu STA, nên chạy ở luồng riêng để không đụng luồng của Tauri.
-        let code = std::thread::spawn(move || {
-            // SAFETY: `url` sống tới hết lời gọi; CoUninitialize chỉ chạy khi CoInitializeEx thành công.
-            unsafe {
-                let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-                let r = ShellExecuteW(None, w!("open"), &url, PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL);
-                if com.is_ok() {
-                    CoUninitialize();
-                }
-                r.0 as isize
-            }
-        })
-        .join()
-        .map_err(|_| std::io::Error::other("ShellExecute dừng đột ngột"))?;
-        // Lớn hơn 32 là thành công, theo tài liệu của ShellExecute.
-        if code > 32 { Ok(()) } else { Err(std::io::Error::other(format!("ShellExecute trả về {code}"))) }
+        shell_open(url, None)
     }
+}
+
+/// Word, Excel, PowerPoint mà người dùng thấy, khác với bản chạy ẩn để tạo PDF.
+struct OfficeExe;
+
+impl OfficeEditor for OfficeExe {
+    fn is_installed(&self, app: OfficeApp) -> bool {
+        office::is_installed(app)
+    }
+
+    fn open(&self, app: OfficeApp, path: &Path) -> std::io::Result<()> {
+        // Windows tìm .exe theo App Paths trong registry. Tên file không chứa được dấu nháy nên bọc nháy là đủ.
+        shell_open(office::image(app), Some(&format!("\"{}\"", path.display())))
+    }
+
+    fn is_open(&self, path: &Path) -> bool {
+        // Office cho người khác đọc nhưng không cho ghi, nên mở để ghi sẽ bị từ chối. Mở xong đóng ngay, không ghi gì.
+        std::fs::OpenOptions::new().write(true).open(path).is_err_and(|e| is_sharing_violation(&e))
+    }
+}
+
+/// Luồng `Zone.Identifier` của NTFS: 3 là Internet, 4 là trang bị chặn.
+struct ZoneIdentifier;
+
+impl ZoneIdentifier {
+    fn stream(path: &Path) -> PathBuf {
+        let mut name = path.as_os_str().to_owned();
+        name.push(":Zone.Identifier");
+        name.into()
+    }
+}
+
+impl WebMark for ZoneIdentifier {
+    fn is_marked(&self, path: &Path) -> bool {
+        let Ok(text) = std::fs::read(ZoneIdentifier::stream(path)) else { return false };
+        let text = String::from_utf8_lossy(&text);
+        text.lines().filter_map(|l| l.trim().strip_prefix("ZoneId=")).any(|zone| zone.parse::<u8>().is_ok_and(|n| n >= 3))
+    }
+
+    fn mark(&self, path: &Path) -> std::io::Result<()> {
+        std::fs::write(ZoneIdentifier::stream(path), "[ZoneTransfer]\r\nZoneId=3\r\n")
+    }
+}
+
+/// Mở `file` như khi bấm đúp trong File Explorer, kèm `parameters` khi `file` là app.
+fn shell_open(file: &str, parameters: Option<&str>) -> std::io::Result<()> {
+    use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize};
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    use windows::core::{HSTRING, PCWSTR, w};
+
+    let file = HSTRING::from(file);
+    let parameters = parameters.map(HSTRING::from);
+    // ShellExecute cần COM kiểu STA, nên chạy ở luồng riêng để không đụng luồng của Tauri.
+    let code = std::thread::spawn(move || {
+        let parameters = parameters.as_ref().map_or(PCWSTR::null(), |p| PCWSTR(p.as_ptr()));
+        // SAFETY: `file` và `parameters` sống tới hết lời gọi; CoUninitialize chỉ chạy khi CoInitializeEx thành công.
+        unsafe {
+            let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+            let r = ShellExecuteW(None, w!("open"), &file, parameters, PCWSTR::null(), SW_SHOWNORMAL);
+            if com.is_ok() {
+                CoUninitialize();
+            }
+            r.0 as isize
+        }
+    })
+    .join()
+    .map_err(|_| std::io::Error::other("ShellExecute dừng đột ngột"))?;
+    // Lớn hơn 32 là thành công, theo tài liệu của ShellExecute.
+    if code > 32 { Ok(()) } else { Err(std::io::Error::other(format!("ShellExecute trả về {code}"))) }
 }
 
 /// Chỗ trống trên ổ đĩa, tính theo hạn mức của tài khoản Windows đang dùng.
@@ -207,6 +256,34 @@ mod tests {
         let later = Volume.free_bytes(&dir.path().join("chua-co/BookStore")).unwrap();
         // Hai lần đọc cách nhau rất ngắn, chỗ trống chỉ lệch chút ít.
         assert!(later.abs_diff(free) < 1 << 30);
+    }
+
+    #[test]
+    fn dau_tai_tu_mang_dat_duoc_va_doc_lai_duoc() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("Tải về.docx");
+        std::fs::write(&file, "chữ").unwrap();
+        assert!(!ZoneIdentifier.is_marked(&file));
+        // Zone 0 tới 2 là máy này, mạng nội bộ, trang tin cậy: Office không coi là file từ mạng.
+        std::fs::write(ZoneIdentifier::stream(&file), "[ZoneTransfer]\r\nZoneId=1\r\n").unwrap();
+        assert!(!ZoneIdentifier.is_marked(&file));
+        ZoneIdentifier.mark(&file).unwrap();
+        assert!(ZoneIdentifier.is_marked(&file));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "chữ");
+    }
+
+    #[test]
+    fn file_bi_app_khac_giu_quyen_ghi_thi_la_dang_mo() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.docx");
+        assert!(!OfficeExe.is_open(&file), "không có file");
+        std::fs::write(&file, "chữ").unwrap();
+        assert!(!OfficeExe.is_open(&file));
+        // Office cho đọc, không cho ghi: FILE_SHARE_READ.
+        let held = std::fs::OpenOptions::new().read(true).write(true).share_mode(1).open(&file).unwrap();
+        assert!(OfficeExe.is_open(&file));
+        drop(held);
+        assert!(!OfficeExe.is_open(&file));
     }
 
     #[test]

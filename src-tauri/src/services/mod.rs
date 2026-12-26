@@ -12,6 +12,7 @@ pub mod layout;
 mod library;
 mod media;
 mod numfmt;
+pub mod office_edit;
 pub mod reader;
 pub mod revisions;
 mod settings;

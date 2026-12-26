@@ -332,10 +332,10 @@ fn dang_sua_thi_chua_thay_file_va_chua_dung_lai_duoc() {
     // Mở sửa trong lúc file mới đang được kiểm: lúc ghi mới lộ ra.
     let item = f.begin(ImportTarget::DocumentId(id), "c.md", b"# Ba");
     let s = f.lib.begin_edit(id).unwrap();
-    assert!(matches!(f.commit(&item), Err(Error::DocumentEditing)));
+    assert!(matches!(f.commit(&item), Err(Error::DocumentEditing(None))));
     let path = f.file("d.md", b"# Bon");
-    assert!(matches!(f.lib.import_begin(ImportTarget::DocumentId(id), &[path]), Err(Error::DocumentEditing)));
-    assert!(matches!(f.lib.restore_trash(olds[0].trash_id), Err(Error::DocumentEditing)));
+    assert!(matches!(f.lib.import_begin(ImportTarget::DocumentId(id), &[path]), Err(Error::DocumentEditing(None))));
+    assert!(matches!(f.lib.restore_trash(olds[0].trash_id), Err(Error::DocumentEditing(None))));
     assert_eq!((f.tmp_files(), f.originals()), (0, 2));
 
     f.lib.finish_edit(&s.session_id, "a", Some("# Hai sua"), None).unwrap();
