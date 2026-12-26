@@ -724,6 +724,7 @@ export function Reader(props: Props) {
               onOutline={setHeadings}
               onHover={setHovered}
               onLink={openLink}
+              onNotice={setNotice}
               onError={(message) => setContent({ kind: 'none', message })}
             />
           )}

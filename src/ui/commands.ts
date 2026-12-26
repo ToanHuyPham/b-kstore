@@ -313,6 +313,18 @@ export type DocumentHighlights = { document_id: number; title: string; section_t
 /** Mọi Đoạn tô trong Sách theo thứ tự Mục lục, chỉ có Tài liệu nào có Đoạn tô. */
 export const bookHighlights = (bookId: number) => call<DocumentHighlights[]>('book_highlights', { book_id: bookId });
 
+// Nét bút (US-49), chỉ có ở Tài liệu đọc theo Trang.
+
+/** `marker` là bút dạ. */
+export type Pen = 'black' | 'red' | 'blue' | 'green' | 'marker';
+/** `points` là `[x, y, x, y, …]`, đơn vị là một phần mười nghìn bề ngang Trang. */
+export type Stroke = { id: number; page_no: number; color: Pen; points: number[] };
+export const strokesList = (documentId: number) => call<Stroke[]>('strokes_list', { document_id: documentId });
+/** Trả về mã của nét. */
+export const strokeAdd = (documentId: number, revisionId: number, pageNo: number, color: Pen, points: number[]) =>
+  call<number>('stroke_add', { document_id: documentId, revision_id: revisionId, page_no: pageNo, color, points });
+export const strokeDelete = (id: number) => call<null>('stroke_delete', { stroke_id: id });
+
 // Tìm kiếm (US-24)
 
 /** Một dòng kết quả. Mỗi Tài liệu một dòng, ở chỗ khớp nhất. */

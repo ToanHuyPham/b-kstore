@@ -171,6 +171,8 @@ pub enum Error {
     QuoteTooLong { max: usize },
     #[error("không thấy Đoạn tô {0}")]
     HighlightNotFound(i64),
+    #[error("không thấy Nét bút {0}")]
+    StrokeNotFound(i64),
     #[error("ảnh và bảng tính không có Bookmark")]
     NotBookmarkable,
     #[error("từ khóa ngắn quá")]

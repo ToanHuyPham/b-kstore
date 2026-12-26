@@ -28,6 +28,7 @@ use crate::services::import::{self as import, Committed, ConvertFailure, Convert
 use crate::services::layout::{Layout, ViewMode};
 use crate::services::office_edit::{self, Change, Watcher};
 use crate::services::restore::{self, RestoreReport, Snapshot};
+use crate::services::strokes::{Pen, Stroke};
 use crate::services::revisions::{OldVersion, Restored};
 use crate::services::trash::{Purged, TrashLine};
 use crate::services::reader::{self, OpenedDocument, Position};
@@ -533,6 +534,33 @@ pub fn highlight_restore(ctx: State<'_, AppContext>, highlight_id: i64) -> Resul
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn book_highlights(ctx: State<'_, AppContext>, book_id: i64) -> Result<Vec<DocumentHighlights>, ApiError> {
     ctx.with_library(|lib| lib.book_highlights(book_id))
+}
+
+// ---------- Nét bút (US-49) ----------
+
+/// Nét bút của Tài liệu, theo thứ tự vẽ.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn strokes_list(ctx: State<'_, AppContext>, document_id: i64) -> Result<Vec<Stroke>, ApiError> {
+    ctx.with_library(|lib| lib.strokes(document_id))
+}
+
+/// Thêm một nét lên một Trang của bản đang mở. Trả về mã của nét.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn stroke_add(
+    ctx: State<'_, AppContext>,
+    document_id: i64,
+    revision_id: i64,
+    page_no: i64,
+    color: Pen,
+    points: Vec<i64>,
+) -> Result<i64, ApiError> {
+    ctx.with_library(|lib| lib.add_stroke(document_id, revision_id, page_no, color, &points))
+}
+
+/// Tẩy một nét.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn stroke_delete(ctx: State<'_, AppContext>, stroke_id: i64) -> Result<(), ApiError> {
+    ctx.with_library(|lib| lib.delete_stroke(stroke_id))
 }
 
 /// Tìm theo tên và nội dung (US-24). `cursor` là `next_cursor` của lượt trước.

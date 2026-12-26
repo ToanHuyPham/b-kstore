@@ -20,6 +20,7 @@ Cửa sổ chia ba cột:
 | Mở Sách | Bìa, tên, mô tả, nút Đọc tiếp. Mỗi Mục là một khung, liệt kê Tài liệu kèm loại file và Trạng thái đọc. Cuối mỗi Mục có nút Viết mới |
 | Đọc | Một cột chữ ở giữa, cuộn dọc. Cuối Tài liệu có hai nút Trước và Tiếp kèm tên Tài liệu. Cột phải có mục lục trong bài, Bookmark, Đoạn tô, thông tin và các nút Sửa, Viết mới, Bản cũ, Thay file, Lưu file gốc, Xóa |
 | Tô chữ | Bôi đen chữ thì có hộp nhỏ ngay trên đoạn đó: bốn chấm màu (vàng, xanh lá, xanh dương, hồng) và nút Ghi chú. Bấm vào Đoạn tô thì hộp đó có thêm ô ghi chú và nút Bỏ tô. Đoạn có ghi chú thì gạch chân. Nền tối dùng bốn màu sẫm hơn, trừ PDF và HTML |
+| Bút | Nút Bút trên thanh trên cùng, chỉ có khi đọc theo Trang. Bật lên thì có thanh nổi ở đầu vùng đọc: bốn bút tròn (đỏ, xanh dương, xanh lá, đen), bút dạ vàng hình vuông, Tẩy, Hoàn tác, Xong. Trang không xê dịch khi bật tắt |
 | Đoạn tô của Sách | Mỗi Tài liệu một nhóm, theo thứ tự Mục lục. Mỗi đoạn có vạch màu ở mép trái, ghi chú chữ mờ ở dưới. Trên đầu có lọc theo màu và nút Chép tất cả |
 | Tìm | Hộp nằm gần đầu cửa sổ, đè lên màn hình đang mở. Mở bằng ô Tìm ở cột trái hoặc Ctrl + K. Từ khóa tô nền vàng, trong hộp và trong Tài liệu mở ra |
 | Sắp xếp Mục lục | Kéo bằng tay cầm chấm ở đầu dòng: dòng đang kéo mờ đi, tên đi theo chuột, vạch màu nhấn chỉ chỗ sẽ thả. Có dòng được chọn thì thanh "Đã chọn N Tài liệu" dính ở cuối màn hình. Kéo thả trong app dùng `src/ui/useDrag.ts`, không dùng kéo thả của HTML5, vì Tauri giữ bộ nhận kéo thả của WebView2 để nhận file |

@@ -12,6 +12,7 @@ mod error;
 pub mod folder;
 pub mod export;
 pub mod highlights;
+pub mod strokes;
 mod html;
 pub mod import;
 pub mod layout;

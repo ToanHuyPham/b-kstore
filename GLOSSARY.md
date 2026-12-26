@@ -80,6 +80,10 @@ _Tránh dùng_: đánh dấu trang, ghi chú, highlight
 Một đoạn chữ trong **Tài liệu** được người dùng tô màu, kèm ghi chú nếu muốn. Khác **Bookmark** ở chỗ Đoạn tô là chữ, Bookmark là vị trí.
 _Tránh dùng_: highlight, annotation, tô sáng
 
+**Nét bút**:
+Một nét người dùng vẽ tay lên một **Trang** khi đọc. File gốc không đổi.
+_Tránh dùng_: ink, stroke, hình vẽ tay (đó là hình nằm trong **Bài viết**)
+
 **Trạng thái đọc**:
 **Chưa đọc**, **Đang đọc** hoặc **Đã đọc** của một **Tài liệu**.
 _Tránh dùng_: tiến độ, hoàn thành

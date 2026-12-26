@@ -191,6 +191,23 @@ try {
   await openRow('powerpoint');
   await w.until('slide', () => document.querySelector('.pdf-page')?.textContent.includes('Quyển sách mẫu PowerPoint'));
   check('PowerPoint: hiện slide, ô "Slide 1/1"', await w.js(() => document.querySelector('.page-box').textContent === 'Slide/1'));
+  // Bút (US-49): vẽ thật bằng chuột, mở lại vẫn còn.
+  const mouse = (type, p, buttons) => w.send('Input.dispatchMouseEvent', { type, ...p, button: buttons === undefined ? 'none' : 'left', buttons: buttons ?? 0, clickCount: buttons === undefined ? 0 : 1 });
+  await w.js(() => document.querySelector('.top [aria-label="Bút"]').click());
+  await w.until('thanh bút', () => !!document.querySelector('.ink-bar'));
+  const slide = await w.js(() => {
+    const r = document.querySelector('.pdf-page').getBoundingClientRect();
+    return { x: Math.round(r.left + r.width / 4), y: Math.round(r.top + r.height / 2) };
+  });
+  await mouse('mouseMoved', slide);
+  await mouse('mousePressed', slide, 1);
+  for (const [x, y] of [[40, 30], [90, -20], [150, 10]]) await mouse('mouseMoved', { x: slide.x + x, y: slide.y + y }, 1);
+  await mouse('mouseReleased', { x: slide.x + 150, y: slide.y + 10 }, 0);
+  await sleep(300);
+  await openRow('Bài nghe');
+  await openRow('powerpoint');
+  await w.until('nét còn đó', () => document.querySelectorAll('.pdf-page .ink path').length === 1);
+  check('vẽ lên slide, mở lại vẫn còn nét', true);
 
   await openRow('Bài nghe');
   await w.until('MP3', () => document.querySelector('audio')?.readyState >= 2);
@@ -345,7 +362,6 @@ try {
       const r = document.querySelectorAll('[data-arr-document] .grip')[i].getBoundingClientRect();
       return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height * 0.25) };
     }, n);
-  const mouse = (type, p, buttons) => w.send('Input.dispatchMouseEvent', { type, ...p, button: buttons === undefined ? 'none' : 'left', buttons: buttons ?? 0, clickCount: buttons === undefined ? 0 : 1 });
   const old = await titles();
   const [from, to] = [await grip(2), await grip(0)];
   await mouse('mouseMoved', from);

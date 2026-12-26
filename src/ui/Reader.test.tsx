@@ -63,6 +63,9 @@ vi.mock('./read/pdfPages', () => ({
       this.at = { page_no: page, ratio };
     }
     setHighlights() {}
+    setInk() {}
+    setTool() {}
+    paintInk() {}
     selected() {
       return pdf.selected;
     }
@@ -188,6 +191,7 @@ function fakeRust() {
       if (a.finished) d.status = 'done';
       return d.status;
     },
+    strokes_list: () => [],
     highlight_add: (a) => {
       const d = find(a.document_id);
       const h: Highlight = { id: 700 + (d.highlights?.length ?? 0), position: a.position as Position, quote: a.quote as string, color: a.color as Highlight['color'], note: '', is_lost: false };

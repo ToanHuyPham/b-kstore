@@ -1,7 +1,7 @@
 /**
  * Mở app trên Edge chạy ẩn, cùng nhân với WebView2, để kiểm giao diện bằng trình duyệt thật.
  * Không mở cửa sổ, không cần Rust: command và `bookdoc://` là giả. Trang chạy với đúng CSP của bản phát hành.
- * Dùng ở các script thu-man-hinh-doc, thu-doc-pdf, thu-html, thu-bang-tinh-epub, thu-viet, thu-ban-cu, thu-sua-office, thu-bookmark, thu-doan-to, thu-tim, thu-sap-xep, thu-thung-rac, thu-lay-ra, thu-backup. Cần `dist/`, tức chạy `npm run build` trước.
+ * Dùng ở các script thu-man-hinh-doc, thu-doc-pdf, thu-html, thu-bang-tinh-epub, thu-viet, thu-ban-cu, thu-sua-office, thu-bookmark, thu-doan-to, thu-but, thu-tim, thu-sap-xep, thu-thung-rac, thu-lay-ra, thu-backup. Cần `dist/`, tức chạy `npm run build` trước.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -84,6 +84,15 @@ function fakeTauri(docs) {
     highlight_delete: (st, a) => editPaints(st, a.highlight_id, (list) => ((st.unpainted = list.find((h) => h.id === a.highlight_id)), list.filter((h) => h.id !== a.highlight_id))),
     highlight_restore: (st) => setPaints(st, st.unpaintedFrom, [...paints(st, st.unpaintedFrom), st.unpainted]),
     book_highlights: (st) => docs.map((d) => ({ document_id: d.id, title: d.title, section_title: 'Cơ bản', kind: d.kind, highlights: paints(st, d.id) })).filter((d) => d.highlights.length),
+    // Nét bút.
+    strokes_list: (st, a) => (st.strokes ?? []).filter((s) => s.document_id === a.document_id),
+    stroke_add: (st, a) => {
+      const { revision_id, ...stroke } = a;
+      st.strokeId = (st.strokeId ?? 0) + 1;
+      (st.strokes ??= []).push({ id: st.strokeId, ...stroke });
+      return st.strokeId;
+    },
+    stroke_delete: (st, a) => void (st.strokes = st.strokes.filter((s) => s.id !== a.stroke_id)),
     // Tìm: script đặt sẵn kết quả ở `window.__found`, theo từ khóa.
     search: (st, a) => {
       const all = window.__found?.[a.q] ?? [];

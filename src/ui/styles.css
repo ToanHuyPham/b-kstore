@@ -2513,6 +2513,12 @@ img.ProseMirror-separator {
     display: none;
   }
 }
+/* Thêm nút Bút thì thanh trên của Word hết chỗ. */
+@media (max-width: 999px) {
+  .top:has(> .modes) .fit {
+    display: none;
+  }
+}
 
 /* Cửa sổ hẹp: Reader bỏ cột phải dưới 1180 px, cột trái ẩn dưới 820 px. */
 @media (max-width: 819px) {
@@ -2770,4 +2776,94 @@ i.hl-dot {
 .dlg-part {
   margin: 18px 0 6px;
   font-size: 15px;
+}
+
+/* Nét bút (US-49). Trang luôn trắng nên màu nét không đổi theo nền tối. */
+.pdf-page .ink {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.ink path {
+  fill: none;
+  stroke: var(--pen);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ink path.marker {
+  stroke-opacity: 0.4;
+}
+:is(.ink path, .pen-dot).black {
+  --pen: #1f1b16;
+}
+:is(.ink path, .pen-dot).red {
+  --pen: #d12c1f;
+}
+:is(.ink path, .pen-dot).blue {
+  --pen: #1d5fd0;
+}
+:is(.ink path, .pen-dot).green {
+  --pen: #1c8a3a;
+}
+:is(.ink path, .pen-dot).marker {
+  --pen: #ffd400;
+}
+.pdf-pages.inking {
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+.pdf-pages.erasing {
+  cursor: cell;
+}
+.pdf-pages.inking :is(.textLayer, .pdf-link) {
+  pointer-events: none;
+}
+/* Không chiếm chỗ, nên bật tắt bút thì Trang đứng yên. */
+.ink-dock {
+  position: sticky;
+  top: 8px;
+  z-index: 5;
+  display: flex;
+  justify-content: center;
+  height: 0;
+}
+.ink-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 8px 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.22);
+}
+.pen-dot {
+  flex: none;
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid rgb(128 128 128 / 0.5);
+  border-radius: 50%;
+  background: var(--pen);
+}
+.pen-dot.marker {
+  border-radius: 5px;
+}
+.pen-dot:hover:enabled {
+  background: var(--pen);
+  transform: scale(1.1);
+}
+.pen-dot[aria-pressed='true'] {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.ib[aria-pressed='true'] {
+  background: var(--soft);
+  color: var(--accent);
 }

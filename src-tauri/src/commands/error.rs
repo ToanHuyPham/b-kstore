@@ -364,6 +364,7 @@ impl From<services::Error> for ApiError {
             E::NoteTooLong { max } => field(C::ValidationError, format!("Ghi chú có tối đa {max} ký tự."), "note", max),
             E::BookmarkNotFound(id) => not_found("Không còn Bookmark này.", "bookmark_id", id),
             E::QuoteTooLong { max } => field(C::ValidationError, format!("Mỗi lần tô tối đa {max} ký tự."), "quote", max),
+            E::StrokeNotFound(id) => not_found("Không còn nét bút này.", "stroke_id", id),
             E::HighlightNotFound(id) => not_found("Không còn Đoạn tô này.", "highlight_id", id),
             E::NotBookmarkable => plain(C::ValidationError, "Ảnh và bảng tính không đánh dấu hay tô được."),
             E::SearchTooShort { min } => field(C::ValidationError, format!("Hãy gõ ít nhất {min} ký tự."), "q", min),

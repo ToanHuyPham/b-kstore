@@ -1,10 +1,11 @@
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { createPortal } from 'react-dom';
-import type { Highlight, OpenedDocument, PdfZoom } from './commands';
+import type { Highlight, OpenedDocument, PdfZoom, Pen } from './commands';
 import { Icon } from './icons';
 import type { Place, Touched } from './Reader';
 import { nextZoom } from './read/pageLayout';
 import type { Finding } from './read/findWords';
+import { Ink, type Tool } from './read/ink';
 import type { OutlineItem, PdfPages } from './read/pdfPages';
 import { areaOf } from './read/passages';
 
@@ -28,6 +29,8 @@ type Props = {
   onOutline: (items: OutlineItem[]) => void;
   onLink: (url: string) => void;
   onHover: (url: string | null) => void;
+  /** Một câu báo ngắn, ví dụ không ghi được nét vừa vẽ. */
+  onNotice: (message: string) => void;
   onError: (message: string) => void;
 };
 
@@ -42,6 +45,11 @@ export function PdfView(props: Props) {
   const [shown, setShown] = useState({ page: doc.position.page_no ?? 1, percent: 100 });
   const [count, setCount] = useState(1);
   const [drawn, setDrawn] = useState(false);
+  // Đọc thử Bản cũ thì không vẽ được, và không hiện nét.
+  const canInk = !doc.old_version;
+  const [tool, setTool] = useState<Tool | null>(null);
+  const ink = useRef<Ink | null>(null);
+  const [canUndo, setCanUndo] = useState(false);
   const latest = useRef(props);
   latest.current = props;
 
@@ -67,9 +75,19 @@ export function PdfView(props: Props) {
         onError: fail,
       });
       pages.current.setHighlights(latest.current.highlights);
+      if (!canInk) return;
+      const changed = (page: number | null) => {
+        if (!alive || !ink.current) return;
+        pages.current?.paintInk(page);
+        setCanUndo(ink.current.canUndo);
+      };
+      ink.current = new Ink(doc.id, doc.revision_id, changed, (message) => alive && latest.current.onNotice(message));
+      pages.current.setInk(ink.current);
     }, fail);
     return () => {
       alive = false;
+      ink.current = null;
+      setTool(null);
       pages.current?.destroy();
       pages.current = null;
     };
@@ -79,6 +97,21 @@ export function PdfView(props: Props) {
 
   useEffect(() => pages.current?.setZoom(zoom), [zoom]);
   useEffect(() => pages.current?.setHighlights(props.highlights), [props.highlights]);
+
+  useEffect(() => {
+    pages.current?.setTool(tool);
+    if (!tool) return;
+    getSelection()?.removeAllRanges();
+    const key = (e: KeyboardEvent) => {
+      if ((e.target as Element).closest?.('input, textarea, [role=dialog]')) return;
+      if (e.key === 'Escape') setTool(null);
+      else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') ink.current?.undo();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [tool]);
 
   useEffect(() => {
     let from: { x: number; y: number } | null = null;
@@ -92,7 +125,7 @@ export function PdfView(props: Props) {
       // Trình duyệt đặt lại chỗ bôi đen sau event này.
       setTimeout(() => {
         const p = pages.current;
-        if (!p) return;
+        if (!p || inking.current) return;
         const passages = p.selected();
         if (passages.length) return latest.current.onTouched({ passages, area: areaOf(getSelection()!.getRangeAt(0)) });
         const id = moved ? null : p.highlightAt(e.clientX, e.clientY);
@@ -106,6 +139,9 @@ export function PdfView(props: Props) {
       window.removeEventListener('pointerup', up);
     };
   }, []);
+
+  const inking = useRef(false);
+  inking.current = tool !== null;
 
   useImperativeHandle(props.place, () => ({
     here: () => pages.current?.here() ?? null,
@@ -158,6 +194,18 @@ export function PdfView(props: Props) {
             <button type="button" className="fit" aria-pressed={zoom === 'fit-page'} onClick={() => onZoom('fit-page')}>
               Vừa khung
             </button>
+            {canInk && (
+              <button
+                type="button"
+                className="ib"
+                aria-label="Bút"
+                title="Bút: khoanh, gạch lên Trang. File gốc không đổi"
+                aria-pressed={tool !== null}
+                onClick={() => setTool(tool ? null : lastPen)}
+              >
+                <Icon name="ink" />
+              </button>
+            )}
           </>,
           bar,
         )}
@@ -166,8 +214,49 @@ export function PdfView(props: Props) {
           {doc.kind === 'pdf' ? 'Đang mở PDF…' : 'Đang mở…'}
         </p>
       )}
+      {tool && (
+        <InkBar
+          tool={tool}
+          canUndo={canUndo}
+          onTool={(t) => {
+            if (t !== 'eraser') lastPen = t;
+            setTool(t);
+          }}
+          onUndo={() => ink.current?.undo()}
+          onClose={() => setTool(null)}
+        />
+      )}
       <div className="pdf-pages" ref={root} />
     </>
+  );
+}
+
+/** Bút dùng gần nhất, nhớ tới khi tắt app. */
+let lastPen: Pen = 'red';
+
+const PEN_LABEL: Record<Pen, string> = { red: 'Bút đỏ', blue: 'Bút xanh dương', green: 'Bút xanh lá', black: 'Bút đen', marker: 'Bút dạ vàng' };
+
+type InkBarProps = { tool: Tool; canUndo: boolean; onTool: (t: Tool) => void; onUndo: () => void; onClose: () => void };
+
+/** Thanh bút nổi trên đầu vùng đọc (US-49). */
+function InkBar({ tool, canUndo, onTool, onUndo, onClose }: InkBarProps) {
+  return (
+    <div className="ink-dock">
+      <div className="ink-bar" role="toolbar" aria-label="Bút" onMouseDown={(e) => e.preventDefault()}>
+        {(Object.keys(PEN_LABEL) as Pen[]).map((p) => (
+          <button key={p} type="button" className={`pen-dot ${p}`} aria-label={PEN_LABEL[p]} title={PEN_LABEL[p]} aria-pressed={tool === p} onClick={() => onTool(p)} />
+        ))}
+        <button type="button" className="ib" aria-label="Tẩy" title="Tẩy: chạm vào nét nào thì xóa cả nét đó" aria-pressed={tool === 'eraser'} onClick={() => onTool('eraser')}>
+          <Icon name="eraser" />
+        </button>
+        <button type="button" className="ib" aria-label="Hoàn tác" title="Hoàn tác (Ctrl + Z)" disabled={!canUndo} onClick={onUndo}>
+          <Icon name="undo" />
+        </button>
+        <button type="button" title="Cất bút (Esc)" onClick={onClose}>
+          Xong
+        </button>
+      </div>
+    </div>
   );
 }
 
