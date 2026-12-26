@@ -303,21 +303,30 @@ try {
   // Thay file rồi lấy lại Bản cũ (US-27, US-41). Hộp chọn file là của Windows nên gọi thẳng command.
   const now = await w.invoke('book_get', { book_id: book.value.book?.id ?? book.value.id });
   const cu = now.value.sections.flatMap((s) => s.documents).find((d) => d.title === 'Cũ').id;
+  const marks = () => w.js(() => [...document.querySelectorAll('.marks li')].map((li) => li.innerText.replace(/\s*\n\s*/g, ' | ').trim()));
+  await press('Đánh dấu chỗ này');
+  await w.until('ô ghi chú', () => document.activeElement?.getAttribute('aria-label') === 'Ghi chú của Bookmark');
+  await type('Chỗ cần nhớ');
+  await w.js(() => document.activeElement.blur());
+  await w.until('ghi chú đã lưu', () => document.querySelector('.marks')?.innerText.includes('Chỗ cần nhớ'));
   writeFileSync(join(files, 'thay.md'), '# Bài thay thế\n\nNội dung khác hẳn.\n');
   const replaceBegin = await w.invoke('import_begin', { target: { document_id: cu }, paths: [join(files, 'thay.md')] });
   const replaced = await w.invoke('import_commit', { item_id: replaceBegin.value?.items[0].item_id, allow_duplicate: false, converted: null, failure: null });
   check('Thay file .txt bằng .md: giữ tên', replaced.value?.document.title === 'Cũ' && replaced.value.document.kind === 'md', replaced);
+  check('đổi loại file thì báo 1 Bookmark mất chỗ', replaced.value?.lost_bookmarks === 1, replaced);
   const same = await w.invoke('import_begin', { target: { document_id: cu }, paths: [join(files, 'thay.md')] });
   check('thay bằng đúng file đang dùng thì báo', same.value?.items[0].error?.code === 'SAME_FILE', same);
   await w.js(() => document.querySelectorAll('.crumb button')[0]?.click());
   await openDoc(w, 'Cũ');
   await w.until('bản mới', () => document.querySelector('iframe')?.contentDocument?.body?.textContent.includes('Nội dung khác hẳn'));
+  check('Bookmark vẫn còn, có dòng báo', (await marks())[0] === 'Chỗ cần nhớ | Không còn đúng vị trí', await marks());
   await press('Bản cũ');
   await w.until('danh sách Bản cũ', () => document.querySelectorAll('.olds button').length === 2);
   await w.js(() => document.querySelector('.olds button').click());
   await w.until('đọc thử', () => !!document.querySelector('.old-bar') && document.querySelector('iframe')?.contentDocument?.body?.textContent.includes('Thêm. Tiếng Việt'));
   await press('Dùng lại bản này');
   await w.until('bản được dùng lại', () => !document.querySelector('.old-bar') && document.querySelector('iframe')?.contentDocument?.body?.textContent.includes('Thêm. Tiếng Việt'));
+  check('dùng lại Bản cũ thì Bookmark đúng trở lại', (await marks())[0] === 'Chỗ cần nhớ', await marks());
   const olds = await w.invoke('revisions_list', { document_id: cu });
   check('dùng lại Bản cũ: không mất bản nào', olds.value?.length === 2 && olds.value[0].reason === 'restored', olds);
 

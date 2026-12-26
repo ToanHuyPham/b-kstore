@@ -9,7 +9,7 @@ use super::layout::{self, ViewMode};
 use super::office_edit::editing_app;
 use super::reader::live_document;
 use super::settings::{self, TRASH_DAYS};
-use super::{Error, Library};
+use super::{Error, Library, bookmarks};
 use crate::store::import::TextPart;
 use crate::store::reader::{self as reader_sql, OpenRow, Position};
 use crate::store::revisions::{self as sql, OldRow};
@@ -75,7 +75,7 @@ impl From<OldRow> for OldVersion {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Restored {
     pub document_id: i64,
-    /// Số Bookmark không còn đúng vị trí. Luôn 0 tới khi có Bookmark (ticket 20).
+    /// Số Bookmark vừa không còn đúng vị trí.
     pub lost_bookmarks: u32,
 }
 
@@ -96,8 +96,9 @@ impl Library {
         retire(&tx, &current, Reason::Restored, days)?;
         sql::bring_back(&tx, &old)?;
         keep_place(&tx, old.document_id, &current)?;
+        let lost_bookmarks = bookmarks::refit(&tx, old.document_id)?;
         tx.commit()?;
-        Ok(Restored { document_id: old.document_id, lost_bookmarks: 0 })
+        Ok(Restored { document_id: old.document_id, lost_bookmarks })
     }
 }
 

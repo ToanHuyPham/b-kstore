@@ -143,6 +143,12 @@ pub enum Error {
     /// Lần sửa đã Xong, đã bỏ, hoặc của Thư viện khác.
     #[error("lần sửa này đã đóng")]
     EditSessionInvalid,
+    #[error("ghi chú dài quá {max} ký tự")]
+    NoteTooLong { max: usize },
+    #[error("không thấy Bookmark {0}")]
+    BookmarkNotFound(i64),
+    #[error("ảnh và bảng tính không có Bookmark")]
+    NotBookmarkable,
     #[error("Chỗ đang đọc không hợp lệ")]
     PositionInvalid,
     /// Link không phải http, https hay mailto.

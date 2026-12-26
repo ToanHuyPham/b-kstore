@@ -29,6 +29,7 @@ import { ImportTray } from './ImportTray';
 import { Reader } from './Reader';
 import { SettingsDialog } from './SettingsDialog';
 import { TagsDialog } from './TagsDialog';
+import { lostBookmarksText } from './text';
 import { closeWindow, onCloseRequested, onFileDrop } from './windowEvents';
 
 // Khung soạn khá nặng, chỉ nạp khi bắt đầu viết.
@@ -43,6 +44,9 @@ type View =
   | { screen: 'read'; bookId: number; documentId: number; revisionId?: number; opened?: number; notice?: string }
   /** `back` là màn hình trước khi viết, để về khi không có gì để đọc. */
   | { screen: 'write'; bookId: number; session: EditSession; back: View };
+/** Câu báo lúc mở lại, chỉ khi có Bookmark vừa mất chỗ. */
+const lostNotice = (done: string, lost: number) => (lost ? done + lostBookmarksText(lost) : undefined);
+
 type Open =
   | null
   | { kind: 'create'; tags: TagSummary[] }
@@ -82,10 +86,10 @@ export function Library() {
   const { takings, forget } = useOfficeEdits({
     // Ghi Chỗ đang đọc của bản này trước, để bản mới mở ra đúng chỗ đó.
     beforeCommit: () => flushReading.current(),
-    onTaken: (documentId) => {
+    onTaken: (documentId, lost) => {
       refresh();
       // Đang đọc thử Bản cũ thì để yên ở đó.
-      if (view.screen !== 'read' || view.revisionId === undefined) reopen(documentId);
+      if (view.screen !== 'read' || view.revisionId === undefined) reopen(documentId, lostNotice('Đã lấy bản mới.', lost));
     },
     onClosed: (documentId, keptDir) => {
       setOfficeClosed((all) => ({ ...all, [documentId]: (all[documentId] ?? 0) + 1 }));
@@ -323,8 +327,9 @@ export function Library() {
             session={view.session}
             fontSize={settings.font_size}
             crumb={crumb}
-            onFinished={({ document: d }) => {
-              show(d ? { screen: 'read', bookId: view.bookId, documentId: d.id } : view.back);
+            onFinished={({ document: d, lost_bookmarks }) => {
+              const notice = lostNotice('Đã lưu.', lost_bookmarks);
+              show(d ? { screen: 'read', bookId: view.bookId, documentId: d.id, notice } : view.back);
               refresh();
             }}
             onDiscarded={() => {

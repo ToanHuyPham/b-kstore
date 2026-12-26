@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
 import { App } from './App';
-import type { BookDetail, DocKind, OfficeApp, OldVersion, Position, ReadStatus, Settings, SheetInfo, ViewMode } from './commands';
+import type { BookDetail, Bookmark, DocKind, OfficeApp, OldVersion, Position, ReadStatus, Settings, SheetInfo, ViewMode } from './commands';
 import type { DocumentChanged } from './windowEvents';
 
 vi.mock('@tauri-apps/api/core', () => ({
@@ -50,8 +50,13 @@ vi.mock('./read/pdfPages', () => ({
       hooks.onCount(pdf.count);
       hooks.onDrawn();
     }
-    goTo(page: number) {
+    at = { page_no: 1, ratio: 0 };
+    here() {
+      return this.at;
+    }
+    goTo(page: number, ratio = 0) {
       pdf.went.push(page);
+      this.at = { page_no: page, ratio };
     }
     setZoom(zoom: unknown) {
       if (zoom !== pdf.zooms.at(-1)) pdf.zooms.push(zoom);
@@ -62,7 +67,7 @@ vi.mock('./read/pdfPages', () => ({
   },
 }));
 
-type Doc = { id: number; title: string; kind: DocKind; status: ReadStatus; position: Position; damaged?: boolean; has_text?: boolean; page_count?: number; sheets?: SheetInfo[]; modes?: ViewMode[]; view_mode?: ViewMode; revision?: number; olds?: OldVersion[]; office_app?: OfficeApp; office_session?: string | null };
+type Doc = { id: number; title: string; kind: DocKind; status: ReadStatus; position: Position; damaged?: boolean; has_text?: boolean; page_count?: number; sheets?: SheetInfo[]; modes?: ViewMode[]; view_mode?: ViewMode; revision?: number; olds?: OldVersion[]; office_app?: OfficeApp; office_session?: string | null; bookmarks?: Bookmark[] };
 type Args = Record<string, unknown>;
 
 /** Rust giả: một Sách, hai Mục có Tài liệu và một Mục trống ở giữa. */
@@ -84,8 +89,11 @@ function fakeRust() {
     take: null as null | 'busy' | { code: string; message: string; details: null },
     commitError: null as null | { code: string; message: string; details: null },
     lost: 0,
+    marks: 0,
+    dropped: null as null | [Doc, Bookmark],
   };
   const docs = () => st.sections.flatMap((s) => s.docs);
+  const marked = (id: unknown) => docs().find((d) => d.bookmarks?.some((b) => b.id === id))!;
   const find = (id: unknown) => docs().find((d) => d.id === id)!;
   const detail = (): BookDetail => ({
     id: 1,
@@ -145,6 +153,7 @@ function fakeRust() {
         kind: old?.kind ?? d.kind,
         position: old ? {} : d.position,
         old_version: old,
+        bookmarks: old ? [] : (d.bookmarks ?? []),
         file_name: `${d.title}.${d.kind}`,
         page_count: d.page_count ?? null,
         size_bytes: 1536,
@@ -167,6 +176,25 @@ function fakeRust() {
       if (a.position) d.position = a.position as Position;
       if (a.finished) d.status = 'done';
       return d.status;
+    },
+    bookmark_add: (a) => {
+      const d = find(a.document_id);
+      const b = { id: ++st.marks, position: a.position as Position, quote: '', note: '', is_lost: false };
+      d.bookmarks = [...(d.bookmarks ?? []), b];
+      return { id: b.id, bookmarks: d.bookmarks };
+    },
+    bookmark_update: (a) => {
+      const d = marked(a.bookmark_id);
+      return (d.bookmarks = d.bookmarks!.map((b) => (b.id === a.bookmark_id ? { ...b, note: a.note as string } : b)));
+    },
+    bookmark_delete: (a) => {
+      const d = marked(a.bookmark_id);
+      st.dropped = [d, d.bookmarks!.find((b) => b.id === a.bookmark_id)!];
+      return (d.bookmarks = d.bookmarks!.filter((b) => b.id !== a.bookmark_id));
+    },
+    bookmark_restore: () => {
+      const [d, b] = st.dropped!;
+      return (d.bookmarks = [...d.bookmarks!, b]);
     },
     reading_set_view: (a) => {
       find(a.document_id).view_mode = a.mode as ViewMode;
@@ -209,7 +237,7 @@ function fakeRust() {
       if (st.commitError) throw st.commitError;
       if (a.item_id === 'i9') {
         find(1).revision = 600;
-        return { document: { id: 1 }, lost_bookmarks: 0, missing_images: [] };
+        return { document: { id: 1 }, lost_bookmarks: st.lost, missing_images: [] };
       }
       const d = find((calls('import_begin').at(-1)!.target as { document_id: number }).document_id);
       d.olds = [oldVersion(d.revision ?? d.id + 80, 'replaced', d.kind), ...(d.olds ?? [])];
@@ -855,6 +883,102 @@ describe('Đọc', () => {
       expect(calls('document_open')).toHaveLength(0);
       await emit('closed', 'D:\\BookStore\\drafts\\o1');
       expect(screen.getByRole('alert').textContent).toContain('File đó nằm ở D:\\BookStore\\drafts\\o1.');
+    });
+  });
+
+  describe('Bookmark (US-21)', () => {
+    const marks = () => [...document.querySelectorAll('.marks li')].map((li) => li.textContent);
+    const note = () => screen.queryByRole<HTMLInputElement>('textbox', { name: 'Ghi chú của Bookmark' });
+    const toast = () => document.querySelector('.toast')?.textContent;
+
+    it('Ctrl + B đánh dấu Trang đang xem, gõ ghi chú rồi Enter là lưu', async () => {
+      const { find } = fakeRust();
+      Object.assign(find(1), { kind: 'pdf', page_count: 60 });
+      await read('Tóm tắt');
+      await vi.waitFor(() => expect(pdf.start).toBeTruthy());
+      expect(screen.getByText('Chưa có Bookmark. Bấm Ctrl + B để đánh dấu chỗ đang xem.')).toBeTruthy();
+      await key('b');
+      expect(calls('bookmark_add')).toEqual([{ document_id: 1, revision_id: 81, position: { page_no: 1, ratio: 0 } }]);
+      expect(document.activeElement).toBe(note());
+      expect(note()!.maxLength).toBe(200);
+      fireEvent.change(note()!, { target: { value: 'Compose mẫu' } });
+      await act(async () => void fireEvent.keyDown(note()!, { key: 'Enter' }));
+      expect(calls('bookmark_update')).toEqual([{ bookmark_id: 1, note: 'Compose mẫu' }]);
+      expect(marks()).toEqual(['Compose mẫuTrang 1']);
+      expect(document.activeElement).toBe(document.querySelector('.scroll.read'));
+    });
+
+    it('Esc thì vẫn có Bookmark, không có ghi chú', async () => {
+      const { find } = fakeRust();
+      Object.assign(find(1), { kind: 'pdf', page_count: 60 });
+      await read('Tóm tắt');
+      await key('b');
+      fireEvent.change(note()!, { target: { value: 'bỏ' } });
+      await act(async () => void fireEvent.keyDown(note()!, { key: 'Escape' }));
+      expect(calls('bookmark_update')).toEqual([]);
+      expect(marks()).toEqual(['Trang 1']);
+    });
+
+    it('bấm vào thì nhảy tới đúng chỗ; không còn đúng vị trí thì mở đầu Tài liệu và báo', async () => {
+      const at = (id: number, page_no: number, is_lost = false) => ({ id, position: { page_no, ratio: 0.5 }, quote: '', note: `Ghi ${id}`, is_lost });
+      const { find } = fakeRust();
+      Object.assign(find(1), { kind: 'pdf', page_count: 60, bookmarks: [at(1, 47), at(3, 80), at(2, 90, true)] });
+      await read('Tóm tắt');
+      await vi.waitFor(() => expect(marks()).toEqual(['Ghi 1Trang 47', 'Ghi 3Trang 80', 'Ghi 2Trang 90Không còn đúng vị trí']));
+      const press = (n: number) => act(async () => void fireEvent.click(document.querySelector(`[data-id="${n}"] .mark`)!));
+      await press(1);
+      expect(pdf.went).toEqual([47]);
+      expect(toast()).toBeUndefined();
+      await press(2);
+      expect(pdf.went).toEqual([47, 1]);
+      expect(toast()).toContain('Bookmark này không còn đúng vị trí, nên mở ở đầu Tài liệu.');
+      // Bản PDF do Office tạo có thể ngắn đi mà Rust không biết số Trang.
+      await press(3);
+      expect(pdf.went).toEqual([47, 1, 1]);
+    });
+
+    it('xóa thì có Hoàn tác ngay trong câu báo', async () => {
+      const { find } = fakeRust();
+      Object.assign(find(1), { bookmarks: [{ id: 5, position: { char_offset: 9 }, quote: 'Đoạn hai nói', note: '', is_lost: false }] });
+      await read('Tóm tắt');
+      await vi.waitFor(() => expect(marks()).toEqual(['Đoạn hai nói']));
+      await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Xóa Bookmark: Đoạn hai nói' })));
+      expect(marks()).toEqual([]);
+      expect(toast()).toContain('Đã xóa Bookmark.');
+      await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Hoàn tác' })));
+      expect(calls('bookmark_restore')).toEqual([{ bookmark_id: 5 }]);
+      expect(marks()).toEqual(['Đoạn hai nói']);
+      expect(toast()).toBeUndefined();
+    });
+
+    it('Word: Bookmark ở chế độ xem kia thì đổi chế độ rồi nhảy tới', async () => {
+      const { find } = fakeRust();
+      Object.assign(find(1), { kind: 'word', modes: ['flow', 'layout'], bookmarks: [{ id: 5, position: { page_no: 6, ratio: 0.25 }, quote: '', note: '', is_lost: false }] });
+      await read('Tóm tắt');
+      await vi.waitFor(() => expect(marks()).toEqual(['Đúng bố cục, Trang 6']));
+      await act(async () => void fireEvent.click(document.querySelector('.marks .mark')!));
+      await vi.waitFor(() => expect(pdf.start).toEqual({ page: 6, ratio: 0.25 }));
+      expect(calls('reading_set_view')).toEqual([{ document_id: 1, mode: 'layout' }]);
+    });
+
+    it.each(['image', 'sheet'] as const)('%s không có Bookmark', async (kind) => {
+      const { find } = fakeRust();
+      Object.assign(find(1), { kind, sheets: [{ name: 'A', rows: 1, widths: [80], truncated: false }] });
+      await read('Tóm tắt');
+      await key('b');
+      expect(calls('bookmark_add')).toEqual([]);
+      expect(screen.queryByRole('button', { name: 'Đánh dấu chỗ này' })).toBeNull();
+    });
+
+    it('đọc thử Bản cũ thì không đánh dấu được', async () => {
+      const { find } = fakeRust();
+      Object.assign(find(1), { olds: [oldVersion(70, 'edited')] });
+      await read('Tóm tắt');
+      fireEvent.click(screen.getByRole('button', { name: 'Bản cũ' }));
+      fireEvent.click(await screen.findByRole('button', { name: /14:03/ }));
+      await screen.findByText('Bạn đang xem Bản cũ');
+      await key('b');
+      expect(calls('bookmark_add')).toEqual([]);
     });
   });
 });

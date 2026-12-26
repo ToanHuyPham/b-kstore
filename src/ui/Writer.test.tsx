@@ -68,7 +68,7 @@ function fakeRust(body = '# A\n\nchữ cũ\n') {
     document_open: (a) => ({
       ...st.docs.find((d) => d.id === a.document_id)!,
       book_id: 1, book_title: 'Học Docker', section_title: 'Cơ bản', revision_id: 9, file_name: 'a', page_count: null, size_bytes: 9,
-      added_at: '2026-12-25T00:00:00.000Z', position: {}, had_script: false, previous: null, next: null, damaged: false, sheets: [], modes: [], view_mode: null,
+      added_at: '2026-12-25T00:00:00.000Z', position: {}, had_script: false, previous: null, next: null, damaged: false, sheets: [], modes: [], view_mode: null, bookmarks: [],
     }),
     reading_save: () => 'reading',
     note_create: () => {

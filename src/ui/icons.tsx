@@ -34,6 +34,7 @@ const PATHS = {
   tbl: 'M4 5h16v14H4zM4 10h16M4 14.5h16M12 5v14',
   codeb: 'M4 5h16v14H4zM10 10l-2 2 2 2M14 10l2 2-2 2',
   link: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1',
+  mark: 'M7 4h10v16l-5-4-5 4z',
   undo: 'M8 6L3 11l5 5M3 11h11a6 6 0 0 1 6 6v1',
   redo: 'M16 6l5 5-5 5M21 11H10a6 6 0 0 0-6 6v1',
 } as const;

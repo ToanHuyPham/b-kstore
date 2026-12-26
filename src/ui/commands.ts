@@ -227,6 +227,8 @@ export type OpenedDocument = {
   office_session: string | null;
   /** Có khi đang đọc thử một Bản cũ. */
   old_version: OldVersion | null;
+  /** Từ đầu tới cuối, bản không còn đúng vị trí nằm cuối. Đọc thử Bản cũ thì trống. */
+  bookmarks: Bookmark[];
 };
 
 /**
@@ -244,6 +246,25 @@ export const readingSetView = (documentId: number, mode: ViewMode) =>
 /** Ghi Chỗ đang đọc. `finished` là đã ở cuối đủ lâu. Trả về Trạng thái đọc sau khi ghi. */
 export const readingSave = (documentId: number, revisionId: number, position: Position | null, finished: boolean) =>
   call<ReadStatus>('reading_save', { document_id: documentId, revision_id: revisionId, position, finished });
+// Bookmark (US-21). Mỗi lần đổi đều trả về cả danh sách theo thứ tự mới.
+
+export type Bookmark = {
+  id: number;
+  position: Position;
+  /** Đoạn chữ ở chỗ đánh dấu. Trống với Trang, giây, hay chỗ không có chữ. */
+  quote: string;
+  note: string;
+  /** Không còn đúng vị trí: bấm vào thì mở đầu Tài liệu. */
+  is_lost: boolean;
+};
+/** Đánh dấu một chỗ của bản đang mở. Chỗ đó có Bookmark rồi thì trả về Bookmark đó. */
+export const bookmarkAdd = (documentId: number, revisionId: number, position: Position) =>
+  call<{ id: number; bookmarks: Bookmark[] }>('bookmark_add', { document_id: documentId, revision_id: revisionId, position });
+export const bookmarkUpdate = (id: number, note: string) => call<Bookmark[]>('bookmark_update', { bookmark_id: id, note });
+export const bookmarkDelete = (id: number) => call<Bookmark[]>('bookmark_delete', { bookmark_id: id });
+/** Hoàn tác lần xóa gần nhất. */
+export const bookmarkRestore = (id: number) => call<Bookmark[]>('bookmark_restore', { bookmark_id: id });
+
 export const readingSetStatus = (documentId: number, status: ReadStatus) =>
   call<ReadStatus>('reading_set_status', { document_id: documentId, status });
 // Viết và sửa trong app (US-37, US-38, US-39)

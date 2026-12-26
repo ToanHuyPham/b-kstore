@@ -1,7 +1,7 @@
 /**
  * Mở app trên Edge chạy ẩn, cùng nhân với WebView2, để kiểm giao diện bằng trình duyệt thật.
  * Không mở cửa sổ, không cần Rust: command và `bookdoc://` là giả. Trang chạy với đúng CSP của bản phát hành.
- * Dùng ở các script thu-man-hinh-doc, thu-doc-pdf, thu-html, thu-bang-tinh-epub, thu-viet, thu-ban-cu, thu-sua-office. Cần `dist/`, tức chạy `npm run build` trước.
+ * Dùng ở các script thu-man-hinh-doc, thu-doc-pdf, thu-html, thu-bang-tinh-epub, thu-viet, thu-ban-cu, thu-sua-office, thu-bookmark. Cần `dist/`, tức chạy `npm run build` trước.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -46,6 +46,7 @@ function fakeTauri(docs) {
         had_script: docs[i].had_script ?? false, previous: near(docs[i - 1]), next: near(docs[i + 1]), damaged: false, sheets: docs[i].sheets ?? [], modes: docs[i].modes ?? [],
         office_app: docs[i].office_app ?? null, office_session: old ? null : (st.office?.[a.document_id] ?? null),
         view_mode: st.view?.[a.document_id] ?? docs[i].modes?.[0] ?? null,
+        bookmarks: old ? [] : marks(st, a.document_id),
       };
     },
     reading_save: (st, a) => {
@@ -62,6 +63,16 @@ function fakeTauri(docs) {
         return widths.map((_, c) => (r === 1 ? [c, `Cột ${c + 1}`, false] : c === 0 ? [c, `S${a.sheet} dòng ${r}`, false] : [c, `${r}.${c + 1}`, true]));
       });
     },
+    // Bookmark: `bookmarks` nằm sẵn trong `docs`, danh sách xếp như Rust.
+    bookmark_add: (st, a) => {
+      const list = marks(st, a.document_id);
+      const same = list.find((b) => !b.is_lost && JSON.stringify(b.position) === JSON.stringify(a.position));
+      const b = same ?? { id: (st.nextMark = (st.nextMark ?? 100) + 1), position: a.position, quote: a.position.char_offset == null ? '' : `Chữ ở ${a.position.char_offset}`, note: '', is_lost: false };
+      return { id: b.id, bookmarks: setMarks(st, a.document_id, same ? list : [...list, b]) };
+    },
+    bookmark_update: (st, a) => editMarks(st, a.bookmark_id, (list) => list.map((b) => (b.id === a.bookmark_id ? { ...b, note: a.note } : b))),
+    bookmark_delete: (st, a) => editMarks(st, a.bookmark_id, (list) => ((st.deleted = list.find((b) => b.id === a.bookmark_id)), list.filter((b) => b.id !== a.bookmark_id))),
+    bookmark_restore: (st) => setMarks(st, st.deletedFrom, [...marks(st, st.deletedFrom), st.deleted]),
     reading_set_view: (st, a) => void ((st.view ??= {})[a.document_id] = a.mode),
     link_open: () => null,
     // Bản cũ: `olds` nằm sẵn trong `docs`; dùng lại thì đổi chỗ với bản đang dùng.
@@ -119,6 +130,17 @@ function fakeTauri(docs) {
     edit_discard: (st) => void (st.office = {}),
   };
   const olds = (st, id) => st.olds?.[id] ?? docs.find((d) => d.id === id)?.olds ?? [];
+  const marks = (st, id) => st.marks?.[id] ?? docs.find((d) => d.id === id)?.bookmarks ?? [];
+  const setMarks = (st, id, list) => {
+    const at = ({ is_lost, position: p }) => [is_lost ? 1 : 0, p.page_no ?? -1, p.ratio ?? -1, p.time_ms ?? -1, p.char_offset ?? -1];
+    const order = (a, b) => at(a).map((v, i) => v - at(b)[i]).find((v) => v !== 0) ?? 0;
+    return ((st.marks ??= {})[id] = [...list].sort(order));
+  };
+  const editMarks = (st, markId, change) => {
+    const { id } = docs.find((d) => marks(st, d.id).some((b) => b.id === markId));
+    st.deletedFrom = id;
+    return setMarks(st, id, change(marks(st, id)));
+  };
   let images = 0;
   const session = (d, char_offset, is_new) => ({
     session_id: `s${d.id}`, document_id: d.id, book_id: 1, book_title: 'Học Docker', section_title: 'Cơ bản', kind: d.kind, is_new, title: is_new ? '' : d.title,

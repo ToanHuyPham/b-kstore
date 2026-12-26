@@ -1,7 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
 import { PLAY_RATES } from './commands';
+import type { Place } from './Reader';
 
 type Props = {
+  place: Ref<Place>;
   kind: 'audio' | 'video';
   src: string;
   title: string;
@@ -58,6 +60,17 @@ export function MediaView(props: Props) {
     media.current!.defaultPlaybackRate = rate;
     media.current!.playbackRate = rate;
   }, [rate]);
+
+  useImperativeHandle(props.place, () => ({
+    here: () => (media.current!.readyState > 0 ? { time_ms: Math.floor(media.current!.currentTime * 1000) } : null),
+    go: ({ time_ms }) => {
+      const el = media.current!;
+      const at = (time_ms ?? 0) / 1000;
+      if (at > el.duration) return false;
+      el.currentTime = at;
+      return true;
+    },
+  }));
 
   const Tag = kind as 'video';
   return (

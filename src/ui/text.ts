@@ -41,3 +41,6 @@ export function fileSize(bytes: number): string {
     bytes >= 1024 ** 2 ? [bytes / 1024 ** 2, 'MB'] : bytes >= 1024 ? [bytes / 1024, 'KB'] : [bytes, 'byte'];
   return `${n.toLocaleString('vi-VN', { maximumFractionDigits: 1 })} ${unit}`;
 }
+
+/** Câu nối sau câu báo đổi bản file. Trống khi không Bookmark nào vừa mất chỗ. */
+export const lostBookmarksText = (n: number) => (n ? ` ${n} Bookmark không còn đúng vị trí.` : '');

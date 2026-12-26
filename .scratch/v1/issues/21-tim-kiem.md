@@ -16,3 +16,5 @@ FTS5, hàm bỏ dấu dùng chung cho chữ và từ khóa, đoạn trích từ 
 ## Comments
 
 **2026-12-26, từ ticket 18.** `doc_texts` có cả chữ của Bản cũ. Tìm kiếm chỉ lấy bản có `revisions.trash_id IS NULL`.
+
+**2026-12-26, từ ticket 20.** Mở kết quả ở đúng chỗ thì dùng `Place.go` của màn hình Đọc (`Reader.tsx`), như Bookmark. `openMark` ở đó đã lo việc đổi chế độ xem của Word.

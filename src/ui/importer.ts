@@ -6,6 +6,7 @@
  * Gặp file trùng thì dừng chờ người dùng chọn Vẫn thêm hay Bỏ qua, để thứ tự trong Mục giữ đúng thứ tự tên.
  */
 import type { ApiError } from './api';
+import { lostBookmarksText } from './text';
 import { importLayoutUrl, importUrl } from './bookdoc';
 import { importBegin, importCancel, importCommit, importLayout, type ConvertFailure, type Converted, type DocKind, type ImportTarget } from './commands';
 
@@ -245,7 +246,7 @@ export const isReplace = (s: ImportState) => 'document_id' in s.target;
 export function summary(s: ImportState): string {
   if (isReplace(s)) {
     if (!s.rows.some((r) => r.state === 'ok')) return 'Chưa thay file. Bản cũ vẫn đang dùng.';
-    return 'Đã thay file.' + (s.lostBookmarks ? ` ${s.lostBookmarks} Bookmark không còn đúng vị trí.` : '');
+    return 'Đã thay file.' + lostBookmarksText(s.lostBookmarks);
   }
   const ok = s.rows.filter((r) => r.state === 'ok').length;
   const bad = s.rows.filter((r) => r.state === 'bad').length;

@@ -23,7 +23,7 @@ use super::reader::live_document;
 use super::revisions::{self, Reason};
 use super::settings::{self, DRAFT_SAVE_SECONDS, MAX_FILE_MB, MIN_FREE_GB, TRASH_DAYS};
 use super::view::{self, Attached};
-use super::{Error, Library, office_edit, text};
+use super::{Error, Library, bookmarks, office_edit, text};
 use crate::files;
 use crate::store::edit::{self as sql, SessionRow};
 use crate::store::reader::{self as reader_sql, OpenRow};
@@ -82,7 +82,7 @@ pub struct Finished {
     pub document: Option<EditedDocument>,
     /// Bản trước, nay là Bản cũ. `None` khi không đổi chữ nào, hoặc là lần Xong đầu của Bài viết.
     pub old_revision: Option<OldRevision>,
-    /// Số Bookmark không còn đúng vị trí. Bookmark làm ở ticket 20, trước đó luôn là 0.
+    /// Số Bookmark vừa không còn đúng vị trí.
     pub lost_bookmarks: u32,
 }
 
@@ -380,7 +380,7 @@ impl Library {
         let tx = self.db.transaction()?;
         let done = (|| {
             sql::delete_session(&tx, &s.id)?;
-            let mut old_revision = None;
+            let (mut old_revision, mut lost) = (None, 0);
             if let Some((file, content, _)) = &made {
                 books_sql::insert_blob(&tx, &file.hash, file.size)?;
                 if s.is_new {
@@ -390,6 +390,7 @@ impl Library {
                     old_revision = Some(OldRevision { id: s.base_revision_id, expires_at });
                 }
                 import::insert_revision(&tx, s.document_id, file, if s.is_new { "written" } else { "edited" }, content)?;
+                lost = bookmarks::refit(&tx, s.document_id)?;
             }
             if made.is_some() || title != row.title {
                 sql::set_title(&tx, s.document_id, &title, &text::fold(&title))?;
@@ -403,9 +404,9 @@ impl Library {
                 reader_sql::save_position(&tx, s.document_id, Some(place), false)?;
             }
             let unused = books_sql::delete_blob_if_unused(&tx, &row.blob_hash)?;
-            Ok::<_, Error>((old_revision, unused))
+            Ok::<_, Error>((old_revision, unused, lost))
         })();
-        let (old_revision, unused) = match done.and_then(|d| Ok(tx.commit().map(|()| d)?)) {
+        let (old_revision, unused, lost_bookmarks) = match done.and_then(|d| Ok(tx.commit().map(|()| d)?)) {
             Ok(d) => d,
             Err(e) => {
                 if let Some(hash) = created
@@ -421,7 +422,7 @@ impl Library {
         Ok(Finished {
             document: Some(EditedDocument { id: s.document_id, title, kind: row.kind, status }),
             old_revision,
-            lost_bookmarks: 0,
+            lost_bookmarks,
         })
     }
 

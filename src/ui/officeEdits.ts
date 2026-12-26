@@ -17,16 +17,15 @@ export type Taking = { busy: boolean; error: string | null };
 const reason = (e: ApiError, app: string) =>
   e.code === 'FILE_PASSWORD' ? `File này có password. Hãy bỏ password trong ${app} rồi lưu lại.` : e.message;
 
-/** Lấy một bản. `false` khi file đang bị Office giữ: Rust sẽ báo lại. Lỗi thì ném ra, bản đang dùng vẫn như cũ. */
-async function take(documentId: number, beforeCommit: () => Promise<void>): Promise<boolean> {
+/** Lấy một bản, trả về số Bookmark vừa mất chỗ. `null` khi file đang bị Office giữ: Rust sẽ báo lại. Lỗi thì ném ra, bản đang dùng vẫn như cũ. */
+async function take(documentId: number, beforeCommit: () => Promise<void>): Promise<number | null> {
   const item = await officeTake(documentId);
-  if (!item) return false;
+  if (!item) return null;
   if (item.state === 'rejected' || !item.item_id) throw item.error ?? new Error('Không dùng được file này.');
   try {
     const { converted, failure } = await convertItem({ ...item, item_id: item.item_id });
     await beforeCommit();
-    await importCommit(item.item_id, true, converted, failure);
-    return true;
+    return (await importCommit(item.item_id, true, converted, failure)).lost_bookmarks;
   } catch (e) {
     // Ghi lỗi thì Rust đã bỏ file; lỗi trước đó thì file còn trong tmp/.
     void importCancel([item.item_id]).catch(() => {});
@@ -40,7 +39,7 @@ async function take(documentId: number, beforeCommit: () => Promise<void>): Prom
  */
 export function useOfficeEdits(hooks: {
   beforeCommit: () => Promise<void>;
-  onTaken: (documentId: number) => void;
+  onTaken: (documentId: number, lostBookmarks: number) => void;
   onClosed: (documentId: number, keptDir: string | null) => void;
 }): { takings: Record<number, Taking>; forget: (documentId: number) => void } {
   const [takings, setTakings] = useState<Record<number, Taking>>({});
@@ -62,9 +61,9 @@ export function useOfficeEdits(hooks: {
       set(id, { busy: true, error: null });
       take(id, () => latest.current.beforeCommit())
         .then(
-          (taken) => {
+          (lost) => {
             set(id, { busy: false, error: null });
-            if (taken) latest.current.onTaken(id);
+            if (lost !== null) latest.current.onTaken(id, lost);
           },
           (e: ApiError) => set(id, { busy: false, error: reason(e, OFFICE_NAME[app]) }),
         )

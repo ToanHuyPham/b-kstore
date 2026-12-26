@@ -8,6 +8,7 @@ use super::Error;
 use super::import::Imports;
 use crate::files::{self, FileError};
 use crate::platform::{CloudFolders, DiskSpace, LibraryLock, LibraryLockGuard, RegionFormat, WebMark};
+use crate::store::bookmarks::BookmarkRow;
 use crate::store::{self, Db, StoreError};
 
 /// Màn hình app mở ra lúc khởi động, hoặc sau khi tạo, mở Thư viện.
@@ -55,6 +56,8 @@ pub struct Library {
     pub(super) db: Db,
     /// `request_id` của các lần Tạo Sách đã xong, để bấm Tạo hai lần vẫn chỉ có một Sách.
     pub(super) created_books: HashMap<String, i64>,
+    /// Bookmark xóa gần nhất, để Hoàn tác.
+    pub(super) deleted_bookmark: Option<BookmarkRow>,
     /// File đang thêm dở.
     pub(super) imports: Imports,
     pub(super) disk: Arc<dyn DiskSpace>,
@@ -77,6 +80,7 @@ impl Library {
             path: path.to_owned(),
             db,
             created_books: HashMap::new(),
+            deleted_bookmark: None,
             imports: Imports::default(),
             disk,
             region,
@@ -703,7 +707,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         drop(store::Db::create(&dir).unwrap());
         let conn = rusqlite::Connection::open(dir.join("library.db")).unwrap();
-        let mut stmt = conn.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY rowid DESC").unwrap();
+        let mut stmt = conn.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY rowid DESC").unwrap();
         let names: Vec<String> = stmt.query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect();
         names.iter().map(|n| format!("DROP TABLE {n};")).collect()
     }

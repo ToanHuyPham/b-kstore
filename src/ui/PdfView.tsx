@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import type { OpenedDocument, PdfZoom } from './commands';
 import { Icon } from './icons';
+import type { Place } from './Reader';
 import { nextZoom } from './read/pageLayout';
 import type { OutlineItem, PdfPages } from './read/pdfPages';
 
 type Props = {
+  place: Ref<Place>;
   doc: OpenedDocument;
   /** File PDF: File gốc, hoặc bản PDF do Office tạo. */
   url: string;
@@ -61,6 +63,15 @@ export function PdfView(props: Props) {
   }, [doc, url, scroller]);
 
   useEffect(() => pages.current?.setZoom(zoom), [zoom]);
+
+  useImperativeHandle(props.place, () => ({
+    here: () => pages.current?.here() ?? null,
+    go: ({ page_no, ratio }) => {
+      if (!pages.current?.here() || (page_no ?? 1) > count) return false;
+      pages.current.goTo(page_no ?? 1, ratio ?? 0);
+      return true;
+    },
+  }));
 
   function goTo(page: number) {
     pages.current?.goTo(page);

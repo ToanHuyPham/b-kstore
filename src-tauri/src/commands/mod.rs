@@ -15,6 +15,7 @@ pub use error::ApiError;
 
 use crate::files;
 use crate::platform::{Backdrop, LinkOpener, OfficeApp, OfficeEditor, OfficeError, OfficePdf, Platform, WindowBackdrop};
+use crate::services::bookmarks::{Added, Bookmark};
 use crate::services::edit::{DraftImage, EditSession, Finished, NoteTarget};
 use crate::services::import::{self as import, Committed, ConvertFailure, Converted, ImportItem, ImportTarget, ItemState};
 use crate::services::layout::{Layout, ViewMode};
@@ -410,6 +411,29 @@ pub fn reading_set_status(
     status: ReadStatus,
 ) -> Result<ReadStatus, ApiError> {
     ctx.with_library(|lib| lib.set_read_status(document_id, status))
+}
+
+/// Đánh dấu chỗ `position` của bản `revision_id`. Chỗ đó có Bookmark rồi thì trả về Bookmark đó.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn bookmark_add(ctx: State<'_, AppContext>, document_id: i64, revision_id: i64, position: Position) -> Result<Added, ApiError> {
+    ctx.with_library(|lib| lib.add_bookmark(document_id, revision_id, position))
+}
+
+/// Sửa ghi chú của Bookmark. Trả về cả danh sách, như hai command dưới.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn bookmark_update(ctx: State<'_, AppContext>, bookmark_id: i64, note: String) -> Result<Vec<Bookmark>, ApiError> {
+    ctx.with_library(|lib| lib.set_bookmark_note(bookmark_id, &note))
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn bookmark_delete(ctx: State<'_, AppContext>, bookmark_id: i64) -> Result<Vec<Bookmark>, ApiError> {
+    ctx.with_library(|lib| lib.delete_bookmark(bookmark_id))
+}
+
+/// Hoàn tác lần xóa Bookmark gần nhất.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn bookmark_restore(ctx: State<'_, AppContext>, bookmark_id: i64) -> Result<Vec<Bookmark>, ApiError> {
+    ctx.with_library(|lib| lib.restore_bookmark(bookmark_id))
 }
 
 /// Đổi giữa Dễ đọc và Đúng bố cục, nhớ cho từng Tài liệu.

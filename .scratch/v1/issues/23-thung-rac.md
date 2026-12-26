@@ -19,3 +19,5 @@ Mỗi lượt xóa một dòng trash_items. File gốc chỉ xóa khỏi đĩa k
 - Tự xóa hẳn khi hết 30 ngày phải gồm cả Bản cũ và thư mục `views/{revision_id}`. Xóa hẳn Tài liệu thì xóa luôn các dòng `trash_items` của Bản cũ của nó.
 
 **2026-12-26, từ ticket 19.** Đang sửa bằng Office thì chưa xóa được. Xóa Mục đã chặn bằng `office_edit::editing_in_section`; xóa Tài liệu và xóa Sách phải chặn cùng cách.
+
+**2026-12-26, từ ticket 20.** Bookmark đi theo Tài liệu (`ON DELETE CASCADE`), nên khôi phục Sách, Mục, Tài liệu không phải làm gì thêm. Tài liệu trong Thùng rác thì chưa sửa Bookmark được.

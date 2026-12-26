@@ -1,4 +1,4 @@
-//! Đọc Tài liệu: mở, Bản đọc, Chỗ đang đọc, Trạng thái đọc, link (US-14, US-12, US-16, US-17, US-18, US-19, US-20, US-23).
+//! Đọc Tài liệu: mở, Bản đọc, Chỗ đang đọc, Trạng thái đọc, link (US-14, US-12, US-16, US-17, US-18, US-19, US-20, US-23). Bookmark nằm ở `bookmarks`.
 
 use std::path::PathBuf;
 
@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use super::books::ReadStatus;
 use super::archive::Archive;
+use super::bookmarks::{self, Bookmark};
 use super::bundle::Bundle;
 use super::import::{self, Kind};
 use super::layout::{self, ViewMode};
@@ -92,6 +93,8 @@ pub struct OpenedDocument {
     pub office_session: Option<String>,
     /// Có khi đang đọc thử một Bản cũ.
     pub old_version: Option<OldVersion>,
+    /// Từ đầu tới cuối Tài liệu, bản không còn đúng vị trí nằm cuối. Đọc thử Bản cũ thì trống.
+    pub bookmarks: Vec<Bookmark>,
 }
 
 impl Library {
@@ -164,6 +167,8 @@ impl Library {
             modes,
             office_app,
             office_session,
+            // Vị trí của Bookmark là vị trí trong bản đang dùng.
+            bookmarks: if old_version.is_some() { Vec::new() } else { bookmarks::list(self.db.conn(), id)? },
             old_version,
         })
     }
@@ -268,7 +273,7 @@ impl Library {
     }
 }
 
-fn checked(p: Position) -> Result<sql::Position, Error> {
+pub(super) fn checked(p: Position) -> Result<sql::Position, Error> {
     let ok = p.page_no.is_none_or(|n| n >= 1)
         && p.ratio.is_none_or(|r| (0.0..=1.0).contains(&r))
         && p.time_ms.is_none_or(|t| t >= 0)

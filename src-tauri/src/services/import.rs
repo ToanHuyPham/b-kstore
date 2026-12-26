@@ -17,7 +17,7 @@ use super::bundle::Bundle;
 use super::settings::{self, MAX_FILE_MB, MAX_FILES_PER_IMPORT, MAX_MEDIA_MB, MAX_SHEET_ROWS, MAX_ZIP_ENTRIES, MIN_FREE_GB, TRASH_DAYS};
 use super::reader::live_document;
 use super::revisions::{self, Reason};
-use super::{Error, Library, epub, layout, media, sheet, text, view};
+use super::{Error, Library, bookmarks, epub, layout, media, sheet, text, view};
 use crate::files::{self, CopyError};
 use crate::platform::{DiskSpace, OfficeFormat, Region, WebMark};
 use crate::store::import::{self as sql, FoundIn, NewRevision, TextPart};
@@ -258,7 +258,7 @@ pub struct ImportedDocument {
 #[derive(Debug, Clone, Serialize)]
 pub struct Committed {
     pub document: ImportedDocument,
-    /// Số Bookmark không còn đúng vị trí sau khi Thay file. Luôn 0 khi thêm mới, và tới khi có Bookmark (ticket 20).
+    /// Số Bookmark không còn đúng vị trí sau khi Thay file hay sửa bằng Office. Thêm mới thì là 0.
     pub lost_bookmarks: u32,
     /// Ảnh Tài liệu nhắc tới mà không có trong file (US-12).
     pub missing_images: Vec<String>,
@@ -434,8 +434,8 @@ impl Library {
             let _ = files::remove(&p.tmp);
             p.ready.discard();
         }
-        let document = result?;
-        let done = Committed { document, lost_bookmarks: 0, missing_images: content.missing_images };
+        let Written { document, lost_bookmarks, .. } = result?;
+        let done = Committed { document, lost_bookmarks, missing_images: content.missing_images };
         self.imports.done.insert(item_id.to_owned(), done.clone());
         Ok(done)
     }
@@ -451,7 +451,7 @@ impl Library {
 
     /// Chuyển file sang `originals/`, rồi ghi Tài liệu (hoặc cho bản cũ vào Thùng rác), bản file, chữ và Bản đọc
     /// trong một giao dịch. Lỗi ở bước nào thì Thư viện như trước.
-    fn write_document(&mut self, p: &Pending, content: &Content) -> Result<ImportedDocument, Error> {
+    fn write_document(&mut self, p: &Pending, content: &Content) -> Result<Written, Error> {
         let days = settings::read(self.db.conn(), TRASH_DAYS)?;
         match p.target {
             ImportTarget::SectionId(id) => live_section(self.db.conn(), id)?,
@@ -469,12 +469,12 @@ impl Library {
                 made
             }),
         };
-        let committed = written.and_then(|(doc, revision_id)| {
+        let committed = written.and_then(|made| {
             if let Some(dir) = &p.ready.view {
-                files::promote_view(&self.path, dir, revision_id)?;
-                new_view = Some(revision_id);
+                files::promote_view(&self.path, dir, made.revision_id)?;
+                new_view = Some(made.revision_id);
             }
-            Ok(tx.commit().map(|()| doc)?)
+            Ok(tx.commit().map(|()| made)?)
         });
         if let (Err(_), Some(revision_id)) = (&committed, new_view) {
             let _ = files::remove_dir(&files::view_dir(&self.path, revision_id));
@@ -929,8 +929,14 @@ pub(super) fn insert_revision(tx: &Tx<'_>, document_id: i64, file: &NewFile, ori
     Ok(revision_id)
 }
 
-/// Ghi Tài liệu, trả kèm `id` của bản file.
-fn insert_document(tx: &Tx<'_>, section_id: i64, p: &Pending, content: &Content) -> Result<(ImportedDocument, i64), Error> {
+/// Một lần ghi file đã nhận.
+struct Written {
+    document: ImportedDocument,
+    revision_id: i64,
+    lost_bookmarks: u32,
+}
+
+fn insert_document(tx: &Tx<'_>, section_id: i64, p: &Pending, content: &Content) -> Result<Written, Error> {
     // Mục có thể vừa vào Thùng rác trong lúc chép file.
     live_section(tx, section_id)?;
     let title = title_from_file_name(&p.file_name);
@@ -946,7 +952,7 @@ fn insert_document(tx: &Tx<'_>, section_id: i64, p: &Pending, content: &Content)
         page_count: content.page_count,
         status: ReadStatus::Unread,
     };
-    Ok((document, revision_id))
+    Ok(Written { document, revision_id, lost_bookmarks: 0 })
 }
 
 /// Thay file (US-27): bản đang dùng vào Thùng rác, file mới lên thay. Tên, vị trí và Trạng thái đọc giữ nguyên.
@@ -956,7 +962,7 @@ fn replace_file(
     p: &Pending,
     content: &Content,
     days: u32,
-) -> Result<(ImportedDocument, i64), Error> {
+) -> Result<Written, Error> {
     let old = revisions::replaceable(tx, document_id)?;
     replace_revision(tx, document_id, old, &p.new_file(), content, Reason::Replaced, days)
 }
@@ -969,7 +975,7 @@ fn take_office_edit(
     p: &Pending,
     content: &Content,
     days: u32,
-) -> Result<((ImportedDocument, i64), Option<LastTake>), Error> {
+) -> Result<(Written, Option<LastTake>), Error> {
     let (session, old) = office_edited(tx, document_id)?;
     // Bản làm việc có tên cắt ngắn, và Office lưu xong có thể mất dấu "tải từ mạng": giữ như bản trước.
     let file = NewFile { name: old.file_name.clone(), from_web: old.from_web || p.from_web, ..p.new_file() };
@@ -1004,7 +1010,7 @@ fn replace_revision(
     content: &Content,
     reason: Reason,
     days: u32,
-) -> Result<(ImportedDocument, i64), Error> {
+) -> Result<Written, Error> {
     if old.blob_hash == file.hash {
         return Err(Error::SameFile);
     }
@@ -1013,6 +1019,7 @@ fn replace_revision(
     let origin = if reason == Reason::Office { "office" } else { "import" };
     let revision_id = insert_revision(tx, document_id, file, origin, content)?;
     revisions::keep_place(tx, document_id, &old)?;
+    let lost_bookmarks = bookmarks::refit(tx, document_id)?;
     let (section_id, position) = edit_sql::place(tx, document_id)?.ok_or(Error::DocumentNotFound(document_id))?;
     let (last_read_at, finished_at) = reader_sql::read_times(tx, document_id)?;
     let document = ImportedDocument {
@@ -1024,7 +1031,7 @@ fn replace_revision(
         page_count: content.page_count,
         status: ReadStatus::of(last_read_at.as_deref(), finished_at.as_deref()),
     };
-    Ok((document, revision_id))
+    Ok(Written { document, revision_id, lost_bookmarks })
 }
 
 #[cfg(test)]

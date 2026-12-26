@@ -1,9 +1,14 @@
-import { useCallback, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type MutableRefObject, type ReactNode, type Ref } from 'react';
 import { Alert } from './Alert';
 import type { ApiError } from './api';
 import { layoutUrl, originalUrl, viewBase, viewHtml } from './bookdoc';
 import { kindLabel } from './BookPage';
+import { BookmarkList } from './Bookmarks';
 import {
+  bookmarkAdd,
+  bookmarkDelete,
+  bookmarkRestore,
+  bookmarkUpdate,
   documentOpen,
   editDiscard,
   linkOpen,
@@ -12,6 +17,7 @@ import {
   readingSetView,
   settingsUpdate,
   trashRestore,
+  type Bookmark,
   type OfficeApp,
   type OpenedDocument,
   type Position,
@@ -19,6 +25,7 @@ import {
   type Settings,
   type ViewMode,
 } from './commands';
+import { Dialog } from './Dialog';
 import { Icon, STATUS_LABEL, StatusIcon } from './icons';
 import { ImageView } from './ImageView';
 import { MediaView } from './MediaView';
@@ -29,7 +36,7 @@ import { ReadingFrame } from './ReadingFrame';
 import { SheetView } from './SheetView';
 import { ReadingSession } from './read/session';
 import { TextPositions } from './read/textPositions';
-import { fileSize } from './text';
+import { fileSize, lostBookmarksText } from './text';
 
 type Props = {
   documentId: number;
@@ -69,6 +76,16 @@ type Props = {
   children?: ReactNode;
 };
 
+/** Chỗ đang xem trong nội dung, và nhảy tới một chỗ khác. */
+export type Place = {
+  /** `null` khi nội dung chưa hiện xong. */
+  here: () => Position | null;
+  /** `false` khi nội dung không dài tới đó. */
+  go: (to: Position) => boolean;
+};
+
+const TOP: Position = { page_no: 1, ratio: 0, char_offset: 0, time_ms: 0 };
+
 type Heading = { text: string; level: number; go: () => void };
 type Content = { kind: 'text'; html: string } | { kind: 'pdf'; url: string } | { kind: 'sheet' } | { kind: 'image' } | { kind: 'media'; as: 'audio' | 'video' } | { kind: 'none'; message: string };
 
@@ -81,6 +98,11 @@ export function Reader(props: Props) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(startNotice ?? null);
   const [listing, setListing] = useState(false);
+  const [marking, setMarking] = useState(false);
+  /** Bookmark đang sửa ghi chú, và Bookmark vừa xóa còn Hoàn tác được. */
+  const [noting, setNoting] = useState<number | null>(null);
+  const [dropped, setDropped] = useState<number | null>(null);
+  const place = useRef<Place>(null);
   const [restoring, setRestoring] = useState(false);
   /** Máy có app Office nào. `null` là chưa biết. */
   const [offices, setOffices] = useState<Record<OfficeApp, boolean> | null>(null);
@@ -164,10 +186,11 @@ export function Reader(props: Props) {
     if (doc?.view_mode) places.current[doc.view_mode] = position;
     session.current?.moved(position);
   };
-  async function setMode(view_mode: ViewMode) {
+  /** `at` là chỗ cần tới trong chế độ mới, thay cho chỗ đang đọc dở ở đó. */
+  async function setMode(view_mode: ViewMode, at?: Position) {
     if (!doc || view_mode === doc.view_mode) return;
     // Word nhớ riêng chỗ của từng chế độ; với bảng tính thì `position` lúc mở chỉ đúng cho chế độ lúc mở.
-    const position = places.current[view_mode] ?? (doc.kind === 'word' ? doc.position : {});
+    const position = at ?? places.current[view_mode] ?? (doc.kind === 'word' ? doc.position : {});
     const next = { ...doc, view_mode, position };
     try {
       await session.current?.flush();
@@ -179,6 +202,7 @@ export function Reader(props: Props) {
       setHovered(null);
       setDoc(next);
       setContent(shown);
+      if (at) places.current[view_mode] = at;
       if (places.current[view_mode]) session.current?.moved(position);
     } catch (e) {
       setNotice((e as ApiError).message);
@@ -188,11 +212,13 @@ export function Reader(props: Props) {
   const go = useRef<(e: KeyboardEvent) => void>(() => {});
   go.current = (e) => {
     if (!e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return;
-    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    const isMark = e.key === 'b' || e.key === 'B';
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && !isMark) return;
     // Đang gõ chữ hay đang mở hộp thoại thì phím này là của chỗ đó.
     if (document.querySelector('[role="dialog"]') || (e.target as Element | null)?.closest?.('input, textarea')) return;
     e.preventDefault();
     if (!doc || doc.old_version) return;
+    if (isMark) return void (canMark && mark());
     if (e.key === 'ArrowLeft') doc.previous && onOpen(doc.previous.id);
     else if (doc.next) onOpen(doc.next.id);
     else onBook();
@@ -202,6 +228,57 @@ export function Reader(props: Props) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+
+  // Bookmark (US-21). Ảnh và bảng tính không có, kể cả bảng tính ở Đúng bố cục.
+  const canMark =
+    !!doc && !doc.old_version && doc.kind !== 'sheet' && ['text', 'pdf', 'media'].includes(content?.kind ?? '');
+  const setBookmarks = (bookmarks: Bookmark[]) => setDoc((d) => d && { ...d, bookmarks });
+  const adding = useRef(false);
+  /** Đánh dấu chỗ đang xem, rồi mở ô ghi chú. */
+  async function mark() {
+    const at = place.current?.here();
+    if (!doc || !at || adding.current) return;
+    adding.current = true;
+    try {
+      const { id, bookmarks } = await bookmarkAdd(doc.id, doc.revision_id, at);
+      setBookmarks(bookmarks);
+      setNoting(id);
+      if (!wide) setMarking(true);
+    } catch (e) {
+      setNotice((e as ApiError).message);
+    } finally {
+      adding.current = false;
+    }
+  }
+  const change = async (action: Promise<Bookmark[]>) => {
+    try {
+      setBookmarks(await action);
+      return true;
+    } catch (e) {
+      setNotice((e as ApiError).message);
+      return false;
+    }
+  };
+  async function dropMark(id: number) {
+    if (!(await change(bookmarkDelete(id)))) return;
+    setNotice(null);
+    setDropped(id);
+  }
+  const undoDrop = () => {
+    if (dropped === null) return;
+    setDropped(null);
+    void change(bookmarkRestore(dropped));
+  };
+  function openMark(b: Bookmark) {
+    setMarking(false);
+    // Để phím mũi tên, Page Down cuộn được ngay.
+    scroller.current?.focus({ preventScroll: true });
+    const mode = b.position.page_no != null ? 'layout' : 'flow';
+    if (!b.is_lost && doc && doc.modes.length > 1 && doc.view_mode !== mode) return void setMode(mode, b.position);
+    if (!b.is_lost && place.current?.go(b.position)) return;
+    place.current?.go(TOP);
+    setNotice('Bookmark này không còn đúng vị trí, nên mở ở đầu Tài liệu.');
+  }
 
   const openLink = (url: string) => void linkOpen(url).catch((e: ApiError) => setNotice(e.message));
 
@@ -221,8 +298,7 @@ export function Reader(props: Props) {
     setRestoring(true);
     try {
       const { lost_bookmarks } = await trashRestore(doc.old_version.trash_id);
-      const lost = lost_bookmarks ? ` ${lost_bookmarks} Bookmark không còn đúng vị trí.` : '';
-      onVersion(null, `Đã dùng lại bản này. Bản vừa rồi nằm trong Bản cũ.${lost}`);
+      onVersion(null, `Đã dùng lại bản này. Bản vừa rồi nằm trong Bản cũ.${lostBookmarksText(lost_bookmarks)}`);
     } catch (e) {
       setNotice((e as ApiError).message);
       setRestoring(false);
@@ -299,6 +375,40 @@ export function Reader(props: Props) {
     </div>
   );
 
+  const marks = canMark && (
+    <BookmarkList
+      list={doc.bookmarks}
+      unit={doc.kind === 'slide' ? 'Slide' : doc.modes.length > 1 ? 'Đúng bố cục, Trang' : 'Trang'}
+      editing={noting}
+      onEdit={setNoting}
+      onTyped={marking ? undefined : () => scroller.current?.focus({ preventScroll: true })}
+      onNote={(id, note) => void change(bookmarkUpdate(id, note))}
+      onOpen={openMark}
+      onDelete={(id) => void dropMark(id)}
+    />
+  );
+  const markButton = (
+    <button type="button" className="mark-add" title="Ctrl + B" onClick={() => void mark()}>
+      <Icon name="mark" />
+      Đánh dấu chỗ này
+    </button>
+  );
+
+  /** Câu báo ở dưới cùng. Đang mở hộp Bookmark thì nằm trong hộp, để còn bấm được. */
+  const toast = (notice || dropped !== null) && (
+    <div className="toast" role="alert">
+      <span>{notice ?? 'Đã xóa Bookmark.'}</span>
+      {!notice && (
+        <button type="button" onClick={undoDrop}>
+          Hoàn tác
+        </button>
+      )}
+      <button type="button" className="ib" aria-label="Đóng câu báo" onClick={() => (notice ? setNotice(null) : setDropped(null))}>
+        <Icon name="x" />
+      </button>
+    </div>
+  );
+
   const statusPicker = doc && !doc.damaged && !old && (
     <div className="status-pick" role="radiogroup" aria-label="Trạng thái đọc">
       {(['unread', 'reading', 'done'] as const).map((s) => (
@@ -344,6 +454,11 @@ export function Reader(props: Props) {
             </div>
           )}
           <div className="tools" ref={setBar} />
+          {!wide && canMark && (
+            <button type="button" className="ib" aria-label="Bookmark" title="Bookmark (Ctrl + B để đánh dấu chỗ đang xem)" onClick={() => setMarking(true)}>
+              <Icon name="mark" />
+            </button>
+          )}
           {!wide && writeButtons}
           {!wide && statusPicker}
           <button type="button" className="ib" aria-label="Cỡ chữ, sáng tối" title="Cỡ chữ, sáng tối" onClick={onSettings}>
@@ -398,6 +513,7 @@ export function Reader(props: Props) {
           )}
           {doc && content?.kind === 'text' && (
             <TextContent
+              place={place}
               doc={doc}
               html={content.html}
               settings={settings}
@@ -413,6 +529,7 @@ export function Reader(props: Props) {
           {doc && content?.kind === 'pdf' && (
             <PdfView
               key={content.url}
+              place={place}
               doc={doc}
               url={content.url}
               zoom={settings.pdf_zoom}
@@ -452,6 +569,7 @@ export function Reader(props: Props) {
           )}
           {doc && content?.kind === 'media' && (
             <MediaView
+              place={place}
               kind={content.as}
               src={originalUrl(doc.revision_id)}
               title={doc.title}
@@ -492,15 +610,29 @@ export function Reader(props: Props) {
           )}
         </div>
         {hovered && <div className="link-at">{hovered}</div>}
-        {notice && (
-          <div className="toast" role="alert">
-            <span>{notice}</span>
-            <button type="button" className="ib" aria-label="Đóng câu báo" onClick={() => setNotice(null)}>
-              <Icon name="x" />
-            </button>
-          </div>
-        )}
+        {!marking && toast}
         {children}
+        {marking && (
+          <Dialog
+            title="Bookmark"
+            onClose={() => {
+              setMarking(false);
+              setNoting(null);
+            }}
+            footer={
+              <>
+                {markButton}
+                <span className="gap" />
+                <button type="button" onClick={() => setMarking(false)}>
+                  Đóng
+                </button>
+              </>
+            }
+          >
+            {marks}
+            {toast}
+          </Dialog>
+        )}
         {listing && (
           <OldVersions
             documentId={documentId}
@@ -527,6 +659,13 @@ export function Reader(props: Props) {
                   </li>
                 ))}
               </ul>
+            </section>
+          )}
+          {canMark && (
+            <section>
+              <h3>Bookmark</h3>
+              {marks}
+              {markButton}
             </section>
           )}
           {statusPicker && (
@@ -573,6 +712,7 @@ async function loadContent(d: OpenedDocument): Promise<Content> {
 }
 
 type TextProps = {
+  place: Ref<Place>;
   doc: OpenedDocument;
   html: string;
   settings: Settings;
@@ -587,6 +727,9 @@ type TextProps = {
   onKeyDown: (e: KeyboardEvent) => void;
 };
 
+/** Chừng một dòng chữ, tính bằng px. */
+const LINE = 20;
+
 /** Tài liệu chữ (.md, .txt, .html, .docx, .epub): Khung đọc, và giữ đúng đoạn đang đọc khi chữ đổi cỡ hay cửa sổ đổi bề rộng. */
 function TextContent(p: TextProps) {
   const { scroller, onMoved, onSettled, onHeadings } = p;
@@ -596,12 +739,14 @@ function TextContent(p: TextProps) {
   const offset = useRef(p.doc.position.char_offset ?? 0);
   /** `scrollTop` app vừa tự đặt: event cuộn đi kèm không phải của người dùng. */
   const placed = useRef<number | null>(null);
+  /** Vừa nhảy tới Bookmark này và chưa cuộn đi. */
+  const jumped = useRef<number | null>(null);
 
   /** Đầu Khung đọc cách mép trên vùng cuộn bao nhiêu, âm khi đã cuộn qua. */
   const frameTop = () =>
     frame.current!.getBoundingClientRect().top - scroller.current!.getBoundingClientRect().top;
 
-  const place = () => {
+  const settle = () => {
     const box = scroller.current;
     const map = positions.current?.map;
     if (!box || !map || !frame.current) return;
@@ -625,7 +770,7 @@ function TextContent(p: TextProps) {
             })),
       );
     }
-    place();
+    settle();
     el.style.visibility = 'visible';
     onSettled();
   };
@@ -636,6 +781,7 @@ function TextContent(p: TextProps) {
       if (!positions.current || !frame.current) return;
       if (placed.current !== null && Math.abs(box.scrollTop - placed.current) < 2) return;
       placed.current = null;
+      jumped.current = null;
       offset.current = positions.current.map.offsetAt(-frameTop());
       onMoved(offset.current);
     };
@@ -643,6 +789,22 @@ function TextContent(p: TextProps) {
     return () => box.removeEventListener('scroll', onScroll);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useImperativeHandle(p.place, () => ({
+    here: () => {
+      const map = positions.current?.map;
+      if (!map || !frame.current) return null;
+      if (jumped.current !== null) return { char_offset: jumped.current };
+      // Dòng trên cùng thường chỉ hiện một phần, và bấm mục lục thì đầu đề nằm dưới mép trên một chút.
+      return { char_offset: scroller.current!.scrollTop > 0 ? map.offsetAt(-frameTop() + LINE) : 0 };
+    },
+    go: ({ char_offset }) => {
+      jumped.current = offset.current = char_offset ?? 0;
+      settle();
+      onMoved(offset.current);
+      return true;
+    },
+  }));
 
   const link = (href: string) => {
     if (!href.startsWith('#')) return p.onLink(href);

@@ -17,8 +17,22 @@ export function Dialog({ title, onClose, children, footer, wide, noX }: Props) {
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    // Ô bên trong có thể đã tự nhận bàn phím.
+    if (box.current?.contains(document.activeElement)) return;
     const first = box.current?.querySelector<HTMLElement>('input:not([disabled]), textarea, button:not(.dlg-x)');
     first?.focus();
+  }, []);
+
+  // Nút vừa bấm biến mất (ví dụ Hoàn tác) thì bàn phím rơi về trang, Esc vẫn phải đóng hộp thoại trên cùng.
+  const latest = useRef(onClose);
+  latest.current = onClose;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || document.activeElement !== document.body) return;
+      if ([...document.querySelectorAll('[role="dialog"]')].at(-1) === box.current) latest.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, []);
 
   return (

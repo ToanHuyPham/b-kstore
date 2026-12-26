@@ -128,6 +128,11 @@ export class PdfPages {
     this.relayout();
   }
 
+  /** Chỗ đang xem. `null` khi chưa mở xong PDF. */
+  here(): { page_no: number; ratio: number } | null {
+    return this.layout ? { page_no: this.at.page, ratio: this.at.ratio } : null;
+  }
+
   /** Nhảy tới Trang `page`. */
   goTo(page: number, ratio = 0) {
     if (!this.layout) return;
