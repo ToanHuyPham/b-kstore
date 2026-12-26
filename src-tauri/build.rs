@@ -28,6 +28,7 @@ const COMMANDS: &[&str] = &[
     "settings_get",
     "settings_update",
     "document_open",
+    "sheet_rows",
     "reading_save",
     "reading_set_status",
     "link_open",

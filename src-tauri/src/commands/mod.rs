@@ -17,7 +17,7 @@ use crate::platform::{Backdrop, LinkOpener, Platform, WindowBackdrop};
 use crate::services::import::{self as import, Committed, ConvertFailure, Converted, ImportItem, ImportTarget, ItemState};
 use crate::services::reader::{self, OpenedDocument, Position};
 use crate::services::{
-    self, BookDetail, BookInput, BookSummary, Home, Library, LibrarySession, ReadStatus, Settings, SettingsChange,
+    self, BookDetail, BookInput, BookSummary, Cell, Home, Library, LibrarySession, ReadStatus, Settings, SettingsChange,
     Surroundings, Tag, TagSummary, Theme,
 };
 use bookdoc::{Found, Original, Resource};
@@ -32,9 +32,9 @@ pub struct AppContext {
 
 impl AppContext {
     pub fn new(platform: Platform) -> Self {
-        let Platform { backdrop, config, lock, cloud, disk, links, .. } = platform;
+        let Platform { backdrop, config, lock, cloud, disk, links, region, .. } = platform;
         let session = config.config_dir().map(|config_dir| {
-            Mutex::new(LibrarySession::new(Surroundings { config_dir, home_dir: std::env::home_dir(), lock, cloud, disk }))
+            Mutex::new(LibrarySession::new(Surroundings { config_dir, home_dir: std::env::home_dir(), lock, cloud, disk, region }))
         });
         AppContext { backdrop, links, session }
     }
@@ -327,6 +327,19 @@ pub fn reading_save(
     ctx.with_library(|lib| lib.save_reading(document_id, position, finished))
 }
 
+/// Đọc một khoảng dòng của một sheet (US-42): từ dòng `from`, đếm từ 0. `sheet` đếm từ 1.
+/// Mỗi dòng là danh sách ô có chữ, dạng `[cột, chữ, là số]`.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn sheet_rows(
+    ctx: State<'_, AppContext>,
+    revision_id: i64,
+    sheet: u32,
+    from: u32,
+    count: u32,
+) -> Result<Vec<Vec<Cell>>, ApiError> {
+    ctx.with_library(|lib| lib.sheet_rows(revision_id, sheet, from, count))
+}
+
 /// Đổi Trạng thái đọc bằng tay.
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn reading_set_status(
@@ -408,8 +421,8 @@ pub fn import_begin(ctx: State<'_, AppContext>, target: ImportTarget, paths: Vec
     Ok(ImportBeginDto { items: items.into_iter().map(Into::into).collect() })
 }
 
-/// Ghi một file đã nhận. `converted` là số Trang và chữ của PDF do pdf.js đọc; `failure` là pdf.js
-/// không mở được file (có password, hỏng), lúc đó file bị bỏ và lỗi trả về là lý do.
+/// Ghi một file đã nhận. `converted` là số Trang và chữ của PDF do pdf.js đọc, hoặc HTML của .docx do mammoth.js đổi;
+/// `failure` là không mở được file (có password, hỏng), lúc đó file bị bỏ và lỗi trả về là lý do.
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn import_commit(
     ctx: State<'_, AppContext>,

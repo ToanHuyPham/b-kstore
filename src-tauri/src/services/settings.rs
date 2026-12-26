@@ -83,6 +83,8 @@ pub(super) const MAX_FILES_PER_IMPORT: (&str, usize) = ("max_files_per_import", 
 pub(super) const MAX_FILE_MB: (&str, u64) = ("max_file_mb", 300);
 /// File .zip chứa tối đa bao nhiêu file (US-12).
 pub(super) const MAX_ZIP_ENTRIES: (&str, usize) = ("max_zip_entries", 500);
+/// Mỗi sheet hiện tối đa bao nhiêu dòng (US-42).
+pub(super) const MAX_SHEET_ROWS: (&str, u32) = ("max_sheet_rows", 50_000);
 /// Thêm file xong phải còn ít nhất bấy nhiêu GB trống (US-13).
 pub(super) const MIN_FREE_GB: (&str, u64) = ("min_free_gb", 2);
 const BOOKS_SORT: &str = "books_sort";

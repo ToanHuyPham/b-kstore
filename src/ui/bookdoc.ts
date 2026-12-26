@@ -14,17 +14,17 @@ export function coverUrl(bookId: number, hash: string): string {
   return `${convertFileSrc('', 'bookdoc')}cover/${bookId}?v=${hash}`;
 }
 
-/** File đang thêm, còn nằm trong `tmp/`, để pdf.js đọc số Trang và chữ trước khi ghi. */
+/** File đang thêm, còn nằm trong `tmp/`, để pdf.js và mammoth.js đọc trước khi ghi. */
 export function importUrl(itemId: string): string {
   return `${convertFileSrc('', 'bookdoc')}import/${itemId}`;
 }
 
-/** Chỗ chứa ảnh nằm trong .zip của một bản. */
+/** Chỗ chứa ảnh nằm trong .zip, .docx, .epub của một bản. */
 export function viewBase(revisionId: number): string {
   return `${convertFileSrc('', 'bookdoc')}view/${revisionId}/`;
 }
 
-/** Bản đọc của .md, .txt, .html: HTML Rust đã lọc. Lỗi nào cũng là `ApiError`. */
+/** Bản đọc của .md, .txt, .html, .docx, .epub: HTML Rust đã lọc. Lỗi nào cũng là `ApiError`. */
 export async function viewHtml(revisionId: number): Promise<string> {
   let error: ErrorShape | null = null;
   try {

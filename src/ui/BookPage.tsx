@@ -20,7 +20,7 @@ type Props = {
 const KIND_LABEL: Record<string, string> = {
   pdf: 'PDF',
   word: 'Word',
-  sheet: 'Excel',
+  sheet: 'Bảng tính',
   slide: 'PowerPoint',
   md: 'Markdown',
   html: 'HTML',
@@ -31,11 +31,12 @@ const KIND_LABEL: Record<string, string> = {
   video: 'Video',
 };
 
-/** Loại file của Tài liệu, ví dụ "PDF, 24 Trang". */
+/** Loại file của Tài liệu, ví dụ "PDF, 24 Trang", "Bảng tính, 3 sheet". */
 export function kindLabel(d: Pick<DocumentItem, 'kind' | 'page_count'>): string {
   if (!d.kind) return '';
   const label = KIND_LABEL[d.kind] ?? d.kind;
-  return d.kind === 'pdf' && d.page_count ? `${label}, ${d.page_count} Trang` : label;
+  const unit = d.kind === 'pdf' ? 'Trang' : d.kind === 'sheet' ? 'sheet' : null;
+  return unit && d.page_count ? `${label}, ${d.page_count} ${unit}` : label;
 }
 
 /**
@@ -119,7 +120,7 @@ export function BookPage({ book, onOpen, onEdit, onArrange, onAddFiles, importin
               <div className="drop">
                 <Icon name="plus" />
                 <b>Kéo file vào đây</b>
-                <small>PDF, Markdown, Text, HTML, ảnh PNG, JPG, WEBP, GIF, SVG, và .zip gồm bài kèm ảnh</small>
+                <small>PDF, Word .docx, Excel, CSV, EPUB, Markdown, Text, HTML, ảnh PNG, JPG, WEBP, GIF, SVG, và .zip gồm bài kèm ảnh</small>
                 <button type="button" disabled={importing} title={busy} onClick={() => onAddFiles(s.id)}>
                   Chọn file…
                 </button>

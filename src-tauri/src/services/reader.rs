@@ -5,19 +5,22 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use super::books::ReadStatus;
+use super::archive::Archive;
 use super::bundle::Bundle;
 use super::import::{self, Kind};
+use super::settings::{self, MAX_SHEET_ROWS};
+use super::sheet::{self, Cell, SheetInfo};
 use super::{Error, Library, view};
 use crate::files;
 use crate::store::reader::{self as sql, OpenRow};
 use crate::store::{Conn, books as books_sql, import as import_sql};
 
-/// Chỗ đang đọc. PDF, slide dùng `page_no` và `ratio`; âm thanh, video dùng `time_ms`; loại khác dùng `char_offset`.
+/// Chỗ đang đọc. PDF, slide, bảng tính dùng `page_no` và `ratio` (độ cao trong Trang hay trong sheet); âm thanh, video dùng `time_ms`; loại khác dùng `char_offset`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Position {
     pub page_no: Option<i64>,
-    /// Độ cao trong Trang, từ 0 tới 1.
+    /// Độ cao trong Trang hay trong sheet, từ 0 tới 1.
     pub ratio: Option<f64>,
     pub time_ms: Option<i64>,
     /// Vị trí ký tự trong chữ của file, cùng cách đếm với `data-sourcepos` của Bản đọc.
@@ -31,16 +34,22 @@ pub struct Neighbor {
     pub title: String,
 }
 
-/// Một ảnh đi kèm trong .zip. Đọc khi đã nhả khóa Thư viện.
+/// Một ảnh đi kèm trong .zip, .docx, .epub. Đọc khi đã nhả khóa Thư viện.
 pub struct AttachedImage {
     archive: PathBuf,
+    is_zip: bool,
     path: String,
 }
 
 impl AttachedImage {
-    /// Kiểu MIME và nội dung. `None` khi trong .zip không có ảnh này, hoặc đó không phải ảnh.
+    /// Kiểu MIME và nội dung. `None` khi trong gói không có ảnh này, hoặc đó không phải ảnh.
     pub fn read(&self) -> Result<Option<(&'static str, Vec<u8>)>, Error> {
-        let bytes = Bundle::open(&self.archive, None)?.read(&self.path)?;
+        // Trong .zip, đường dẫn còn được dọn gọn lại, xem `Bundle`.
+        let bytes = if self.is_zip {
+            Bundle::open(&self.archive, None)?.read(&self.path)?
+        } else {
+            Archive::open(&self.archive, None)?.read(&self.path)?
+        };
         Ok(bytes.and_then(|b| import::attached_image_mime(&b).map(|mime| (mime, b))))
     }
 }
@@ -68,6 +77,8 @@ pub struct OpenedDocument {
     pub next: Option<Neighbor>,
     /// File gốc không còn trên đĩa hoặc sai cỡ: không đọc được, và chưa tính là đã mở.
     pub damaged: bool,
+    /// Các sheet của bảng tính. Loại khác thì trống.
+    pub sheets: Vec<SheetInfo>,
 }
 
 impl Library {
@@ -85,6 +96,11 @@ impl Library {
         let at = docs.iter().position(|d| d.id == id).ok_or(Error::DocumentNotFound(id))?;
         let neighbor =
             |i: Option<usize>| i.and_then(|i| docs.get(i)).map(|d| Neighbor { id: d.id, title: d.title.clone() });
+        let sheets = if row.kind == "sheet" && !damaged {
+            sheet::info(&self.sheet_file(row.revision_id, &row.blob_hash)?)?
+        } else {
+            Vec::new()
+        };
         let p = row.position;
         Ok(OpenedDocument {
             id,
@@ -104,10 +120,36 @@ impl Library {
             previous: neighbor(at.checked_sub(1)),
             next: neighbor(at.checked_add(1)),
             damaged,
+            sheets,
         })
     }
 
-    /// Bản đọc của .md, .txt, .html dưới dạng HTML đã lọc.
+    /// `count` dòng của sheet thứ `sheet` (đếm từ 1), từ dòng `from` (đếm từ 0). `None` khi không có bản này.
+    pub fn sheet_rows(&self, revision_id: i64, sheet: u32, from: u32, count: u32) -> Result<Vec<Vec<Cell>>, Error> {
+        let row = import_sql::revision_file(self.db.conn(), revision_id)?.filter(|r| r.kind == "sheet");
+        let r = row.ok_or(Error::RevisionNotFound(revision_id))?;
+        sheet::rows(&self.sheet_file(revision_id, &r.blob_hash)?, sheet, from, count)
+    }
+
+    /// Bản đọc của bảng tính. Mất thì tạo lại từ File gốc, ví dụ sau khi khôi phục từ backup không có `views/`.
+    fn sheet_file(&self, revision_id: i64, blob_hash: &str) -> Result<PathBuf, Error> {
+        let file = files::view_dir(&self.path, revision_id).join(sheet::FILE);
+        if files::is_file(&file) {
+            return Ok(file);
+        }
+        let original = files::original_path(&self.path, blob_hash);
+        let format = sheet::Format::of(&files::read_range(&original, 0, 4)?);
+        let dir = files::new_view_dir(&self.path)?;
+        let max_rows = settings::read(self.db.conn(), MAX_SHEET_ROWS)?;
+        let made = sheet::convert(&original, format, &dir.join(sheet::FILE), max_rows, &self.region.region());
+        if let Err(e) = made.and_then(|_| Ok(files::promote_view(&self.path, &dir, revision_id)?)) {
+            let _ = files::remove_dir(&dir);
+            return Err(e);
+        }
+        Ok(file)
+    }
+
+    /// Bản đọc của .md, .txt, .html, .docx, .epub dưới dạng HTML đã lọc.
     /// `None` khi không có bản này, hoặc loại này đọc thẳng từ File gốc.
     pub fn view_html(&self, revision_id: i64) -> Result<Option<String>, Error> {
         let Some(r) = import_sql::revision_file(self.db.conn(), revision_id)? else {
@@ -117,21 +159,30 @@ impl Library {
             "md" => Kind::Md,
             "txt" => Kind::Txt,
             "html" => Kind::Html,
+            "epub" => Kind::Epub,
+            "word" => {
+                let file = files::view_dir(&self.path, revision_id).join(view::FILE);
+                return Ok(Some(std::fs::read_to_string(file).map_err(|_| Error::OriginalDamaged(revision_id))?));
+            }
             _ => return Ok(None),
         };
         let damaged = || Error::OriginalDamaged(revision_id);
         let path = files::original_path(&self.path, &r.blob_hash);
-        // .zip có mã CRC cho từng file bên trong, `Bundle` kiểm lúc đọc. Băm cả .zip 300 MB mỗi lần mở thì chậm.
-        if !r.is_zip && files::sha256_hex(&std::fs::read(&path).map_err(|_| damaged())?) != r.blob_hash {
+        // .zip, .epub có mã CRC cho từng file bên trong, được kiểm lúc đọc. Băm cả gói 300 MB mỗi lần mở thì chậm.
+        if !r.is_zip && kind != Kind::Epub && files::sha256_hex(&std::fs::read(&path).map_err(|_| damaged())?) != r.blob_hash {
             return Err(damaged());
         }
         Ok(view::of_file(&path, kind, r.is_zip).map_err(|_| damaged())?.map(|v| v.html))
     }
 
-    /// Ảnh `path` trong .zip của bản `revision_id`. `None` khi không có bản này hay bản này không phải .zip.
+    /// Ảnh `path` trong .zip, .docx, .epub của bản `revision_id`. `None` khi không có bản này hay bản này là file lẻ.
     pub fn attached_image(&self, revision_id: i64, path: &str) -> Result<Option<AttachedImage>, Error> {
-        let r = import_sql::revision_file(self.db.conn(), revision_id)?.filter(|r| r.is_zip);
-        Ok(r.map(|r| AttachedImage { archive: files::original_path(&self.path, &r.blob_hash), path: path.to_owned() }))
+        let r = import_sql::revision_file(self.db.conn(), revision_id)?.filter(|r| r.is_zip || matches!(r.kind.as_str(), "word" | "epub"));
+        Ok(r.map(|r| AttachedImage {
+            archive: files::original_path(&self.path, &r.blob_hash),
+            is_zip: r.is_zip,
+            path: path.to_owned(),
+        }))
     }
 
     /// Ghi Chỗ đang đọc. `finished` là đã ở cuối Tài liệu đủ lâu, Trạng thái đọc thành Đã đọc.

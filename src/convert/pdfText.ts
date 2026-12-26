@@ -2,7 +2,7 @@
  * Lấy số Trang và chữ từng Trang của một PDF lúc thêm file, để Rust ghi vào `doc_texts` cho tìm kiếm.
  * PDF có password hay hỏng lộ ra ở đây (US-10), vì Rust không tự đọc PDF.
  */
-import type { Converted } from '../ui/commands';
+import type { PdfText } from '../ui/commands';
 import { openPdf, type OpenedPdf } from './pdf';
 
 /** Lúc thêm thì đọc hết file, nên xin từng đoạn 1 MiB cho ít lần gọi. */
@@ -20,12 +20,12 @@ export class PdfUnreadable extends Error {
 }
 
 /** Đọc PDF ở `url`. Không mở được thì ném `PdfUnreadable`. */
-export async function readPdfText(url: string): Promise<Converted> {
+export async function readPdfText(url: string): Promise<PdfText> {
   let opened: OpenedPdf | undefined;
   try {
     opened = await openPdf(url, IMPORT_CHUNK);
     const doc = await opened.task.promise;
-    const texts: Converted['texts'] = [];
+    const texts: PdfText['texts'] = [];
     for (let n = 1; n <= doc.numPages; n++) {
       const page = await doc.getPage(n);
       const content = await page.getTextContent();

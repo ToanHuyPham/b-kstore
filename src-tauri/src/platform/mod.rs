@@ -132,6 +132,27 @@ pub trait DiskSpace: Send + Sync {
     fn free_bytes(&self, path: &Path) -> std::io::Result<u64>;
 }
 
+/// Cách viết số và ngày của tài khoản này trong hệ điều hành.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Region {
+    pub decimal: char,
+    pub thousand: char,
+    /// Ngày ngắn, theo mã định dạng của Excel, ví dụ `dd/mm/yyyy`.
+    pub short_date: String,
+}
+
+impl Region {
+    /// Kiểu Việt Nam: `1.234,5` và `26/12/2026`.
+    pub fn vietnamese() -> Region {
+        Region { decimal: ',', thousand: '.', short_date: "dd/mm/yyyy".into() }
+    }
+}
+
+pub trait RegionFormat: Send + Sync {
+    /// Đọc lại mỗi lần gọi, vì người dùng đổi được trong lúc app chạy. Không đọc được thì theo kiểu Việt Nam.
+    fn region(&self) -> Region;
+}
+
 pub struct Platform {
     pub backdrop: Box<dyn WindowBackdrop>,
     pub config: Box<dyn ConfigDir>,
@@ -141,6 +162,7 @@ pub struct Platform {
     pub cloud: Box<dyn CloudFolders>,
     pub disk: std::sync::Arc<dyn DiskSpace>,
     pub links: Box<dyn LinkOpener>,
+    pub region: std::sync::Arc<dyn RegionFormat>,
 }
 
 #[cfg(windows)]

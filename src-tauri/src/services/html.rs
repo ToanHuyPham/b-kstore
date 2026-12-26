@@ -4,10 +4,13 @@
 //! ammonia chỉ giữ thẻ và thuộc tính trong danh sách; `Writer` đi qua kết quả của ammonia để đếm chữ, gắn
 //! `data-sourcepos` cho từng khối, và thay `<link>` bằng CSS nằm trong .zip.
 //!
+//! Word và EPUB đi cùng đường này qua `plain`, nhưng bỏ hết màu, font và CSS, để hiện theo cỡ chữ và màu của app.
+//!
 //! Vị trí ký tự của .html đếm theo chữ đọc được, không tính thẻ. Cùng cách đếm với `doc_texts.char_start`.
 
 use std::borrow::Cow;
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::fmt::Write;
 use std::sync::Arc;
 
@@ -15,6 +18,7 @@ use html5ever::tendril::StrTendril;
 use html5ever::tokenizer::states::RawKind;
 use html5ever::tokenizer::{BufferQueue, TagKind, Token, TokenSink, TokenSinkResult, Tokenizer};
 
+use super::archive::key;
 use super::view::{Attached, View};
 
 /// Thẻ bố cục và chữ được giữ thêm, ngoài danh sách sẵn có của ammonia.
@@ -68,8 +72,8 @@ const BREAKS: &[&str] = &[
 /// Đổi một file .html sang Bản đọc. `css` đọc một file CSS trong .zip theo đường dẫn.
 pub fn html_view(source: &str, attached: &Arc<Attached>, css: &mut dyn FnMut(&str) -> Option<String>) -> View {
     let scan = scan(source);
-    let clean = sanitize(source, attached);
-    let mut w = Writer::new(attached, css);
+    let clean = sanitize(source, attached, Style::Own);
+    let mut w = Writer::new(attached, css, 0);
     w.run(&clean);
     let (body, texts) = w.finish();
     let html = format!(
@@ -80,27 +84,111 @@ pub fn html_view(source: &str, attached: &Arc<Attached>, css: &mut dyn FnMut(&st
     View { html, missing: attached.take_missing(), had_script: scan.had_script, texts }
 }
 
-fn sanitize(source: &str, attached: &Arc<Attached>) -> String {
+/// Chương của .epub đang đổi, để `id` và link của các chương không lẫn nhau.
+pub struct Chapter {
+    pub number: usize,
+    /// Số thứ tự chương theo `key` của đường dẫn.
+    pub numbers: Arc<HashMap<String, usize>>,
+}
+
+/// Kết quả của `plain`.
+pub struct Plain {
+    /// Phần bên trong `<body>`.
+    pub html: String,
+    pub had_script: bool,
+    pub texts: Vec<(u64, String)>,
+    /// Vị trí ký tự ngay sau phần này.
+    pub end: u64,
+}
+
+/// Đổi HTML của Word hay một chương .epub: giữ cấu trúc, chữ và ảnh, bỏ mọi kiểu dáng. `start` là vị trí ký tự đầu.
+pub fn plain(source: &str, attached: &Arc<Attached>, chapter: Option<Chapter>, start: u64) -> Plain {
+    let had_script = scan(source).had_script;
+    let clean = sanitize(source, attached, Style::Plain(chapter));
+    let mut no_css = |_: &str| None;
+    let mut w = Writer::new(attached, &mut no_css, start);
+    w.run(&clean);
+    let end = w.at;
+    let (html, texts) = w.finish();
+    Plain { html, had_script, texts, end }
+}
+
+/// Link trong .epub thành link nhảy trong bài: `chuong-2.xhtml#phan-1` thành `#c2-phan-1`.
+/// `None` khi link không tới chương nào.
+pub fn chapter_link(attached: &Attached, numbers: &HashMap<String, usize>, href: &str) -> Option<String> {
+    let number = numbers.get(&key(&attached.file(attached.dir(), href)?))?;
+    Some(match href.split_once('#') {
+        Some((_, id)) if !id.is_empty() => format!("#c{number}-{id}"),
+        _ => format!("#c{number}"),
+    })
+}
+
+enum Style {
+    /// File .html giữ màu, chữ và bố cục của nó.
+    Own,
+    /// Theo app.
+    Plain(Option<Chapter>),
+}
+
+/// Thuộc tính tạo kiểu dáng, bị bỏ khi hiện theo app.
+const LOOKS: &[&str] =
+    &["style", "class", "bgcolor", "color", "face", "size", "border", "cellpadding", "cellspacing", "align", "valign", "nowrap"];
+
+/// Với .epub: đổi `id` và link theo chương. Trả về `None` là giữ nguyên giá trị.
+fn in_chapter(c: &Chapter, attached: &Attached, tag: &str, name: &str, value: &str) -> Option<String> {
+    let n = c.number;
+    match (tag, name) {
+        (_, "id") | ("a", "name") => Some(format!("c{n}-{value}")),
+        ("a", "href") => {
+            let href = value.trim();
+            match href.strip_prefix('#') {
+                Some("") => Some(format!("#c{n}")),
+                Some(id) => Some(format!("#c{n}-{id}")),
+                None if url::Url::parse(href).is_ok() => None,
+                None => Some(chapter_link(attached, &c.numbers, href).unwrap_or_else(|| href.to_owned())),
+            }
+        }
+        ("use", "href") => value.strip_prefix('#').map(|id| format!("#c{n}-{id}")),
+        _ => None,
+    }
+}
+
+fn sanitize(source: &str, attached: &Arc<Attached>, style: Style) -> String {
     let attached = Arc::clone(attached);
     let mut b = ammonia::Builder::default();
-    b.rm_clean_content_tags(["style"])
-        .add_clean_content_tags(DROPPED)
-        .add_tags(TAGS.iter().chain(SVG_TAGS).chain(MATH_TAGS))
+    let own = matches!(style, Style::Own);
+    if own {
+        b.rm_clean_content_tags(["style"])
+            .add_generic_attribute_prefixes(["data-", "aria-"])
+            .add_tag_attributes("link", ["rel", "href", "media"])
+            .add_tag_attributes("style", ["media"]);
+    }
+    b.add_clean_content_tags(DROPPED)
+        .add_tags(TAGS.iter().filter(|t| own || !matches!(**t, "font" | "link" | "style")).chain(SVG_TAGS).chain(MATH_TAGS))
         .add_generic_attributes(ATTRIBUTES)
-        .add_generic_attribute_prefixes(["data-", "aria-"])
-        .add_tag_attributes("link", ["rel", "href", "media"])
-        .add_tag_attributes("style", ["media"])
         .add_tag_attributes("use", ["href"])
         .add_tag_attributes("image", ["href"])
-        .url_schemes(["http", "https", "mailto", "tel", "ftp", "file", "data"].into())
+        .url_schemes(["http", "https", "mailto", "tel", "ftp", "file", "data", "crc"].into())
         .attribute_filter(move |tag, name, value| match (tag, name) {
             // Chỉ `Writer` được ghi vị trí.
             (_, "data-sourcepos") => None,
+            (_, looks) if !own && LOOKS.contains(&looks) => None,
+            // Bề rộng cố định của bảng làm hỏng bố cục một cột. Ảnh và hình SVG thì cần.
+            ("table" | "tr" | "td" | "th" | "col" | "colgroup" | "div" | "p", "width" | "height") if !own => None,
+            _ if let Style::Plain(Some(c)) = &style
+                && let Some(value) = in_chapter(c, &attached, tag, name, value) =>
+            {
+                Some(value.into())
+            }
             ("img", "src") => Some(attached.image(value).into()),
             ("image", "href") => Some(attached.image(value)).filter(|v| !v.starts_with("blocked:") && !v.starts_with("missing:")).map(Into::into),
             ("use", "href") => value.starts_with('#').then(|| value.into()),
             (_, "style" | "fill" | "stroke" | "mask" | "clip-path" | "marker-start" | "marker-mid" | "marker-end") => {
-                Some(attached.css(attached.dir(), value).into())
+                let css = attached.css(attached.dir(), value);
+                Some(match &style {
+                    Style::Plain(Some(c)) => css.replace("url(\"#", &format!("url(\"#c{}-", c.number)).into(),
+                    _ => css.into(),
+                })
             }
             _ => Some(value.into()),
         });
@@ -202,12 +290,12 @@ struct Writer<'a> {
 }
 
 impl<'a> Writer<'a> {
-    fn new(attached: &'a Attached, css: &'a mut dyn FnMut(&str) -> Option<String>) -> Self {
+    fn new(attached: &'a Attached, css: &'a mut dyn FnMut(&str) -> Option<String>, start: u64) -> Self {
         Writer {
             attached,
             css,
             out: String::new(),
-            at: 0,
+            at: start,
             open: Vec::new(),
             marks: Vec::new(),
             part: String::new(),
@@ -365,7 +453,7 @@ fn attribute(tag: &str, name: &str) -> Option<String> {
     None
 }
 
-fn escape(s: &str) -> String {
+pub fn escape(s: &str) -> String {
     s.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;").replace('>', "&gt;")
 }
 

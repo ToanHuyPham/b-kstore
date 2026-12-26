@@ -18,9 +18,9 @@ pub enum Resource {
     Cover(i64),
     /// `/import/{item_id}`: file đang thêm, nằm trong `tmp/`, để giao diện tạo Bản đọc.
     Import(uuid::Uuid),
-    /// `/view/{revision_id}/index.html`: Bản đọc của .md, .txt, .html, là HTML đã lọc.
+    /// `/view/{revision_id}/index.html`: Bản đọc của .md, .txt, .html, .docx, .epub, là HTML đã lọc.
     View(i64),
-    /// `/view/{revision_id}/{path}`: ảnh nằm trong .zip của Tài liệu.
+    /// `/view/{revision_id}/{path}`: ảnh nằm trong .zip, .docx, .epub của Tài liệu.
     Attached(i64, String),
 }
 

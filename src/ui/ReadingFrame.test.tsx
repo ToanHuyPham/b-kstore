@@ -47,6 +47,13 @@ describe('frameHtml', () => {
     expect(doc.querySelector('.no-image')!.textContent).toBe('Thiếu ảnh: images/a.png');
   });
 
+  it('ảnh Word loại không vẽ được thì báo tên; ảnh bìa EPUB dạng SVG trỏ tới bookdoc; giữ danh sách chương', () => {
+    const doc = parse('<html><body data-toc="[1]" class="x"><img src="unshown:image1.emf"><svg><image href="view:a.png"></image></svg></body></html>');
+    expect(doc.querySelector('.no-image')!.textContent).toBe('Loại ảnh này không hiện được: image1.emf');
+    expect(doc.querySelector('image')!.getAttribute('href')).toBe(`${BASE}a.png`);
+    expect([doc.body.dataset.toc, doc.body.className]).toEqual(['[1]', '']);
+  });
+
   it('.html: CSS lấy ra khỏi trang, giữ thuộc tính của <html> và <body>, 100vh đổi về vùng đọc (US-17)', () => {
     const body =
       '<html class="goc"><head></head><body class="b" style="margin:0"><style media="print">.h-100vh{height:100vh;top:-5.5dvh;background:url("view:a.png")}</style><p style="color:red">a</p></body></html>';

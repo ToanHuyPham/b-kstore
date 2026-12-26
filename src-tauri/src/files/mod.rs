@@ -156,6 +156,49 @@ pub fn tmp_dir(library_dir: &Path) -> PathBuf {
     library_dir.join("tmp")
 }
 
+/// Thư mục Bản đọc của bản `revision_id`: `views/12`. Chỉ có với loại không tạo được Bản đọc ngay lúc xin.
+pub fn view_dir(library_dir: &Path, revision_id: i64) -> PathBuf {
+    library_dir.join("views").join(revision_id.to_string())
+}
+
+/// Thư mục mới trong `tmp/` để tạo Bản đọc.
+pub fn new_view_dir(library_dir: &Path) -> Result<PathBuf, FileError> {
+    let tmp = tmp_dir(library_dir);
+    create_dir(&tmp)?;
+    let dir = tempfile::Builder::new().prefix("view-").tempdir_in(&tmp).map_err(io(&tmp))?;
+    Ok(dir.keep())
+}
+
+/// Đưa thư mục trong `tmp/` thành thư mục Bản đọc của `revision_id`, thay thư mục cũ nếu có.
+pub fn promote_view(library_dir: &Path, tmp: &Path, revision_id: i64) -> Result<(), FileError> {
+    let target = view_dir(library_dir, revision_id);
+    remove_dir(&target)?;
+    create_dir(target.parent().expect("Bản đọc luôn nằm trong views/"))?;
+    std::fs::rename(tmp, &target).map_err(io(&target))
+}
+
+/// Xóa cả thư mục. Không có thì thôi.
+pub fn remove_dir(dir: &Path) -> Result<(), FileError> {
+    match std::fs::remove_dir_all(dir) {
+        Err(e) if e.kind() != ErrorKind::NotFound => Err(io(dir)(e)),
+        _ => Ok(()),
+    }
+}
+
+/// `revision_id` của mọi thư mục trong `views/`. Tên lạ thì bỏ qua.
+pub fn view_ids(library_dir: &Path) -> Vec<i64> {
+    let Ok(dirs) = std::fs::read_dir(library_dir.join("views")) else {
+        return Vec::new();
+    };
+    dirs.flatten().filter_map(|d| d.file_name().to_str()?.parse().ok()).collect()
+}
+
+/// Ghi `bytes` ra file mới và đẩy xuống đĩa.
+pub fn write_new(path: &Path, bytes: &[u8]) -> Result<(), FileError> {
+    let mut file = std::fs::File::create_new(path).map_err(io(path))?;
+    file.write_all(bytes).and_then(|()| file.sync_all()).map_err(io(path))
+}
+
 /// Lỗi khi chép một file của người dùng vào `tmp/`.
 #[derive(Debug, thiserror::Error)]
 pub enum CopyError {

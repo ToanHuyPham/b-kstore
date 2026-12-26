@@ -1,4 +1,4 @@
-/* Chữ trong Khung đọc (.md, .txt). Nạp trong iframe, tách khỏi styles.css của app.
+/* Chữ trong Khung đọc (.md, .txt, .docx, .epub). Nạp trong iframe, tách khỏi styles.css của app.
    Cỡ chữ và sáng tối đặt bằng data-size, data-theme trên <html>, đổi được mà không nạp lại. */
 @import '@fontsource-variable/literata';
 
@@ -132,9 +132,16 @@ td {
   text-align: left;
   overflow-wrap: normal;
 }
-img {
+img,
+svg {
   max-width: 100%;
   height: auto;
+}
+/* Mỗi chương của .epub. */
+section + section {
+  margin-top: 3em;
+  padding-top: 3em;
+  border-top: 1px solid var(--line);
 }
 .no-image {
   display: inline-block;

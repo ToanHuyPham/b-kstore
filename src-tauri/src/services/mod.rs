@@ -1,17 +1,22 @@
 //! Toàn bộ quy tắc và giao dịch. Không biết gì về Tauri nên test được bằng `cargo test`.
 
+mod archive;
 mod books;
 mod bundle;
+mod epub;
 mod error;
 mod html;
 pub mod import;
 mod library;
+mod numfmt;
 pub mod reader;
 mod settings;
+mod sheet;
 mod text;
 mod view;
 
 pub use books::{BookDetail, BookInput, BookSummary, Home, ReadStatus, Tag, TagSummary};
 pub use error::Error;
 pub use library::{AppState, Library, LibrarySession, Surroundings};
+pub use sheet::Cell;
 pub use settings::{Settings, SettingsChange, Theme};

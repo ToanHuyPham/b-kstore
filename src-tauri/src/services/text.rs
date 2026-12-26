@@ -35,11 +35,12 @@ pub fn decode(bytes: &[u8]) -> Option<Cow<'_, str>> {
     text.chars().all(is_text).then_some(text)
 }
 
-/// Chữ trong file .html (US-17). Như `decode`, nhưng file không phải UTF-8 thì theo bảng mã ghi trong thẻ `<meta>`.
+/// Chữ trong file .html (US-17) và trong .epub. Như `decode`, nhưng file không phải UTF-8 thì theo bảng mã ghi trong
+/// thẻ `<meta>` hay khai báo XML.
 pub fn decode_html(bytes: &[u8]) -> Option<Cow<'_, str>> {
     if Encoding::for_bom(bytes).is_none() && std::str::from_utf8(bytes).is_err() {
         let head = String::from_utf8_lossy(&bytes[..bytes.len().min(4096)]).to_ascii_lowercase();
-        let label = head.split_once("charset=").map(|(_, rest)| rest.trim_start_matches(['"', '\'', ' ']));
+        let label = head.split_once("charset=").or_else(|| head.split_once("encoding=")).map(|(_, rest)| rest.trim_start_matches(['"', '\'', ' ']));
         let label = label.map(|l| l.split(|c: char| !c.is_ascii_alphanumeric() && !"-_:".contains(c)).next().unwrap_or(""));
         if let Some(encoding) = label.and_then(|l| Encoding::for_label(l.as_bytes()))
             && encoding != encoding_rs::UTF_8

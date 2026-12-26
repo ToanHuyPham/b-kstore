@@ -42,6 +42,7 @@ pub enum ErrorCode {
     FileEmpty,
     FilePassword,
     FileCorrupt,
+    FileDrm,
     ZipContentInvalid,
     ZipTooLarge,
     FileUnreadable,
@@ -246,6 +247,7 @@ impl From<services::Error> for ApiError {
             },
             E::FileEmpty => plain(C::FileEmpty, "File không có nội dung."),
             E::FilePassword => plain(C::FilePassword, "File này có password. Hãy bỏ password rồi thêm lại."),
+            E::FileDrm => plain(C::FileDrm, "File EPUB này có khóa bản quyền, app không mở được."),
             E::FileCorrupt => plain(C::FileCorrupt, "Không mở được file, có thể file đã hỏng."),
             E::ZipContentInvalid => plain(C::ZipContentInvalid, "File .zip phải có đúng một file .md hoặc .html."),
             E::ZipTooLarge { max_files, max_mb } => ApiError {
@@ -270,6 +272,7 @@ impl From<services::Error> for ApiError {
                 details: Some(json!({ "item_id": item_id })),
             },
             E::DocumentNotFound(id) => not_found("Không tìm thấy Tài liệu này.", "document_id", id),
+            E::RevisionNotFound(id) => not_found("Không tìm thấy bảng tính này.", "revision_id", id),
             E::DocumentInTrash => plain(C::ItemInTrash, "Tài liệu này đang ở trong Thùng rác."),
             E::OriginalDamaged(revision_id) => ApiError {
                 code: C::OriginalDamaged,
@@ -385,6 +388,7 @@ mod tests {
             (E::FileTooLarge { size_mb: 312, max_mb: 300 }, "FILE_TOO_LARGE", "File nặng 312 MB, tối đa 300 MB."),
             (E::FileEmpty, "FILE_EMPTY", "File không có nội dung."),
             (E::FilePassword, "FILE_PASSWORD", "File này có password. Hãy bỏ password rồi thêm lại."),
+            (E::FileDrm, "FILE_DRM", "File EPUB này có khóa bản quyền, app không mở được."),
             (E::FileCorrupt, "FILE_CORRUPT", "Không mở được file, có thể file đã hỏng."),
             (
                 E::FileUnreadable { reason: "sharing violation".into() },

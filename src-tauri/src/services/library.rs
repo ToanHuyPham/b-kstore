@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use super::Error;
 use super::import::Imports;
 use crate::files::{self, FileError};
-use crate::platform::{CloudFolders, DiskSpace, LibraryLock, LibraryLockGuard};
+use crate::platform::{CloudFolders, DiskSpace, LibraryLock, LibraryLockGuard, RegionFormat};
 use crate::store::{self, Db, StoreError};
 
 /// Màn hình app mở ra lúc khởi động, hoặc sau khi tạo, mở Thư viện.
@@ -38,6 +38,7 @@ pub struct Surroundings {
     pub lock: Box<dyn LibraryLock>,
     pub cloud: Box<dyn CloudFolders>,
     pub disk: Arc<dyn DiskSpace>,
+    pub region: Arc<dyn RegionFormat>,
 }
 
 /// Một lần chạy app: mỗi lúc chỉ có tối đa một Thư viện đang mở.
@@ -56,14 +57,22 @@ pub struct Library {
     /// File đang thêm dở.
     pub(super) imports: Imports,
     pub(super) disk: Arc<dyn DiskSpace>,
+    pub(super) region: Arc<dyn RegionFormat>,
     _lock: LibraryLockGuard,
 }
 
 impl Library {
     /// Mở xong thì dọn phần dở của lần tắt app giữa chừng (US-13).
-    fn new(path: &Path, db: Db, lock: LibraryLockGuard, disk: Arc<dyn DiskSpace>) -> Self {
-        let library =
-            Library { path: path.to_owned(), db, created_books: HashMap::new(), imports: Imports::default(), disk, _lock: lock };
+    fn new(path: &Path, db: Db, lock: LibraryLockGuard, disk: Arc<dyn DiskSpace>, region: Arc<dyn RegionFormat>) -> Self {
+        let library = Library {
+            path: path.to_owned(),
+            db,
+            created_books: HashMap::new(),
+            imports: Imports::default(),
+            disk,
+            region,
+            _lock: lock,
+        };
         library.clean_leftovers();
         library
     }
@@ -71,26 +80,34 @@ impl Library {
     /// Thư viện mới tạo trong `path`, không khóa, ổ đĩa còn nhiều chỗ. Chỉ cho test của `services/`.
     #[cfg(test)]
     pub(super) fn create_for_test(path: &Path) -> Self {
-        Library::new(path, Db::create(path).unwrap(), Box::new(()), Arc::new(test_disk::Plenty))
+        Library::new(path, Db::create(path).unwrap(), Box::new(()), Arc::new(test_disk::Plenty), Arc::new(test_disk::Viet))
     }
 
     /// Mở lại Thư viện ở `path`, như lần mở app sau. Chỉ cho test của `services/`.
     #[cfg(test)]
     pub(super) fn reopen_for_test(path: &Path) -> Self {
-        Library::new(path, Db::open(path).unwrap(), Box::new(()), Arc::new(test_disk::Plenty))
+        Library::new(path, Db::open(path).unwrap(), Box::new(()), Arc::new(test_disk::Plenty), Arc::new(test_disk::Viet))
     }
 
     /// Như `reopen_for_test`, với ổ đĩa giả `disk`.
     #[cfg(test)]
     pub(super) fn reopen_with_disk_for_test(path: &Path, disk: Arc<dyn DiskSpace>) -> Self {
-        Library::new(path, Db::open(path).unwrap(), Box::new(()), disk)
+        Library::new(path, Db::open(path).unwrap(), Box::new(()), disk, Arc::new(test_disk::Viet))
     }
 }
 
-/// Ổ đĩa giả cho test.
+/// Ổ đĩa và cách viết số giả cho test.
 #[cfg(test)]
 pub(super) mod test_disk {
     use std::path::Path;
+
+    /// Số và ngày kiểu Việt Nam, dù máy chạy test đặt kiểu nào.
+    pub struct Viet;
+    impl crate::platform::RegionFormat for Viet {
+        fn region(&self) -> crate::platform::Region {
+            crate::platform::Region::vietnamese()
+        }
+    }
 
     /// Còn rất nhiều chỗ.
     pub struct Plenty;
@@ -149,10 +166,10 @@ impl LibrarySession {
         check_new_library_dir(path)?;
         files::create_dir(path).map_err(|_| Error::DirNotWritable(path.to_owned()))?;
         let lock = self.lock(path)?;
-        let disk = Arc::clone(&self.around.disk);
+        let (disk, region) = (Arc::clone(&self.around.disk), Arc::clone(&self.around.region));
         let created = Db::create(path)
             .map_err(|e| store_error(path, e))
-            .and_then(|db| self.enter(Library::new(path, db, lock, disk)));
+            .and_then(|db| self.enter(Library::new(path, db, lock, disk, region)));
         if created.is_err() {
             // Thư mục trống và đã khóa được, nên library.db trong đó là của lần tạo hỏng này.
             // Để lại thì bấm Tạo lần nữa sẽ bị báo thư mục đang có file khác.
@@ -199,7 +216,7 @@ impl LibrarySession {
         store::inspect(path).map_err(|e| store_error(path, e))?;
         let lock = self.lock(path)?;
         let db = Db::open(path).map_err(|e| store_error(path, e))?;
-        Ok(Library::new(path, db, lock, Arc::clone(&self.around.disk)))
+        Ok(Library::new(path, db, lock, Arc::clone(&self.around.disk), Arc::clone(&self.around.region)))
     }
 
     fn lock(&self, path: &Path) -> Result<LibraryLockGuard, Error> {
@@ -326,6 +343,7 @@ mod tests {
                 lock: Box::new(self.lock.clone()),
                 cloud: Box::new(FakeOneDrive(self.path("OneDrive"))),
                 disk: Arc::new(test_disk::Plenty),
+                region: Arc::new(test_disk::Viet),
             })
         }
 

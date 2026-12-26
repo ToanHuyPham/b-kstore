@@ -40,6 +40,13 @@ vi.mock('../convert/pdfText', () => ({
     return { page_count: 3, texts: [{ page_no: 1, body: 'Docker' }] };
   },
 }));
+// mammoth.js giả: Web Worker cần trình duyệt thật.
+vi.mock('../convert/word', () => ({
+  readWord: async (url: string) => {
+    if (pdfNames.get(url.split('/').pop()!)?.includes('hong')) throw new Error('x');
+    return { html: '<p>Docker</p>' };
+  },
+}));
 const pdfNames = new Map<string, string>();
 
 type Args = Record<string, unknown>;
@@ -47,7 +54,7 @@ type Doc = { id: number; title: string; kind: DocKind; page_count: number | null
 
 /** Ảnh thiếu Rust giả báo, theo tên file. */
 const MISSING: Record<string, string[]> = { 'thiếu 3': ['images/so-do.png', 'b.png', 'c.png'], 'thiếu 1': ['a b.png'] };
-const KINDS: Record<string, DocKind> = { pdf: 'pdf', md: 'md', txt: 'txt', png: 'image', svg: 'image' };
+const KINDS: Record<string, DocKind> = { pdf: 'pdf', md: 'md', txt: 'txt', png: 'image', svg: 'image', docx: 'word' };
 
 /**
  * Rust giả: một Sách "Học Docker". File tên có "exe" bị từ chối, "trung" là file đã có,
@@ -105,7 +112,7 @@ function fakeRust(sectionTitles = ['Nội dung']) {
       const trung = name.includes('trung');
       const rac = name.includes('rac');
       st.pending.set(itemId, { name, sectionId, dup: trung || rac });
-      if (ext === 'pdf') pdfNames.set(itemId, name);
+      if (ext === 'pdf' || ext === 'docx') pdfNames.set(itemId, name);
       const item: ImportItem = {
         item_id: itemId,
         file_name: name,
@@ -198,6 +205,15 @@ describe('Thêm file', () => {
       await vi.waitFor(() =>
         expect(docRows('Nội dung')).toEqual(['1 Cai datText', '2 VolumePDF, 3 Trang', '10 MangMarkdown', 'So doẢnh']),
       );
+    });
+
+    it('Word: mammoth.js đổi sang HTML rồi mới ghi, đổi không được thì báo hỏng (US-16)', async () => {
+      const st = fakeRust();
+      await openBook();
+      await addFiles(['D:\\Tai\\Bao cao.docx', 'D:\\Tai\\hong.docx'], st);
+      await vi.waitFor(() => expect(calls('import_commit')).toHaveLength(2));
+      expect(calls('import_commit').map((a) => [a.converted, a.failure])).toEqual([[{ html: '<p>Docker</p>' }, null], [null, 'corrupt']]);
+      expect(await screen.findByText(/có thể file đã hỏng/)).toBeTruthy();
     });
 
     it('trong lúc thêm có "Đang thêm 1/2" và nút Dừng; Dừng thì file đã xong được giữ, file còn lại bỏ qua', async () => {

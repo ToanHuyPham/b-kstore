@@ -9,7 +9,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::window::{Effect, EffectsBuilder};
 
 use super::{
-    Backdrop, CloudFolders, ConfigDir, DiskSpace, LibraryLock, LibraryLockGuard, LinkOpener, Platform, WindowBackdrop,
+    Backdrop, CloudFolders, ConfigDir, DiskSpace, LibraryLock, LibraryLockGuard, LinkOpener, Platform, Region, RegionFormat,
+    WindowBackdrop,
 };
 
 pub fn platform() -> Platform {
@@ -21,6 +22,24 @@ pub fn platform() -> Platform {
         cloud: Box::new(OneDrive),
         disk: std::sync::Arc::new(Volume),
         links: Box::new(DefaultApp),
+        region: std::sync::Arc::new(ControlPanel),
+    }
+}
+
+/// Settings > Time & language > Region > Regional format. Excel hiện số và ngày theo chỗ này.
+struct ControlPanel;
+
+impl RegionFormat for ControlPanel {
+    fn region(&self) -> Region {
+        let default = Region::vietnamese();
+        let Ok(key) = windows_registry::CURRENT_USER.open(r"Control Panel\International") else { return default };
+        let one = |name: &str| key.get_string(name).ok().and_then(|s| s.chars().next());
+        Region {
+            decimal: one("sDecimal").unwrap_or(default.decimal),
+            thousand: one("sThousand").unwrap_or(default.thousand),
+            // Windows viết tháng bằng `M`, Excel bằng `m`; ngày ngắn không có phút nên không lẫn.
+            short_date: key.get_string("sShortDate").map_or(default.short_date, |s| s.replace('M', "m").replace('\'', "\"")),
+        }
     }
 }
 

@@ -21,11 +21,11 @@ pub struct NewRevision<'a> {
     pub missing_images: &'a str,
 }
 
-/// Một đoạn chữ của Tài liệu: một Trang PDF, hoặc một đoạn văn.
+/// Một đoạn chữ của Tài liệu: một Trang PDF, một đoạn văn, hoặc 200 dòng của một sheet.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TextPart {
     pub page_no: Option<u32>,
-    /// Vị trí ký tự đầu của đoạn trong Tài liệu.
+    /// Vị trí ký tự đầu của đoạn trong Tài liệu. Với bảng tính là số thứ tự dòng đầu của đoạn trong sheet, đếm từ 0.
     pub char_start: u64,
     pub body: String,
 }
@@ -125,6 +125,12 @@ pub fn revision_file(c: &Connection, revision_id: i64) -> rusqlite::Result<Optio
         Ok(RevisionFile { blob_hash: r.get(0)?, kind: r.get(1)?, is_zip: r.get(2)? })
     })
     .optional()
+}
+
+/// `id` của mọi bản, kể cả Bản cũ trong Thùng rác.
+pub fn all_revision_ids(c: &Connection) -> rusqlite::Result<Vec<i64>> {
+    let mut stmt = c.prepare("SELECT id FROM revisions")?;
+    stmt.query_map([], |r| r.get(0))?.collect()
 }
 
 /// Mã băm của mọi File gốc có dòng `blobs`.

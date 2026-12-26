@@ -6,23 +6,14 @@ use std::fs::File;
 use std::io::{BufReader, Read};
 use std::path::Path;
 
-use unicode_normalization::UnicodeNormalization;
 use zip::ZipArchive;
-use zip::result::ZipError;
 
 use super::Error;
+use super::archive::{Limits, key, zip_error};
 use super::import::Kind;
 
 /// Ảnh được dùng trong .zip. File loại khác, trừ CSS, bị bỏ qua.
 const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif", "svg"];
-
-/// Giới hạn lúc thêm file.
-#[derive(Debug, Clone, Copy)]
-pub struct Limits {
-    pub max_files: usize,
-    /// Tổng cỡ sau khi giải nén.
-    pub max_bytes: u64,
-}
 
 pub struct Bundle {
     archive: ZipArchive<BufReader<File>>,
@@ -122,11 +113,6 @@ impl Bundle {
     }
 }
 
-/// Khóa so đường dẫn: không phân biệt hoa thường như Windows, và cùng một dạng dấu, vì macOS tách dấu ra khỏi chữ.
-pub fn key(path: &str) -> String {
-    path.nfc().flat_map(char::to_lowercase).collect()
-}
-
 /// Đường dẫn gọn, ngăn bằng `/`, không có `.` hay `..`. `None` với file hệ thống như `__MACOSX/._a.md`, `.DS_Store`.
 fn clean_path(raw: &str) -> Option<String> {
     let mut parts: Vec<&str> = Vec::new();
@@ -139,11 +125,4 @@ fn clean_path(raw: &str) -> Option<String> {
         }
     }
     (!parts.is_empty()).then(|| parts.join("/"))
-}
-
-fn zip_error(e: ZipError) -> Error {
-    match e {
-        ZipError::InvalidPassword => Error::FilePassword,
-        _ => Error::FileCorrupt,
-    }
 }

@@ -113,6 +113,7 @@ fn pdf_converted() -> Converted {
             ConvertedText { page_no: Some(1), body: "Docker là gì".into() },
             ConvertedText { page_no: Some(3), body: "Image và container".into() },
         ],
+        html: None,
     }
 }
 
@@ -307,7 +308,7 @@ fn chu_trong_pdf_md_txt_duoc_ghi_lai_de_tim_anh_thi_khong_co_chu() {
 fn pdf_scan_khong_co_chu_thi_has_text_la_0() {
     let mut f = Fixture::new();
     let item = f.begin_one("Scan.pdf", PDF);
-    let converted = Converted { page_count: Some(2), texts: vec![ConvertedText { page_no: Some(1), body: "  ".into() }] };
+    let converted = Converted { page_count: Some(2), texts: vec![ConvertedText { page_no: Some(1), body: "  ".into() }], html: None };
     f.lib.import_commit(item.item_id.as_deref().unwrap(), false, Some(&converted), None).unwrap();
     let has_text: bool = f.lib.db.conn().query_row("SELECT has_text FROM revisions", [], |r| r.get(0)).unwrap();
     assert!(!has_text);
@@ -320,8 +321,8 @@ fn pdf_khong_co_so_trang_hoac_trang_ngoai_file_thi_khong_ghi_va_van_giu_file() {
     let id = item.item_id.clone().unwrap();
     let bad = [
         None,
-        Some(Converted { page_count: Some(0), texts: vec![] }),
-        Some(Converted { page_count: Some(2), texts: vec![ConvertedText { page_no: Some(3), body: "x".into() }] }),
+        Some(Converted { page_count: Some(0), texts: vec![], html: None }),
+        Some(Converted { page_count: Some(2), texts: vec![ConvertedText { page_no: Some(3), body: "x".into() }], html: None }),
     ];
     for converted in &bad {
         assert!(matches!(f.lib.import_commit(&id, false, converted.as_ref(), None), Err(Error::ConvertedInvalid(_))));
@@ -364,7 +365,7 @@ fn anh_dung_duoi_khac_loai_anh_van_nhan_vi_van_la_anh() {
 #[test]
 fn loai_chua_doc_duoc_thi_bao_theo_duoi() {
     let mut f = Fixture::new();
-    for (name, ext) in [("setup.exe", "exe"), ("Bao cao.docm", "docm"), ("Bao cao.DOCX", "docx"), ("README", "")] {
+    for (name, ext) in [("setup.exe", "exe"), ("Bao cao.docm", "docm"), ("Bao cao.DOC", "doc"), ("README", "")] {
         match f.rejected(name, b"noi dung") {
             Error::FileTypeUnsupported { ext: e } => assert_eq!(e, ext, "{name}"),
             other => panic!("{name}: cần FileTypeUnsupported, nhận {other:?}"),
@@ -778,4 +779,157 @@ fn html_duoc_kiem_theo_noi_dung_va_doc_dung_bang_ma() {
     assert!(f.lib.view_html(id).unwrap().unwrap().contains("café þ"));
     let text: String = f.lib.db.conn().query_row("SELECT body FROM doc_texts WHERE revision_id = ?1", [id], |r| r.get(0)).unwrap();
     assert_eq!(text, "café þ");
+}
+
+// US-16, US-42, US-44: Word, bảng tính, EPUB
+
+fn sample(name: &str) -> Vec<u8> {
+    std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("mau").join(name)).unwrap()
+}
+
+/// `id` bản mới nhất, và thư mục Bản đọc của nó.
+fn last_view(f: &Fixture) -> (i64, PathBuf) {
+    let id = last_revision(f).0;
+    (id, files::view_dir(&f.library_dir(), id))
+}
+
+fn word(html: &str) -> Converted {
+    Converted { html: Some(html.into()), ..Default::default() }
+}
+
+/// Mã CRC-32 và cỡ của ảnh trong `mau.docx`, như giao diện tính ra.
+fn sample_image() -> (Vec<u8>, String) {
+    let mut docx = zip::ZipArchive::new(std::io::Cursor::new(sample("mau.docx"))).unwrap();
+    let mut file = docx.by_name("word/media/image1.png").unwrap();
+    let id = format!("crc:{:08x}-{}", file.crc32(), file.size());
+    let mut bytes = Vec::new();
+    std::io::Read::read_to_end(&mut file, &mut bytes).unwrap();
+    (bytes, id)
+}
+
+#[test]
+fn docx_luu_ban_doc_da_loc_va_anh_lay_thang_tu_file_goc() {
+    let mut f = Fixture::new();
+    let (image, id) = sample_image();
+    let item = f.begin_one("Báo cáo.docx", &sample("mau.docx"));
+    assert!(matches!((item.kind, &item.state), (Some(Kind::Word), ItemState::Ready)), "{:?}", item.state);
+    let item_id = item.item_id.clone().unwrap();
+    // Thiếu HTML thì chưa ghi gì, gửi lại được.
+    assert!(matches!(f.lib.import_commit(&item_id, false, None, None), Err(Error::ConvertedInvalid(_))));
+    let html = format!(
+        "<h1 id=\"a\">Kết quả</h1><p style=\"color:red\">Doanh thu <strong>tăng</strong></p><script>x()</script>\
+         <p><img alt=\"Hình\" src=\"{id}\"><img src=\"crc:00000000-1\"></p><a href=\"#a\">lên</a>"
+    );
+    let done = f.lib.import_commit(&item_id, false, Some(&word(&html)), None).unwrap();
+    assert_eq!((done.document.title.as_str(), done.missing_images.len()), ("Báo cáo", 0));
+
+    let (revision_id, dir) = last_view(&f);
+    assert!(dir.join("index.html").is_file());
+    f.restart();
+    let view = f.lib.view_html(revision_id).unwrap().unwrap();
+    for part in ["<h1 data-sourcepos=\"0-7\" id=\"a\">", "<strong>tăng</strong>", "view:word/media/image1.png", "href=\"#a\"", "blocked:"] {
+        assert!(view.contains(part), "thiếu {part} trong {view}");
+    }
+    assert!(!view.contains("script") && !view.contains("style"), "{view}");
+    let (mime, bytes) = f.lib.attached_image(revision_id, "word/media/image1.png").unwrap().unwrap().read().unwrap().unwrap();
+    assert_eq!((mime, bytes), ("image/png", image));
+    // File khác trong .docx không phải ảnh thì không đưa ra.
+    assert!(f.lib.attached_image(revision_id, "word/document.xml").unwrap().unwrap().read().unwrap().is_none());
+    let text: String = f.lib.db.conn().query_row("SELECT group_concat(body, '|') FROM doc_texts", [], |r| r.get(0)).unwrap();
+    assert!(text.starts_with("Kết quả|Doanh thu tăng"), "{text}");
+    assert_eq!(f.tmp_files(), 0);
+}
+
+#[test]
+fn bang_tinh_doc_tung_khoang_dong_va_mat_ban_doc_thi_tao_lai() {
+    let mut f = Fixture::new();
+    for (name, bytes) in [("a.xlsx", sample("mau.xlsx")), ("b.xls", sample("mau.xls")), ("c.csv", "Tên;Giá\nBút;5".into())] {
+        let done = f.add(name, &bytes);
+        let csv = name == "c.csv";
+        assert_eq!((done.document.kind, done.document.page_count), (Kind::Sheet, Some(if csv { 1 } else { 2 })), "{name}");
+        let sheet = if csv { 1 } else { 2 };
+        let (revision_id, dir) = last_view(&f);
+        let first = |f: &Fixture| f.lib.sheet_rows(revision_id, sheet, 0, 1).unwrap()[0][0].1.clone();
+        assert_eq!(first(&f), "Tên");
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(first(&f), "Tên", "tạo lại từ File gốc");
+        assert!(dir.join("sheets.zip").is_file());
+        let opened = f.lib.open_document(done.document.id).unwrap();
+        assert_eq!(opened.sheets[sheet as usize - 1].widths[0], if csv { 3 } else { 7 }, "{name}");
+    }
+    assert_eq!(f.tmp_files(), 0);
+    assert!(matches!(f.lib.sheet_rows(999, 1, 0, 1), Err(Error::RevisionNotFound(999))));
+}
+
+#[test]
+fn office_co_password_co_macro_hay_sai_loai_thi_tu_choi() {
+    let mut f = Fixture::new();
+    for name in ["mat-khau.docx", "mat-khau.xlsx", "mat-khau.xls"] {
+        assert!(matches!(f.rejected(name, &sample(name)), Error::FilePassword), "{name}");
+    }
+    assert!(matches!(f.rejected("a.docm", &sample("co-macro.docm")), Error::FileTypeUnsupported { ext } if ext == "docm"));
+    let docx = sample("mau.docx");
+    let xls = sample("mau.xls");
+    for (name, bytes, expected) in [
+        // Đổi đuôi .docm thành .docx: Word cũng không mở.
+        ("macro.docx", sample("co-macro.docm"), "Word"),
+        ("zip.docx", zip_of(&[("a.txt", b"a")]), "Word"),
+        ("exe.docx", EXE.to_vec(), "Word"),
+        ("cu.docx", xls.clone(), "Word"),
+        ("word.xlsx", docx.clone(), "Excel"),
+        ("word.xls", docx.clone(), "Excel"),
+        ("cu.xlsx", xls, "Excel"),
+        ("word.epub", docx, "EPUB"),
+        ("exe.epub", EXE.to_vec(), "EPUB"),
+        ("exe.csv", EXE.to_vec(), "file CSV"),
+    ] {
+        match f.rejected(name, &bytes) {
+            Error::FileTypeMismatch { expected: e } => assert_eq!(e, expected, "{name}"),
+            other => panic!("{name}: {other:?}"),
+        }
+    }
+    // Đúng phần đầu mà bị cắt giữa chừng thì là hỏng.
+    assert!(matches!(f.rejected("cut.docx", &sample("mau.docx")[..3000]), Error::FileCorrupt));
+    assert_eq!((f.count("documents"), f.tmp_files()), (0, 0));
+}
+
+#[test]
+fn epub_thanh_mot_tai_lieu_co_chu_de_tim() {
+    let mut f = Fixture::new();
+    let epub = zip_of(&[
+        ("META-INF/container.xml", br#"<container><rootfile full-path="a.opf"/></container>"#),
+        ("a.opf", br#"<package><item id="x" href="c.xhtml" media-type="application/xhtml+xml"/><itemref idref="x"/></package>"#),
+        ("c.xhtml", "<html><body><p>Chương một</p><img src=\"a.png\"/><img src=\"b.png\"/><script>x()</script></body></html>".as_bytes()),
+        ("a.png", PNG),
+    ]);
+    let done = f.add("Sách.epub", &epub);
+    assert_eq!((done.document.kind, done.missing_images), (Kind::Epub, vec!["b.png".to_owned()]));
+    let (revision_id, dir) = last_view(&f);
+    assert!(!dir.exists(), "Bản đọc của EPUB tạo ngay lúc xin");
+    assert!(f.lib.view_html(revision_id).unwrap().unwrap().contains("Chương một"));
+    assert!(f.lib.attached_image(revision_id, "a.png").unwrap().unwrap().read().unwrap().is_some());
+    assert!(last_revision(&f).3, "có script");
+    assert_eq!(f.count("doc_texts"), 1);
+}
+
+#[test]
+fn bo_hay_hong_giua_chung_thi_khong_de_lai_ban_doc() {
+    let mut f = Fixture::new();
+    // Bỏ qua sau khi đã đọc bảng tính.
+    let item = f.begin_one("a.csv", b"a,b");
+    assert_eq!(f.tmp_files(), 2);
+    f.lib.import_cancel(&[item.item_id.unwrap()]);
+    assert_eq!(f.tmp_files(), 0);
+    // Ghi database lỗi.
+    let item = f.begin_one("b.csv", b"a,b");
+    f.sql("CREATE TRIGGER hong BEFORE INSERT ON doc_texts BEGIN SELECT RAISE(ABORT, 'x'); END;");
+    assert!(f.commit(&item, false).is_err());
+    assert_eq!((f.tmp_files(), files::view_ids(&f.library_dir()).len()), (0, 0));
+    f.sql("DROP TRIGGER hong");
+    // Tắt máy ngay sau khi chuyển Bản đọc mà chưa COMMIT: lần mở sau dọn, Bản đọc đang dùng thì giữ.
+    f.add("c.csv", b"a,b");
+    let (kept, _) = last_view(&f);
+    std::fs::create_dir_all(files::view_dir(&f.library_dir(), 999)).unwrap();
+    f.restart();
+    assert_eq!(files::view_ids(&f.library_dir()), [kept]);
 }

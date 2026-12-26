@@ -1,7 +1,7 @@
 /**
  * Mở app trên Edge chạy ẩn, cùng nhân với WebView2, để kiểm giao diện bằng trình duyệt thật.
  * Không mở cửa sổ, không cần Rust: command và `bookdoc://` là giả. Trang chạy với đúng CSP của bản phát hành.
- * Dùng ở thu-man-hinh-doc.mjs và thu-doc-pdf.mjs. Cần `dist/`, tức chạy `npm run build` trước.
+ * Dùng ở các script thu-man-hinh-doc, thu-doc-pdf, thu-html, thu-bang-tinh-epub. Cần `dist/`, tức chạy `npm run build` trước.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -42,13 +42,21 @@ function fakeTauri(docs) {
       return {
         ...docs[i], book_id: 1, book_title: 'Học Docker', section_title: 'Cơ bản', revision_id: docs[i].id, file_name: 'a', page_count: docs[i].page_count ?? null,
         size_bytes: 1000, added_at: '2026-12-25T00:00:00Z', status: st.status[a.document_id], position: st.pos[a.document_id] ?? {},
-        had_script: docs[i].had_script ?? false, previous: near(docs[i - 1]), next: near(docs[i + 1]), damaged: false,
+        had_script: docs[i].had_script ?? false, previous: near(docs[i - 1]), next: near(docs[i + 1]), damaged: false, sheets: docs[i].sheets ?? [],
       };
     },
     reading_save: (st, a) => {
       if (a.position) st.pos[a.document_id] = a.position;
       if (a.finished) st.status[a.document_id] = 'done';
       return st.status[a.document_id];
+    },
+    // Sheet giả: dòng đầu là tên cột, cột đầu là tên dòng, các ô khác là số "dòng.cột".
+    sheet_rows: (st, a) => {
+      const { rows, widths } = docs.find((d) => d.id === a.revision_id).sheets[a.sheet - 1];
+      return Array.from({ length: Math.max(0, Math.min(a.count, rows - a.from)) }, (_, i) => {
+        const r = a.from + i + 1;
+        return widths.map((_, c) => (r === 1 ? [c, `Cột ${c + 1}`, false] : c === 0 ? [c, `S${a.sheet} dòng ${r}`, false] : [c, `${r}.${c + 1}`, true]));
+      });
     },
     link_open: () => null,
   };

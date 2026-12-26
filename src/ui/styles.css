@@ -1466,6 +1466,116 @@ input.inline.h {
   color: var(--muted);
 }
 
+/* Bảng tính: thẻ sheet, dòng đầu và cột đầu dính vào mép vùng cuộn, nên vùng cuộn không chừa lề */
+.scroll.read:has(> .sheet) {
+  padding: 0 0 48px;
+}
+.sheet ~ .doc-ends {
+  margin-inline: max(24px, (100% - 860px) / 2);
+}
+.sheet > :not(.sheet-top) > .hint {
+  padding: 24px;
+}
+.sheet-top {
+  position: sticky;
+  z-index: 4;
+  top: 0;
+  left: 0;
+}
+.sheet-tabs {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--solid);
+}
+.sheet-tabs button {
+  flex: none;
+  padding: 7px 12px;
+  border-color: transparent;
+  background: none;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.sheet-tabs button:hover {
+  background: var(--hover);
+}
+.sheet-tabs button[aria-selected='true'] {
+  background: var(--paper);
+  border-color: var(--line);
+  font-weight: 600;
+}
+.sheet-top .script-off {
+  max-width: none;
+  margin: 0;
+  border-width: 0 0 1px;
+  border-radius: 0;
+}
+.sheet-grid {
+  position: relative;
+  background: var(--paper);
+  font-size: 13.5px;
+  line-height: 29px;
+  font-variant-numeric: tabular-nums;
+}
+.sheet-row {
+  position: absolute;
+  height: 30px; /* ROW_HEIGHT trong read/sheetRows.ts */
+}
+.sheet-row:first-child {
+  position: sticky;
+  z-index: 3;
+  top: var(--sheet-top, 0);
+  font-weight: 600;
+  background: var(--paper);
+}
+.sheet-row > div {
+  position: absolute;
+  top: 0;
+  box-sizing: border-box;
+  height: 30px;
+  padding: 0 10px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-width: 0 1px 1px 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sheet-row > div:first-child {
+  position: sticky;
+  z-index: 2;
+  left: 0;
+  background: var(--paper);
+}
+.sheet-row > .number {
+  text-align: right;
+}
+.sheet-row > .on {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.sheet-cell {
+  position: sticky;
+  z-index: 5;
+  bottom: 12px;
+  left: 12px;
+  box-sizing: border-box;
+  width: fit-content;
+  min-width: 240px;
+  max-width: 640px;
+  max-height: 30vh;
+  overflow: auto;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.16);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 .image-pane {
   display: grid;
   height: calc(100vh - 240px); /* cả ảnh lẫn hai nút Trước, Tiếp nằm gọn trong một màn hình */

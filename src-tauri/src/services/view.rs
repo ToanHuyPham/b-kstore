@@ -11,9 +11,13 @@ use std::sync::{Arc, Mutex};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 use url::Url;
 
-use super::bundle::{self, Bundle};
+use super::archive::{Archive, key};
+use super::bundle::Bundle;
 use super::import::Kind;
-use super::{Error, html, text};
+use super::{Error, epub, html, text};
+
+/// Tên Bản đọc của Word trong `views/{revision_id}/`.
+pub const FILE: &str = "index.html";
 
 /// Bản đọc của một file, và những gì app cần báo về nó.
 #[derive(Debug)]
@@ -27,9 +31,12 @@ pub struct View {
     pub texts: Vec<(u64, String)>,
 }
 
-/// Tạo Bản đọc của file .md, .txt, .html, hay .zip chứa một file như vậy. `None` với loại không có Bản đọc dạng này.
+/// Tạo Bản đọc của file .md, .txt, .html, .epub, hay .zip chứa một file như vậy. `None` với loại không có Bản đọc dạng này.
 /// File của Thư viện đã kiểm lúc thêm, nên lỗi ở đây nghĩa là file đã hỏng.
 pub fn of_file(path: &std::path::Path, kind: Kind, is_zip: bool) -> Result<Option<View>, Error> {
+    if kind == Kind::Epub {
+        return epub::epub_view(path, None).map(Some);
+    }
     if !matches!(kind, Kind::Md | Kind::Txt | Kind::Html) {
         return Ok(None);
     }
@@ -38,7 +45,7 @@ pub fn of_file(path: &std::path::Path, kind: Kind, is_zip: bool) -> Result<Optio
         Some(b) => b.main()?,
         None => std::fs::read(path).map_err(|e| Error::Io { path: path.to_owned(), reason: e.to_string() })?,
     };
-    let attached = Arc::new(bundle.as_ref().map(|b| Attached::new(b.dir(), b.names())).unwrap_or_default());
+    let attached = Arc::new(bundle.as_ref().map(|b| Attached::new(b.dir(), Arc::new(b.names()))).unwrap_or_default());
     of_bytes(&bytes, kind, &attached, &mut |css| {
         let bytes = bundle.as_mut()?.read(css).ok()??;
         text::decode_html(&bytes).map(Cow::into_owned)
@@ -57,6 +64,17 @@ fn of_bytes(bytes: &[u8], kind: Kind, attached: &Arc<Attached>, css: &mut dyn Fn
     };
     view.texts = paragraphs(&text);
     Ok(view)
+}
+
+/// Bản đọc chế độ Dễ đọc của .docx (US-16). `html` là kết quả mammoth.js đổi trong giao diện, coi như không tin được.
+/// Ảnh trong đó viết `crc:{mã CRC-32}-{số byte}`, dò lại đúng ảnh trong .docx.
+pub fn word_view(path: &std::path::Path, html: &str) -> Result<View, Error> {
+    let archive = Archive::open(path, None)?;
+    let attached = Arc::new(Attached { contents: archive.names_by_content(), ..Default::default() });
+    let part = html::plain(html, &attached, None, 0);
+    let html = format!("<html><head></head><body>{}</body></html>", part.html);
+    // Script không có trong .docx, nên có thì cũng do bước đổi, không phải do file.
+    Ok(View { html, missing: attached.take_missing(), had_script: false, texts: part.texts })
 }
 
 /// Chia chữ thành đoạn văn, cách nhau bởi dòng trống. Vị trí đếm theo ký tự, sau khi bỏ BOM.
@@ -83,17 +101,19 @@ fn paragraphs(text: &str) -> Vec<(u64, String)> {
     parts
 }
 
-/// Các file đi kèm trong .zip, và cách hiểu một địa chỉ viết trong Tài liệu.
+/// Các file đi kèm trong .zip, .epub, .docx, và cách hiểu một địa chỉ viết trong Tài liệu.
 ///
-/// Địa chỉ ảnh trong Bản đọc chỉ có bốn dạng: `data:`; `view:{đường dẫn}` là ảnh trong .zip, giao diện đổi thành
-/// `bookdoc://view/{revision_id}/{đường dẫn}`; `missing:{tên}` là ảnh thiếu; `blocked:{địa chỉ}` là ảnh trên mạng.
-/// Không có app nào nhận hai dạng sau, nên lỡ giao diện không thay chúng bằng khung trống thì cũng không gì được tải.
+/// Địa chỉ ảnh trong Bản đọc chỉ có năm dạng: `data:`; `view:{đường dẫn}` là ảnh trong gói, giao diện đổi thành
+/// `bookdoc://view/{revision_id}/{đường dẫn}`; `missing:{tên}` là ảnh thiếu; `blocked:{địa chỉ}` là ảnh trên mạng;
+/// `unshown:{tên}` là loại ảnh WebView2 không vẽ được, như EMF của Word. Không có app nào nhận ba dạng sau, nên lỡ giao diện không thay chúng bằng khung trống thì cũng không gì được tải.
 #[derive(Default)]
 pub struct Attached {
     /// Thư mục chứa file chính.
     dir: String,
-    /// Đường dẫn thật theo `bundle::key`. Rỗng khi Tài liệu là một file lẻ.
-    names: HashMap<String, String>,
+    /// Đường dẫn thật theo `archive::key`. Rỗng khi Tài liệu là một file lẻ.
+    names: Arc<HashMap<String, String>>,
+    /// Ảnh của .docx theo mã CRC-32 và cỡ.
+    contents: HashMap<(u32, u64), String>,
     missing: Mutex<Vec<String>>,
 }
 
@@ -108,8 +128,8 @@ const HOST: &str = "tai-lieu.invalid";
 const PATH: &AsciiSet = &NON_ALPHANUMERIC.remove(b'/').remove(b'.').remove(b'-').remove(b'_');
 
 impl Attached {
-    pub fn new(dir: &str, names: HashMap<String, String>) -> Self {
-        Attached { dir: dir.to_owned(), names, missing: Mutex::default() }
+    pub fn new(dir: &str, names: Arc<HashMap<String, String>>) -> Self {
+        Attached { dir: dir.to_owned(), names, ..Default::default() }
     }
 
     pub fn dir(&self) -> &str {
@@ -131,7 +151,7 @@ impl Attached {
             _ => return missing(),
         }
         let path = percent_decode_str(url.path().trim_start_matches('/')).decode_utf8_lossy();
-        self.names.get(&bundle::key(&path)).map_or_else(missing, |name| Target::File(name.clone()))
+        self.names.get(&key(&path)).map_or_else(missing, |name| Target::File(name.clone()))
     }
 
     /// Đường dẫn trong .zip của `address`, tính từ thư mục `dir`.
@@ -151,6 +171,9 @@ impl Attached {
         if address.is_empty() {
             return "blocked:".to_owned();
         }
+        if let Some(id) = address.strip_prefix("crc:") {
+            return self.word_image(id);
+        }
         match self.resolve(&self.dir, address) {
             Target::Remote => format!("blocked:{address}"),
             Target::File(name) => format!("view:{}", utf8_percent_encode(&name, PATH)),
@@ -161,6 +184,18 @@ impl Attached {
                 }
                 format!("missing:{name}")
             }
+        }
+    }
+
+    /// Ảnh của .docx theo `{mã CRC-32}-{số byte}`.
+    fn word_image(&self, id: &str) -> String {
+        let id = id.split_once('-').and_then(|(crc, len)| Some((u32::from_str_radix(crc, 16).ok()?, len.parse().ok()?)));
+        let Some(name) = id.and_then(|id| self.contents.get(&id)) else { return "blocked:".to_owned() };
+        let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+        if matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "bmp") {
+            format!("view:{}", utf8_percent_encode(name, PATH))
+        } else {
+            format!("unshown:{}", name.rsplit('/').next().unwrap_or_default())
         }
     }
 

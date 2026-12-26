@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { invoke } from '@tauri-apps/api/core';
 import { App } from './App';
-import type { BookDetail, DocKind, Position, ReadStatus, Settings } from './commands';
+import type { BookDetail, DocKind, Position, ReadStatus, Settings, SheetInfo } from './commands';
 
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: vi.fn(),
@@ -55,7 +55,7 @@ vi.mock('./read/pdfPages', () => ({
   },
 }));
 
-type Doc = { id: number; title: string; kind: DocKind; status: ReadStatus; position: Position; damaged?: boolean; has_text?: boolean; page_count?: number };
+type Doc = { id: number; title: string; kind: DocKind; status: ReadStatus; position: Position; damaged?: boolean; has_text?: boolean; page_count?: number; sheets?: SheetInfo[] };
 type Args = Record<string, unknown>;
 
 /** Rust giả: một Sách, hai Mục có Tài liệu và một Mục trống ở giữa. */
@@ -65,7 +65,7 @@ function fakeRust() {
     sections: [
       { id: 10, title: 'Cơ bản', docs: [doc(1, 'Tóm tắt', 'md'), doc(2, 'Sơ đồ', 'image')] },
       { id: 11, title: 'Trống', docs: [] as Doc[] },
-      { id: 12, title: 'Nâng cao', docs: [doc(3, 'Truyện', 'epub')] },
+      { id: 12, title: 'Nâng cao', docs: [doc(3, 'Truyện', 'slide')] },
     ],
     settings: { books_sort: 'recent', theme: 'system', font_size: 18, pdf_zoom: 'fit-page' } as Settings,
     last: null as number | null,
@@ -131,8 +131,14 @@ function fakeRust() {
         previous: near(all[i - 1]),
         next: near(all[i + 1]),
         damaged: d.damaged ?? false,
+        sheets: d.sheets ?? [],
       };
     },
+    sheet_rows: (a) =>
+      Array.from({ length: Math.min(a.count as number, 3) }, (_, i) => [
+        [0, `S${a.sheet} dòng ${(a.from as number) + i + 1}`, false],
+        [2, '1.234,5', true],
+      ]),
     reading_save: (a) => {
       const d = find(a.document_id);
       if (a.position) d.position = a.position as Position;
@@ -222,7 +228,7 @@ describe('Đọc', () => {
     await vi.waitFor(() => expect(crumb()).toContain('Sơ đồ'));
     fireEvent.click(await (await ends()).findByRole('button', { name: /Tiếp ?Truyện/ }));
     await vi.waitFor(() => expect(crumb()).toContain('Truyện'));
-    expect(await screen.findByText('Bản này chưa đọc được EPUB.')).toBeTruthy();
+    expect(await screen.findByText('Bản này chưa đọc được PowerPoint.')).toBeTruthy();
     vi.useFakeTimers();
     scrollTo(1500, 2000);
     await act(() => vi.advanceTimersByTimeAsync(5000));
@@ -275,6 +281,60 @@ describe('Đọc', () => {
     expect(screen.queryByRole('radiogroup')).toBeNull();
     await key('ArrowRight');
     await vi.waitFor(() => expect(crumb()).toContain('Sơ đồ'));
+  });
+
+  describe('Bảng tính (US-42)', () => {
+    async function readSheets(sheets: SheetInfo[], position: Position = {}) {
+      const rust = fakeRust();
+      Object.assign(rust.find(3), { title: 'Chi tiêu', kind: 'sheet', page_count: sheets.length, sheets, position });
+      await read('Chi tiêu');
+      return rust;
+    }
+    const sheet = (name: string, more: Partial<SheetInfo> = {}): SheetInfo => ({ name, rows: 3, widths: [10, 5, 8], truncated: false, ...more });
+
+    it('mỗi sheet một thẻ; đổi thẻ thì hiện sheet đó và được nhớ; số căn phải; bấm ô thì hiện đủ chữ', async () => {
+      const { find } = await readSheets([sheet('Tháng 1'), sheet('Tháng 2')]);
+      expect(await screen.findByText('S1 dòng 2')).toBeTruthy();
+      expect(screen.getAllByText('1.234,5')[0].className).toContain('number');
+      fireEvent.click(screen.getByText('S1 dòng 3'));
+      expect(document.querySelector('.sheet-cell')!.textContent).toBe('S1 dòng 3');
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Tháng 2' }));
+      expect(await screen.findByText('S2 dòng 1')).toBeTruthy();
+      expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Tháng 2');
+      expect(document.querySelector('.sheet-cell')).toBeNull();
+      await vi.waitFor(() => expect(find(3).position).toEqual({ page_no: 2, ratio: 0 }), { timeout: 2000 });
+    });
+
+    it('mở lại thì về sheet đang đọc dở; một sheet thì không có thẻ', async () => {
+      await readSheets([sheet('A'), sheet('B')], { page_no: 2, ratio: 0 });
+      expect(await screen.findByText('S2 dòng 1')).toBeTruthy();
+      cleanup();
+      await readSheets([sheet('A')]);
+      expect(await screen.findByText('S1 dòng 1')).toBeTruthy();
+      expect(screen.queryByRole('tab')).toBeNull();
+    });
+
+    it('quá 50.000 dòng thì báo, sheet trống thì nói trống', async () => {
+      await readSheets([sheet('Lớn', { rows: 50_000, truncated: true }), sheet('Trống', { rows: 0, widths: [] })]);
+      expect(await screen.findByText('Chỉ hiện 50.000 dòng đầu. Lưu file gốc để xem đủ.')).toBeTruthy();
+      expect(screen.getAllByRole('row').length).toBeLessThan(100);
+      fireEvent.click(screen.getByRole('tab', { name: 'Trống' }));
+      expect(await screen.findByText('Sheet này trống.')).toBeTruthy();
+    });
+
+    it('cuối sheet đầu chưa phải là Đã đọc, cuối sheet cuối mới phải (US-20)', async () => {
+      const { find } = await readSheets([sheet('A'), sheet('B')]);
+      await screen.findByText('S1 dòng 1');
+      vi.useFakeTimers();
+      scrollTo(1500, 2000);
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(find(3).status).toBe('reading');
+      fireEvent.click(screen.getByRole('tab', { name: 'B' }));
+      scrollTo(1500, 2000);
+      await act(() => vi.advanceTimersByTimeAsync(3500));
+      expect(find(3).status).toBe('done');
+    });
   });
 
   describe('PDF (US-15)', () => {

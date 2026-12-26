@@ -1,6 +1,6 @@
 /**
  * Một lượt Thêm file (US-09, US-10, US-11, US-13): chạy từng file một, file lỗi không kéo theo file khác.
- * Mỗi file: `import_begin` (Rust kiểm, chép vào tmp/), PDF thì pdf.js đọc số Trang và chữ, rồi `import_commit`.
+ * Mỗi file: `import_begin` (Rust kiểm, chép vào tmp/), PDF thì pdf.js đọc số Trang và chữ, Word thì mammoth.js đổi sang HTML, rồi `import_commit`.
  * Gặp file trùng thì dừng chờ người dùng chọn Vẫn thêm hay Bỏ qua, để thứ tự trong Mục giữ đúng thứ tự tên.
  */
 import type { ApiError } from './api';
@@ -34,6 +34,12 @@ type Hooks = {
 async function readPdf(url: string): Promise<Converted> {
   const { readPdfText } = await import('../convert/pdfText');
   return readPdfText(url);
+}
+
+/** mammoth.js cũng vậy: chỉ nạp khi gặp file Word đầu tiên. */
+async function readDocx(url: string): Promise<Converted> {
+  const { readWord } = await import('../convert/word');
+  return readWord(url);
 }
 
 const collator = new Intl.Collator('vi', { numeric: true, sensitivity: 'base' });
@@ -112,10 +118,11 @@ export class ImportRun {
       }
       let converted: Converted | null = null;
       let failure: ConvertFailure | null = null;
-      if (item.kind === 'pdf') {
-        this.row(r, 'run', 'Đang đọc PDF…');
+      const read = item.kind === 'pdf' ? readPdf : item.kind === 'word' ? readDocx : null;
+      if (read) {
+        this.row(r, 'run', item.kind === 'pdf' ? 'Đang đọc PDF…' : 'Đang đọc Word…');
         try {
-          converted = await readPdf(importUrl(itemId));
+          converted = await read(importUrl(itemId));
         } catch (e) {
           // PdfUnreadable cho biết lý do; lỗi khác cũng coi như không mở được file.
           failure = (e as { reason?: unknown }).reason === 'password' ? 'password' : 'corrupt';

@@ -48,7 +48,7 @@ export type BookSummary = {
 };
 /** Loại file của Tài liệu, như cột `revisions.kind`. */
 export type DocKind = 'pdf' | 'word' | 'sheet' | 'slide' | 'md' | 'html' | 'txt' | 'epub' | 'image' | 'audio' | 'video';
-/** `page_count` là số Trang của PDF. */
+/** `page_count` là số Trang của PDF, số sheet của bảng tính. */
 export type DocumentItem = {
   id: number;
   title: string;
@@ -71,7 +71,7 @@ export type ContinueReading = {
   book_id: number;
   book_title: string;
   kind: DocKind | null;
-  /** Trang đang đọc của PDF, slide. */
+  /** Trang đang đọc của PDF, slide, hay thứ tự sheet của bảng tính. */
   page_no: number | null;
   page_count: number | null;
 };
@@ -114,7 +114,7 @@ export const sectionDelete = (sectionId: number) => call<BookDetail>('section_de
 export const settingsGet = () => call<Settings>('settings_get');
 export const settingsUpdate = (changes: Partial<Settings>) => call<Settings>('settings_update', { changes });
 
-// Thêm file (US-09 tới US-13). Giao diện gửi từng file một: import_begin, đọc PDF bằng pdf.js, rồi import_commit.
+// Thêm file (US-09 tới US-13). Giao diện gửi từng file một: import_begin, đọc PDF, Word ở giao diện, rồi import_commit.
 
 /** Một file sau `import_begin`. `duplicate`: đã có File gốc giống hệt, ở `found_in`, hoặc chỉ còn trong Thùng rác. */
 export type ImportItem = {
@@ -127,8 +127,10 @@ export type ImportItem = {
   error: ErrorShape | null;
 };
 /** Số Trang và chữ từng Trang của PDF, do pdf.js đọc. */
-export type Converted = { page_count: number; texts: { page_no: number; body: string }[] };
-/** pdf.js không mở được file: có password, hoặc hỏng. */
+export type PdfText = { page_count: number; texts: { page_no: number; body: string }[] };
+/** Thứ giao diện đọc ra từ file đang thêm: chữ của PDF, hoặc HTML của .docx do mammoth.js đổi. */
+export type Converted = PdfText | { html: string };
+/** pdf.js hay mammoth.js không mở được file: có password, hoặc hỏng. */
 export type ConvertFailure = 'password' | 'corrupt';
 export type ImportedDocument = {
   id: number;
@@ -164,7 +166,7 @@ export const importPick = () => call<string[]>('import_pick');
 
 // Đọc (US-14 tới US-23)
 
-/** Chỗ đang đọc: PDF, slide dùng `page_no` và `ratio`; âm thanh, video dùng `time_ms`; loại khác dùng `char_offset`. */
+/** Chỗ đang đọc: PDF, slide, bảng tính dùng `page_no` và `ratio`; âm thanh, video dùng `time_ms`; loại khác dùng `char_offset`. */
 export type Position = {
   page_no?: number | null;
   ratio?: number | null;
@@ -172,6 +174,10 @@ export type Position = {
   char_offset?: number | null;
 };
 export type Neighbor = { id: number; title: string };
+/** Một sheet của bảng tính. `widths` là số ký tự dài nhất của từng cột; `truncated` là file còn dòng nữa không hiện. */
+export type SheetInfo = { name: string; rows: number; widths: number[]; truncated: boolean };
+/** Ô có chữ: cột (đếm từ 0), chữ, và có phải số không. */
+export type SheetCell = [column: number, text: string, number: boolean];
 export type OpenedDocument = {
   id: number;
   title: string;
@@ -193,10 +199,15 @@ export type OpenedDocument = {
   next: Neighbor | null;
   /** File gốc mất hoặc hỏng: không đọc được. */
   damaged: boolean;
+  /** Các sheet của bảng tính. Loại khác thì trống. */
+  sheets: SheetInfo[];
 };
 
 /** Mở Tài liệu: Trạng thái đọc thành Đang đọc, trừ khi đã là Đã đọc. */
 export const documentOpen = (documentId: number) => call<OpenedDocument>('document_open', { document_id: documentId });
+/** `count` dòng của sheet thứ `sheet` (đếm từ 1), từ dòng `from` (đếm từ 0). Ô trống không có trong danh sách. */
+export const sheetRows = (revisionId: number, sheet: number, from: number, count: number) =>
+  call<SheetCell[][]>('sheet_rows', { revision_id: revisionId, sheet, from, count });
 /** Ghi Chỗ đang đọc. `finished` là đã ở cuối đủ lâu. Trả về Trạng thái đọc sau khi ghi. */
 export const readingSave = (documentId: number, position: Position | null, finished: boolean) =>
   call<ReadStatus>('reading_save', { document_id: documentId, position, finished });

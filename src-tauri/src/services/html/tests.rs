@@ -1,12 +1,12 @@
 use std::collections::HashMap;
 
 use super::*;
-use crate::services::bundle;
+use crate::services::archive;
 
 /// Bản đọc của `source`, với các file `names` nằm cùng trong .zip. CSS nào cũng có nội dung `css`.
 fn view_with(source: &str, dir: &str, names: &[&str], css: &str) -> View {
-    let names: HashMap<_, _> = names.iter().map(|n| (bundle::key(n), n.to_string())).collect();
-    html_view(source, &Arc::new(Attached::new(dir, names)), &mut |_| Some(css.to_owned()))
+    let names: HashMap<_, _> = names.iter().map(|n| (archive::key(n), n.to_string())).collect();
+    html_view(source, &Arc::new(Attached::new(dir, Arc::new(names))), &mut |_| Some(css.to_owned()))
 }
 
 fn view(source: &str) -> View {

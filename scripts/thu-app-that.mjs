@@ -3,7 +3,7 @@
  * Cấu hình, dữ liệu WebView2 và Thư viện đều nằm ở thư mục tạm, không đụng tới Thư viện thật.
  * Cửa sổ app có hiện lên. Đóng BookStore và đừng chạy khi đang chơi game.
  *
- *   npm run tauri build -- --no-bundle
+ *   npm run tauri build -- --no-bundle     (cần luôn dist/ của lần build đó)
  *   node scripts/thu-app-that.mjs <bookstore.exe> [PDF lớn để đo bộ nhớ]
  *
  * PDF lớn tạo bằng scripts/tao-pdf-thu.mjs (386 Trang).
@@ -12,7 +12,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { crc32 } from 'node:zlib';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 
 const EXE = resolve(process.argv[2] ?? '');
 const BIG = process.argv[3] ? resolve(process.argv[3]) : null;
@@ -147,6 +147,31 @@ async function addFile(w, sectionId, path, converted = null) {
   return w.invoke('import_commit', { item_id: item.item_id, allow_duplicate: false, converted, failure: null });
 }
 
+/** Thêm .docx như giao diện làm: đọc file qua bookdoc://, đổi bằng Web Worker của bản build, rồi mới ghi. */
+async function addWord(w, sectionId, path) {
+  const begin = await w.invoke('import_begin', { target: { section_id: sectionId }, paths: [path] });
+  const item = begin.value?.items[0];
+  if (item?.state !== 'ready') return { error: begin.error ?? item?.error ?? item };
+  const worker = readdirSync(join(import.meta.dirname, '../dist/assets')).find((f) => /^word\.worker-.*\.js$/.test(f));
+  const converted = await w.js(
+    async (id, file) => {
+      const bytes = await (await fetch(`http://bookdoc.localhost/import/${id}`)).arrayBuffer();
+      const worker = new Worker(`/assets/${file}`, { type: 'module' });
+      const reply = await new Promise((r) => {
+        worker.onmessage = (e) => r(e.data);
+        worker.onerror = (e) => r({ error: `worker: ${e.message}` });
+        worker.postMessage(bytes);
+      });
+      worker.terminate();
+      return reply;
+    },
+    item.item_id,
+    worker,
+  );
+  if (converted.error) return converted;
+  return w.invoke('import_commit', { item_id: item.item_id, allow_duplicate: false, converted, failure: null });
+}
+
 const openDoc = async (w, title) => {
   await w.until('Sách', () => !!document.querySelector('.book-card, .doc-row'));
   await w.js(() => document.querySelector('.book-card')?.click());
@@ -191,6 +216,17 @@ const HOSTILE = `<!doctype html><html><head><title>Trang lạ</title><script>top
 <form action="https://a.invalid"><button>Gửi</button></form><svg onload="top.__hacked = 'svg'"><rect width="9" height="9"/></svg></body></html>`;
 const DOT_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><rect width="40" height="30" fill="blue"/></svg>';
 
+const SAMPLES = join(import.meta.dirname, '../src-tauri/mau');
+const EPUB = zipOf([
+  ['mimetype', 'application/epub+zip'],
+  ['META-INF/container.xml', '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="O/a.opf"/></rootfiles></container>'],
+  ['O/a.opf', '<package xmlns="http://www.idpf.org/2007/opf"><manifest><item id="n" href="nav.xhtml" properties="nav"/><item id="a" href="a.xhtml"/><item id="b" href="b.xhtml"/></manifest><spine><itemref idref="a"/><itemref idref="b"/></spine></package>'],
+  ['O/nav.xhtml', '<html xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc"><ol><li><a href="a.xhtml">Một</a></li><li><a href="b.xhtml">Hai</a></li></ol></nav></body></html>'],
+  ['O/a.xhtml', "<html><body><script>top.__hacked = 'epub'</script><h1>Một</h1><p onclick=\"top.__hacked = 'epub'\">Chữ chương một</p><img src=\"h.svg\"/></body></html>"],
+  ['O/b.xhtml', '<html><body><h1>Hai</h1><p>Chữ chương hai</p></body></html>'],
+  ['O/h.svg', DOT_SVG],
+]);
+
 let w;
 try {
   w = await open();
@@ -214,6 +250,15 @@ try {
     check(`thêm ${name}`, !r.error, r.error);
     if (name.endsWith('.zip')) check('.zip báo đúng ảnh thiếu', r.value?.missing_images.join() === 'ảnh/thiếu.png', r);
   }
+  writeFileSync(join(files, 'Truyện.epub'), EPUB);
+  for (const path of [join(files, 'Truyện.epub'), join(SAMPLES, 'mau.xlsx')]) {
+    const r = await addFile(w, section, path);
+    check(`thêm ${basename(path)}`, !r.error, r.error);
+  }
+  const word = await addWord(w, section, join(SAMPLES, 'mau.docx'));
+  check('thêm mau.docx qua Web Worker', !word.error, word.error);
+  const locked = await addFile(w, section, join(SAMPLES, 'mat-khau.xlsx'));
+  check('.xlsx có password bị từ chối', locked.error?.code === 'FILE_PASSWORD', locked);
   check('File gốc nằm trong originals/', readdirSync(join(library, 'originals'), { recursive: true }).length >= 3);
 
   await w.send('Page.reload');
@@ -268,6 +313,24 @@ try {
   check('HTML lạ: không đoạn script nào chạy, không còn thẻ nguy hiểm', page.hacked === null && page.left === 0, page);
   check('HTML lạ: không gọi được command', (await w.invoke('books_list', { tag_id: null })).value.length === 1);
   check('HTML lạ: có dòng báo script đã tắt', await w.js(() => document.querySelector('main').textContent.includes('script đã bị tắt')));
+
+  // Tài liệu trong cột trái: "mau" là .xlsx rồi .docx, theo thứ tự đã thêm.
+  const openMau = (i) => w.js((n) => [...document.querySelectorAll('.row.d')].filter((r) => r.textContent.includes('mau'))[n].click(), i);
+  await openMau(0);
+  await w.until('bảng tính', () => document.querySelectorAll('.sheet-row > div').length > 20);
+  const cells = await w.js(() => [...document.querySelectorAll('.sheet-row > div')].map((d) => d.textContent));
+  // Dấu ngăn số theo cài đặt Region của máy đang chạy.
+  check('Excel: số và phần trăm hiện đúng định dạng của ô', cells.some((c) => /^1[.,]234[.,]567[.,]89$/.test(c)) && cells.includes('26%'), cells);
+
+  await openMau(1);
+  await w.until('Word', () => document.querySelector('iframe')?.style.visibility === 'visible' && document.querySelector('iframe').contentDocument?.querySelector('table'));
+  await w.until('ảnh trong .docx', () => document.querySelector('iframe').contentDocument.querySelector('img')?.naturalWidth > 0);
+  check('Word: tiêu đề, danh sách, bảng, ảnh', await w.js(() => ['h1', 'h2', 'ul', 'ol', 'table', 'img', 'strong', 'em'].every((t) => document.querySelector('iframe').contentDocument.querySelector(t))));
+
+  await openRow('Truyện');
+  await w.until('EPUB', () => document.querySelector('iframe')?.contentDocument?.body?.textContent.includes('Chữ chương hai') && document.querySelector('iframe').contentDocument.querySelector('img')?.naturalWidth === 40);
+  await w.js(() => [...document.querySelector('iframe').contentDocument.querySelectorAll('p')].forEach((x) => x.click()));
+  check('EPUB: có danh sách chương, script không chạy', await w.js(() => JSON.parse(document.querySelector('iframe').contentDocument.body.dataset.toc).map((c) => c.text).join() === 'Một,Hai' && !window.__hacked));
 
   await w.invoke('settings_update', { changes: { theme: 'dark' } });
   await sleep(300);

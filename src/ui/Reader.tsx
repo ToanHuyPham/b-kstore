@@ -8,6 +8,7 @@ import { Icon, STATUS_LABEL, StatusIcon } from './icons';
 import { ImageView } from './ImageView';
 import { PdfView } from './PdfView';
 import { ReadingFrame } from './ReadingFrame';
+import { SheetView } from './SheetView';
 import { ReadingSession } from './read/session';
 import { TextPositions } from './read/textPositions';
 
@@ -30,9 +31,9 @@ type Props = {
 };
 
 type Heading = { text: string; level: number; go: () => void };
-type Content = { kind: 'text'; html: string } | { kind: 'pdf' } | { kind: 'image' } | { kind: 'none'; message: string };
+type Content = { kind: 'text'; html: string } | { kind: 'pdf' } | { kind: 'sheet' } | { kind: 'image' } | { kind: 'none'; message: string };
 
-/** Màn hình Đọc: cột giữa và cột phải (US-14, US-16, US-17, US-18, US-19, US-20, US-23). Mỗi Tài liệu dựng lại từ đầu. */
+/** Màn hình Đọc: cột giữa và cột phải (US-14, US-16, US-17, US-18, US-19, US-20, US-23, US-42, US-44). Mỗi Tài liệu dựng lại từ đầu. */
 export function Reader(props: Props) {
   const { documentId, settings, crumb, onOpen, onBook, onSettings, onSettingsChanged, onChanged, flush, children } = props;
   const [doc, setDoc] = useState<OpenedDocument | null>(null);
@@ -89,9 +90,11 @@ export function Reader(props: Props) {
   // Cho phím mũi tên, Page Down cuộn được ngay, không phải bấm vào nội dung trước.
   useEffect(() => scroller.current?.focus({ preventScroll: true }), []);
 
+  /** Bảng tính: cuối sheet chưa phải là cuối Tài liệu, trừ sheet cuối. */
+  const lastPart = useRef(true);
   const checkEnd = useCallback(() => {
     const box = scroller.current;
-    if (box) session.current?.atEnd(box.scrollTop + box.clientHeight >= box.scrollHeight - 4);
+    if (box) session.current?.atEnd(lastPart.current && box.scrollTop + box.clientHeight >= box.scrollHeight - 4);
   }, []);
 
   const go = useRef<(e: KeyboardEvent) => void>(() => {});
@@ -181,6 +184,18 @@ export function Reader(props: Props) {
               onOutline={setHeadings}
               onHover={setHovered}
               onLink={openLink}
+              onError={(message) => setContent({ kind: 'none', message })}
+            />
+          )}
+          {doc && content?.kind === 'sheet' && (
+            <SheetView
+              doc={doc}
+              scroller={scroller}
+              onMoved={(page_no, ratio) => session.current?.moved({ page_no, ratio })}
+              onSettled={(last) => {
+                lastPart.current = last;
+                checkEnd();
+              }}
               onError={(message) => setContent({ kind: 'none', message })}
             />
           )}
@@ -276,8 +291,9 @@ export function Reader(props: Props) {
 }
 
 async function loadContent(d: OpenedDocument): Promise<Content> {
-  if (d.kind === 'md' || d.kind === 'txt' || d.kind === 'html') return { kind: 'text', html: await viewHtml(d.revision_id) };
+  if (['md', 'txt', 'html', 'word', 'epub'].includes(d.kind)) return { kind: 'text', html: await viewHtml(d.revision_id) };
   if (d.kind === 'pdf') return { kind: 'pdf' };
+  if (d.kind === 'sheet') return { kind: 'sheet' };
   if (d.kind === 'image') return { kind: 'image' };
   return { kind: 'none', message: `Bản này chưa đọc được ${kindLabel({ kind: d.kind, page_count: null })}.` };
 }
@@ -297,7 +313,7 @@ type TextProps = {
   onKeyDown: (e: KeyboardEvent) => void;
 };
 
-/** Tài liệu chữ (.md, .txt, .html): Khung đọc, và giữ đúng đoạn đang đọc khi chữ đổi cỡ hay cửa sổ đổi bề rộng. */
+/** Tài liệu chữ (.md, .txt, .html, .docx, .epub): Khung đọc, và giữ đúng đoạn đang đọc khi chữ đổi cỡ hay cửa sổ đổi bề rộng. */
 function TextContent(p: TextProps) {
   const { scroller, onMoved, onSettled, onHeadings } = p;
   const frame = useRef<HTMLIFrameElement | null>(null);
@@ -324,12 +340,15 @@ function TextContent(p: TextProps) {
     frame.current = el;
     if (positions.current?.doc !== inner) {
       positions.current = { doc: inner, map: new TextPositions(inner) };
+      const chapters = JSON.parse(inner.body.dataset.toc ?? '[]') as { text: string; level: number; href: string }[];
       onHeadings(
-        [...inner.querySelectorAll<HTMLElement>('h1, h2, h3')].map((h) => ({
-          text: h.textContent?.trim() ?? '',
-          level: Number(h.tagName[1]),
-          go: () => scroller.current && scrollToElement(scroller.current, h),
-        })),
+        chapters.length > 0
+          ? chapters.map(({ text, level, href }) => ({ text, level, go: () => link(href) }))
+          : [...inner.querySelectorAll<HTMLElement>('h1, h2, h3')].map((h) => ({
+              text: h.textContent?.trim() ?? '',
+              level: Number(h.tagName[1]),
+              go: () => scroller.current && scrollToElement(scroller.current, h),
+            })),
       );
     }
     place();

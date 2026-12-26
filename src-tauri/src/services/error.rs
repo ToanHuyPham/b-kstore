@@ -73,6 +73,9 @@ pub enum Error {
     FileEmpty,
     #[error("file có password")]
     FilePassword,
+    /// EPUB có khóa bản quyền.
+    #[error("EPUB có khóa bản quyền")]
+    FileDrm,
     #[error("file hỏng")]
     FileCorrupt,
     /// .zip không có đúng một file .md hay .html.
@@ -99,6 +102,9 @@ pub enum Error {
     /// Tài liệu, hoặc Mục hay Sách chứa nó, đang ở trong Thùng rác.
     #[error("Tài liệu đang ở trong Thùng rác")]
     DocumentInTrash,
+    /// Không có bản file này, hoặc nó không phải bảng tính.
+    #[error("không thấy bản {0}")]
+    RevisionNotFound(i64),
     /// File gốc của bản này không còn trên đĩa, hoặc nội dung sai mã băm.
     #[error("File gốc của bản {0} mất hoặc hỏng")]
     OriginalDamaged(i64),

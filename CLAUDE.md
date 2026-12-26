@@ -40,8 +40,9 @@ Repo nằm trong OneDrive, OneDrive có thể khóa hoặc sync dở file đang 
 - `cd src-tauri; cargo test office -- --ignored`: test với Word, Excel, PowerPoint thật, có mở cửa sổ Office, mất khoảng 2 phút. Chạy khi sửa `platform/windows/`. Phần Excel tạo PDF cần máy có máy in.
 - `npm run typecheck`: TypeScript.
 - `.\scripts\thu-cua-so.ps1`: kiểm một cửa sổ và nhớ vị trí trên app thật, sau khi build. Đóng BookStore trước khi chạy.
-- `npm run build; node scripts/thu-man-hinh-doc.mjs; node scripts/thu-doc-pdf.mjs; node scripts/thu-html.mjs`: kiểm màn hình Đọc, PDF và HTML trên Edge chạy ẩn, với CSP thật. Chạy khi sửa Khung đọc, PDF, `styles.css` hay CSP.
+- `npm run build; node scripts/thu-man-hinh-doc.mjs; node scripts/thu-doc-pdf.mjs; node scripts/thu-html.mjs; node scripts/thu-bang-tinh-epub.mjs`: kiểm màn hình Đọc, PDF, HTML, Word, bảng tính và EPUB trên Edge chạy ẩn, với CSP thật. Chạy khi sửa Khung đọc, PDF, `styles.css` hay CSP.
 - `node scripts/thu-app-that.mjs <bookstore.exe> [PDF lớn]`: kiểm app thật từ đầu tới cuối trong thư mục tạm, đo bộ nhớ khi đọc PDF. Có mở cửa sổ. Build bằng `npm run tauri build -- --no-bundle` trước.
+- `powershell -ExecutionPolicy Bypass -File scripts\tao-mau-excel.ps1` và `scripts\tao-mau-word.ps1`: nhờ Office thật tạo lại file mẫu trong `src-tauri/mau/`. Chỉ chạy khi cần thêm trường hợp vào mẫu.
 - `npm run tauri dev`: chạy app. `npm run tauri build`: ra bộ cài NSIS trong `%LOCALAPPDATA%\BookStore-dev\target\release\bundle\nsis\`.
 - Thêm command: khai báo trong `src-tauri/build.rs`, cho phép trong `src-tauri/capabilities/main.json`, ghi vào bảng API của spec.
 
