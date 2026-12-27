@@ -83,12 +83,14 @@ jobs:
           mkdir -p ra && cp src-tauri/target/release/bundle/deb/*.deb src-tauri/target/release/bundle/appimage/*.AppImage ra/
           ls -l ra && (cd ra && sha256sum *)
           echo "::notice title=Bộ cài::$(ls -l ra | awk 'NR>1 {print $5, $9}' | tr '\n' ' ')"
+      # Tách riêng để tải bản .deb không phải kéo theo AppImage.
       - uses: actions/upload-artifact@v4
-        with:
-          name: bo-cai
-          path: |
-            ra
-            dist
+        with: { name: BokStorage-deb, path: ra/*.deb }
+      - uses: actions/upload-artifact@v4
+        with: { name: BokStorage-AppImage, path: ra/*.AppImage }
+      # Script thử app thật dùng Web Worker của đúng bản build này.
+      - uses: actions/upload-artifact@v4
+        with: { name: dist, path: dist, retention-days: 3 }
 
   app:
     name: App thật
@@ -100,7 +102,9 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - uses: actions/download-artifact@v4
-        with: { name: bo-cai }
+        with: { pattern: BokStorage-*, merge-multiple: true, path: ra }
+      - uses: actions/download-artifact@v4
+        with: { name: dist, path: dist }
       - run: |
           sudo apt-get update
           sudo apt-get install -y ./ra/*.deb

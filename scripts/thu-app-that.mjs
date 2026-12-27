@@ -363,7 +363,7 @@ try {
   // Thay file rồi lấy lại Bản cũ (US-27, US-41). Hộp chọn file là của Windows nên gọi thẳng command.
   const now = await w.invoke('book_get', { book_id: book.value.book?.id ?? book.value.id });
   const cu = now.value.sections.flatMap((s) => s.documents).find((d) => d.title === 'Cũ').id;
-  const marks = () => w.js(() => [...document.querySelectorAll('.marks li')].map((li) => li.innerText.replace(/\s*\n\s*/g, ' | ').trim()));
+  const marks = () => w.js(() => [...document.querySelectorAll('.marks li')].map((li) => li.innerText.trim().replace(/\s*\n\s*/g, ' | ')));
   await press('Đánh dấu chỗ này');
   await w.until('ô ghi chú', () => document.activeElement?.getAttribute('aria-label') === 'Ghi chú của Bookmark');
   await type('Chỗ cần nhớ');

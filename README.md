@@ -22,6 +22,8 @@ Nếu Windows báo **Smart App Control đã chặn** thì không có nút Vẫn 
 
 ## Cài trên Linux
 
+File cài nằm ở trang Actions của repo trên GitHub: mở lần chạy "Linux" mới nhất, kéo xuống Artifacts, tải `BokStorage-deb` hoặc `BokStorage-AppImage` rồi giải nén. Phải đăng nhập GitHub, file giữ 90 ngày.
+
 Ubuntu, Debian, Linux Mint thì dùng file `.deb`:
 
 ```sh

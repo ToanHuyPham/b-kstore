@@ -50,7 +50,7 @@ Repo nằm trong OneDrive, OneDrive có thể khóa hoặc sync dở file đang 
 - `powershell -ExecutionPolicy Bypass -File scripts\tao-mau-excel.ps1` và `scripts\tao-mau-word.ps1`: nhờ Office thật tạo lại file mẫu trong `src-tauri/mau/`. Chỉ chạy khi cần thêm trường hợp vào mẫu.
 - `node scripts/thu-thu-muc.mjs <bokstorage.exe>`: thêm cả thư mục trên app thật, trong thư mục tạm. Có mở cửa sổ. Chạy khi sửa `services/folder.rs` hay `src/ui/importer.ts`.
 - `npm run tauri dev`: chạy app. `npm run tauri build`: ra bộ cài NSIS trong `%LOCALAPPDATA%\BookStore-dev\target\release\bundle\nsis\`.
-- Bản Linux: máy này không build được. Push nhánh `linux` thì GitHub Actions (`.github/workflows/linux.yml`) chạy test, thử LibreOffice thật, ra `.deb` và AppImage (artifact `bo-cai`), rồi cài và chạy `scripts/thu-webkit.mjs`, `scripts/thu-app-that.mjs` trên app thật. Chạy khi sửa `platform/`, `tauri*.conf.json`, hay giao diện dùng thứ mới của trình duyệt. Push thì hỏi trước.
+- Bản Linux: máy này không build được. Push nhánh `linux` thì GitHub Actions (`.github/workflows/linux.yml`) chạy test, thử LibreOffice thật, ra `.deb` và AppImage (artifact `BokStorage-deb`, `BokStorage-AppImage`), rồi chạy `scripts/thu-webkit.mjs`, `scripts/thu-app-that.mjs`, `scripts/thu-sua-libreoffice.mjs` trên app thật. Chạy khi sửa `platform/`, `tauri*.conf.json`, hay giao diện dùng thứ mới của trình duyệt. Push thì hỏi trước.
 - Thêm command: khai báo trong `src-tauri/build.rs`, cho phép trong `src-tauri/capabilities/main.json`, ghi vào bảng API của spec.
 
 ## Agent skills
