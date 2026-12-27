@@ -11,6 +11,7 @@ use serde::Serialize;
 #[serde(rename_all = "snake_case")]
 pub enum Backdrop {
     /// Nền trong trong do hệ điều hành vẽ.
+    #[cfg_attr(not(windows), expect(dead_code, reason = "chỉ Windows có"))]
     Mica,
     /// Nền đặc, khi hệ điều hành tắt hiệu ứng trong suốt.
     Solid,
@@ -29,6 +30,7 @@ pub enum Crash {
     /// Chỉ trang đang hiện, ví dụ hết RAM. Nạp lại trang là được.
     Page,
     /// Cả WebView. Chỉ còn cách mở lại app.
+    #[cfg_attr(not(windows), expect(dead_code, reason = "chỉ Windows có"))]
     Whole,
 }
 
@@ -102,6 +104,7 @@ pub enum OfficeError {
     NotInstalled(OfficeApp),
     /// Excel chỉ tạo được PDF khi hệ điều hành có ít nhất một máy in, kể cả máy in ảo.
     #[error("hệ điều hành không có máy in nào")]
+    #[cfg_attr(not(windows), expect(dead_code, reason = "chỉ Windows có"))]
     NoPrinter,
     /// Quá giờ. Việc đã dừng, file người dùng đang mở trong Office không bị ảnh hưởng.
     #[error("{0:?} chưa làm xong trong thời gian cho phép")]
