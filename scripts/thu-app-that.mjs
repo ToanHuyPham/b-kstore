@@ -227,7 +227,13 @@ try {
   await w.until('MP4', () => document.querySelector('video')?.readyState >= 2 && document.querySelector('video').videoWidth === 320);
   check('MP4 hiện hình trên WebView2', true);
   await openRow('Bài nghe');
-  await w.until('về đúng giây', () => document.querySelector('audio')?.currentTime > 3600);
+  await w.until('về đúng giây', () => document.querySelector('audio')?.currentTime > 3600).catch(async (e) => {
+    const state = await w.js(() => {
+      const a = document.querySelector('audio');
+      return a && { at: a.currentTime, long: a.duration, ready: a.readyState, network: a.networkState, seeking: a.seeking, error: a.error?.message };
+    });
+    throw new Error(`${e.message} ${JSON.stringify(state)}`);
+  });
   check('mở lại MP3 thì đứng ở giây đang dở, không tự phát', await w.js(() => document.querySelector('audio').paused));
 
   await openRow('Truyện');

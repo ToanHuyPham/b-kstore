@@ -1,0 +1,2 @@
+# Backup kiểm mã băm từng file, nên git không được đổi dấu xuống dòng.
+mau-backup-windows/** -text

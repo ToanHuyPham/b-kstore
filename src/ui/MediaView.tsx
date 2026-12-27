@@ -30,6 +30,13 @@ export function MediaView(props: Props) {
   const media = useRef<HTMLVideoElement>(null);
   const latest = useRef(props);
   latest.current = props;
+  /** Mili giây đang dở mà trình phát chưa đứng tới, 0 là đã xong. WebKitGTK có lúc bỏ qua lần tua đầu, hoặc biết độ dài muộn. */
+  const pending = useRef(start);
+  const resume = (el: HTMLVideoElement) => {
+    const at = pending.current / 1000;
+    // Thay file bằng bản ngắn hơn thì chỗ cũ không còn: phát từ đầu (US-27).
+    if (at > 0 && !(at > el.duration) && Math.abs(el.currentTime - at) > 0.5) el.currentTime = at;
+  };
 
   useEffect(() => {
     const el = media.current!;
@@ -88,12 +95,19 @@ export function MediaView(props: Props) {
         disablePictureInPicture
         preload="metadata"
         aria-label={title}
-        onLoadedMetadata={(e) => {
-          // Thay file bằng bản ngắn hơn thì chỗ cũ không còn: phát từ đầu (US-27).
-          if (start > 0 && !(start / 1000 > e.currentTarget.duration)) e.currentTarget.currentTime = start / 1000;
+        onLoadedMetadata={(e) => resume(e.currentTarget)}
+        onDurationChange={(e) => resume(e.currentTarget)}
+        onCanPlay={(e) => resume(e.currentTarget)}
+        onPlay={(e) => {
+          resume(e.currentTarget);
+          pending.current = 0;
         }}
         onTimeUpdate={(e) => {
           const el = e.currentTarget;
+          if (Math.abs(el.currentTime * 1000 - pending.current) < 500) pending.current = 0;
+          // Chưa đứng tới chỗ đang dở thì đừng ghi đè nó.
+          if (pending.current > 0 && el.currentTime === 0) return;
+          pending.current = 0;
           latest.current.onMoved(Math.floor(el.currentTime * 1000));
           latest.current.onEnd(el.ended);
         }}

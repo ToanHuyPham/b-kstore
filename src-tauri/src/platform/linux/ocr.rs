@@ -61,4 +61,22 @@ mod tests {
             Err(e) => assert!(matches!(e, OcrError::Missing), "{e}"),
         }
     }
+
+    /// Vẽ chữ bằng ImageMagick rồi đọc lại bằng Tesseract thật, có gói tiếng Việt.
+    #[test]
+    #[ignore = "cần tesseract-ocr-vie, imagemagick và fonts-dejavu-core"]
+    fn tesseract_doc_dung_tieng_viet() {
+        let (width, height) = (1600u32, 200u32);
+        let drawn = command("convert")
+            .args(["-size", &format!("{width}x{height}"), "xc:white", "-font", "DejaVu-Sans", "-pointsize", "44"])
+            .args(["-annotate", "+30+110", "Quyển sách tiếng Việt có đủ dấu, đọc trên Linux", "-colorspace", "Gray"])
+            .args(["-depth", "8", "gray:-"])
+            .output()
+            .unwrap();
+        assert_eq!(drawn.stdout.len(), (width * height) as usize, "{}", String::from_utf8_lossy(&drawn.stderr));
+        let started = std::time::Instant::now();
+        let text = Tesseract.read(width, height, &drawn.stdout).unwrap();
+        println!("{:?}: {text}", started.elapsed());
+        assert_eq!(text, "Quyển sách tiếng Việt có đủ dấu, đọc trên Linux");
+    }
 }

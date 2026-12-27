@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::services::edit::NoteTarget;
-use crate::services::import::ImportTarget;
+use crate::services::import::{Converted, ImportTarget};
 use crate::services::library::test_disk;
 use crate::services::restore::{RestoreReport, restore, snapshots};
 use crate::services::{BookInput, SettingsChange};
@@ -445,4 +445,51 @@ fn manifest_tro_ra_ngoai_thu_vien_thi_khong_nhan() {
         assert!(!entry(bad, &hash).is_safe(), "{bad}");
     }
     assert!(!entry("views/1/x", "../../../../x").is_safe());
+}
+
+/// Thư mục backup tạo trên Windows, để biết bản Linux khôi phục được Thư viện mang từ Windows sang.
+fn windows_sample() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/mau-backup-windows")
+}
+
+/// Chạy trên Windows với TEMP là một thư mục không có tên người dùng, vì đường dẫn thư mục backup nằm trong database.
+#[test]
+#[ignore = "chỉ chạy khi cần tạo lại mẫu"]
+fn tao_mau_backup_windows() {
+    let mut f = Fixture::new();
+    f.add("Ghi chú mạng.md", "# Mạng
+
+Chữ tiếng Việt.");
+    let docx = f.path("Báo cáo.docx");
+    std::fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/mau-office/word.docx"), &docx).unwrap();
+    let item = f.lib.import_begin(ImportTarget::SectionId(f.first), &[docx]).unwrap().pop().unwrap();
+    let converted = Converted { html: Some("<h1>Báo cáo</h1><p>Nội dung</p>".into()), ..Default::default() };
+    f.lib.import_commit(item.item_id.as_deref().unwrap(), false, Some(&converted), None).unwrap();
+    f.backup().unwrap();
+    let _ = std::fs::remove_dir_all(windows_sample());
+    for file in files::walk(&f.usb()) {
+        let to = windows_sample().join(&file);
+        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+        std::fs::write(to, std::fs::read(f.usb().join(&file)).unwrap()).unwrap();
+    }
+}
+
+#[test]
+fn khoi_phuc_duoc_backup_tao_tren_windows() {
+    let dir = tempfile::tempdir().unwrap();
+    let found = snapshots(&windows_sample()).unwrap();
+    assert_eq!(found.len(), 1);
+    let to = dir.path().join("Thư viện");
+    let report = restore(&found[0].path, &to, &test_disk::Plenty, |_, _| {}).unwrap();
+    assert!(report.damaged.is_empty() && report.covers.is_empty(), "{report:?}");
+    let lib = Library::reopen_for_test(&to);
+    let books = lib.books(None).unwrap();
+    assert_eq!((books.len(), books[0].title.as_str(), books[0].document_count), (1, "Học Docker", 2));
+    let revisions: Vec<i64> = {
+        let c = lib.db.conn();
+        let mut q = c.prepare("SELECT id FROM revisions ORDER BY id").unwrap();
+        q.query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect()
+    };
+    assert!(lib.view_html(revisions[0]).unwrap().unwrap().contains("Chữ tiếng Việt."));
+    assert!(lib.view_html(revisions[1]).unwrap().unwrap().contains("Nội dung"));
 }

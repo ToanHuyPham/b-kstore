@@ -37,7 +37,7 @@ jobs:
           restore-keys: test-${{ hashFiles('src-tauri/Cargo.lock') }}-
       - run: |
           sudo apt-get update
-          sudo apt-get install -y $THU_VIEN_BUILD libreoffice-writer libreoffice-calc libreoffice-impress tesseract-ocr tesseract-ocr-vie
+          sudo apt-get install -y $THU_VIEN_BUILD libreoffice-writer libreoffice-calc libreoffice-impress tesseract-ocr tesseract-ocr-vie imagemagick fonts-dejavu-core
           rustup update stable && rustup default stable && rustup component add clippy
       - run: npm ci
       - run: node scripts/ci-chay.mjs typecheck npm run build
@@ -48,6 +48,9 @@ jobs:
         if: success() || failure()
         working-directory: src-tauri
       - run: node ../scripts/ci-chay.mjs libreoffice cargo test office -- --ignored --nocapture --test-threads=1
+        if: success() || failure()
+        working-directory: src-tauri
+      - run: node ../scripts/ci-chay.mjs tesseract cargo test tesseract -- --ignored --nocapture
         if: success() || failure()
         working-directory: src-tauri
 
@@ -101,7 +104,7 @@ jobs:
       - run: |
           sudo apt-get update
           sudo apt-get install -y ./ra/*.deb
-          sudo apt-get install -y webkit2gtk-driver xvfb openbox wmctrl dbus-x11 imagemagick libreoffice-writer libreoffice-calc libreoffice-impress
+          sudo apt-get install -y webkit2gtk-driver xvfb openbox wmctrl xdotool dbus-x11 imagemagick libreoffice-writer libreoffice-calc libreoffice-impress
           dpkg -s bok-storage | grep -E '^(Package|Version|Depends|Recommends)' || dpkg -l | grep -i bok
       - run: node scripts/ci-chay.mjs do-webkit xvfb-run -a -s "-screen 0 1400x900x24" dbus-run-session -- sh -c 'openbox & sleep 1; node scripts/thu-webkit.mjs /usr/bin/bokstorage'
         env:
@@ -110,3 +113,15 @@ jobs:
         run: node scripts/ci-chay.mjs app-that xvfb-run -a -s "-screen 0 1400x900x24" dbus-run-session -- sh -c 'openbox & sleep 1; node scripts/thu-app-that.mjs /usr/bin/bokstorage'
         env:
           ANH_LOI: /tmp/anh-loi.png
+      - if: success() || failure()
+        run: node scripts/ci-chay.mjs sua-libreoffice xvfb-run -a -s "-screen 0 1400x900x24" dbus-run-session -- sh -c 'openbox & sleep 1; node scripts/thu-sua-libreoffice.mjs /usr/bin/bokstorage'
+        env:
+          ANH_LOI: /tmp/anh-libreoffice.png
+      - if: success() || failure()
+        run: |
+          chmod +x ra/*.AppImage
+          node scripts/ci-chay.mjs appimage xvfb-run -a -s "-screen 0 1400x900x24" dbus-run-session -- sh -c 'openbox & sleep 1; node scripts/thu-webkit.mjs ra/*.AppImage'
+        env:
+          # Máy chạy CI không có FUSE.
+          APPIMAGE_EXTRACT_AND_RUN: 1
+          ANH_LOI: /tmp/anh-appimage.png

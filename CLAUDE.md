@@ -4,7 +4,7 @@ Thư viện cá nhân: gom nhiều loại file (PDF, Office, Markdown, HTML, EPU
 
 App trước đây tên là BookStore. Vài chỗ cố ý giữ tên cũ (`BookStore-backup`, dấu trong file `.svg`, `com.bookstore.desktop`, thư mục build), xem `.scratch/v1/issues/34-doi-ten-bokstorage.md` trước khi đổi.
 
-**Quy mô:** 1 người dùng · 1 máy Windows · không cần mạng · không có mobile, đăng nhập hay role
+**Quy mô:** 1 người dùng · máy Windows, có thêm bản cài cho Linux · không cần mạng · không có mobile, đăng nhập hay role
 
 **Giai đoạn:** bắt đầu code. Đã duyệt: bước 1 (25/12/2026, gồm cả vòng 4 về viết, sửa và mọi định dạng), hướng giao diện (25/12/2026), màn hình Viết trong bản nháp (chốt tạm 25/12/2026). Còn lại: người dùng duyệt spec v0.3, `docs/phan-quyen.md`, và chốt spec v0.4 cho phần viết và vẽ mới. Ticket ở `.scratch/v1/issues/`.
 
@@ -29,9 +29,9 @@ File chưa có nghĩa là chưa tới bước tạo ra nó.
 - Test chạy trên dữ liệu mẫu ở thư mục riêng, tách khỏi thư viện thật.
 
 ## Kiến trúc
-Native app `.exe` bằng Tauri: Rust ở phía sau, HTML/CSS/TypeScript chạy trong WebView2. Lý do ở `docs/adr/0001-native-app-windows-bang-tauri.md`.
+Native app bằng Tauri: Rust ở phía sau, HTML/CSS/TypeScript chạy trong WebView2, trên Linux là WebKitGTK. Lý do ở `docs/adr/0001-native-app-windows-bang-tauri.md`.
 
-Bản đầu chỉ chạy Windows 11, sau này có thể thêm macOS, Linux. Chỗ chỉ Windows mới có nằm trong `src-tauri/src/platform/`, ngoài đó không gọi API của Windows. Xem `docs/adr/0003-windows-truoc-giu-duong-len-macos-linux.md`.
+Chạy trên Windows 11 và Linux, sau này có thể thêm macOS. Chỗ mỗi hệ điều hành một cách nằm trong `src-tauri/src/platform/` (`windows.rs`, `linux.rs`), ngoài đó không gọi API riêng của hệ điều hành nào. Cấu hình riêng của Linux ở `src-tauri/tauri.linux.conf.json`; đổi cửa sổ trong `tauri.conf.json` thì đổi cả ở đó. Xem `docs/adr/0003-windows-truoc-giu-duong-len-macos-linux.md`.
 
 Repo nằm trong OneDrive, OneDrive có thể khóa hoặc sync dở file đang ghi. Thư viện thật và thư viện dùng để test đều đặt ngoài OneDrive. Phần build cũng đặt ngoài, ở `%LOCALAPPDATA%\BookStore-dev\`. Máy mới hoặc clone mới thì chạy `.\scripts\chuan-bi-may.ps1` một lần:
 - `target/` của Rust: `target-dir` trong `.cargo/config.toml`. File này riêng từng máy, script tạo ra, không commit.
@@ -50,6 +50,7 @@ Repo nằm trong OneDrive, OneDrive có thể khóa hoặc sync dở file đang 
 - `powershell -ExecutionPolicy Bypass -File scripts\tao-mau-excel.ps1` và `scripts\tao-mau-word.ps1`: nhờ Office thật tạo lại file mẫu trong `src-tauri/mau/`. Chỉ chạy khi cần thêm trường hợp vào mẫu.
 - `node scripts/thu-thu-muc.mjs <bokstorage.exe>`: thêm cả thư mục trên app thật, trong thư mục tạm. Có mở cửa sổ. Chạy khi sửa `services/folder.rs` hay `src/ui/importer.ts`.
 - `npm run tauri dev`: chạy app. `npm run tauri build`: ra bộ cài NSIS trong `%LOCALAPPDATA%\BookStore-dev\target\release\bundle\nsis\`.
+- Bản Linux: máy này không build được. Push nhánh `linux` thì GitHub Actions (`.github/workflows/linux.yml`) chạy test, thử LibreOffice thật, ra `.deb` và AppImage (artifact `bo-cai`), rồi cài và chạy `scripts/thu-webkit.mjs`, `scripts/thu-app-that.mjs` trên app thật. Chạy khi sửa `platform/`, `tauri*.conf.json`, hay giao diện dùng thứ mới của trình duyệt. Push thì hỏi trước.
 - Thêm command: khai báo trong `src-tauri/build.rs`, cho phép trong `src-tauri/capabilities/main.json`, ghi vào bảng API của spec.
 
 ## Agent skills

@@ -6,7 +6,7 @@ App chỉ có một người dùng nên không có role và không có đăng nh
 
 | Bên | Là ai | Vì sao tách ra |
 | --- | --- | --- |
-| Chủ thư viện | Người đang ngồi trước máy | Làm được mọi việc. Ai mở được tài khoản Windows này thì dùng được app |
+| Chủ thư viện | Người đang ngồi trước máy | Làm được mọi việc. Ai mở được tài khoản này trên máy thì dùng được app |
 | App tự làm | Việc chạy khi mở app, chạy nền, hoặc đi kèm một việc bạn vừa bấm | Chỉ được làm đúng vài việc đã liệt kê |
 | Nội dung file | Chữ, ảnh, link, script, macro bên trong Tài liệu | File có thể lấy từ mạng, coi như không tin được |
 
@@ -34,7 +34,8 @@ App chỉ có một người dùng nên không có role và không có đăng nh
 | Chọn thư mục backup, Khôi phục từ backup | ✓ | – | – |
 | Chạy backup | ✓ | ✓ | – |
 | Xóa bản backup cũ hơn 7 bản gần nhất | – | ✓ | – |
-| Mở link bằng trình duyệt của Windows | ✓ | – | – |
+| Mở link bằng trình duyệt của máy | ✓ | – | – |
+| Trên Linux: mở một địa chỉ ở 127.0.0.1 để trình phát đọc MP3, MP4, chỉ khi nghe, xem hay thêm chúng | – | ✓ | – |
 | Chạy script trong HTML, EPUB, SVG | – | – | – |
 | Chạy macro khi app nhờ Office chuyển file | – | – | – |
 | Tải ảnh, font, CSS từ mạng | – | – | – |
@@ -42,4 +43,6 @@ App chỉ có một người dùng nên không có role và không có đăng nh
 
 **Không ai làm được, kể cả Chủ thư viện:** ghi đè lên File gốc (mỗi lần sửa đều tạo bản mới và giữ Bản cũ 30 ngày); sửa nội dung PDF, HTML, EPUB, ảnh, âm thanh, video; ghi đè lên một Thư viện đang có khi Khôi phục từ backup; bật script cho file HTML; lấy lại thứ đã Xóa hẳn mà không dùng backup.
 
-**App không bảo vệ được:** người khác dùng chung tài khoản Windows của bạn; người lấy được ổ đĩa hoặc USB backup, vì dữ liệu không mã hóa; việc Word, Excel, PowerPoint tự kết nối mạng, vì đó là chương trình riêng, chạy theo cài đặt của Office.
+**App không bảo vệ được:** người khác dùng chung tài khoản của bạn trên máy; người lấy được ổ đĩa hoặc USB backup, vì dữ liệu không mã hóa; việc Word, Excel, PowerPoint tự kết nối mạng, vì đó là chương trình riêng, chạy theo cài đặt của Office. LibreOffice trên Linux cũng vậy khi bạn mở file để sửa.
+
+**Địa chỉ 127.0.0.1 trên Linux:** khung web của Linux không phát được MP3, MP4 qua đường đọc file nội bộ `bookdoc://`. App mở một cổng chỉ nghe trong máy, máy khác không tới được. Địa chỉ có một đoạn ngẫu nhiên đổi mỗi lần mở app, chỉ trả âm thanh và video của Thư viện đang mở, và từ chối request có `Host` lạ. Bản Windows không mở cổng nào.

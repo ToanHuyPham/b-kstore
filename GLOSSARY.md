@@ -45,7 +45,7 @@ _Tránh dùng_: kho, database, tủ sách
 _Tránh dùng_: cập nhật, upload lại, sửa file
 
 **Sửa bằng Office**:
-Mở một **Tài liệu** Word, Excel hoặc PowerPoint bằng đúng app Office của nó. Lưu trong Office thì bản mới tự về **Sách**.
+Mở một **Tài liệu** Word, Excel hoặc PowerPoint bằng đúng app Office của nó, trên Linux là LibreOffice. Lưu trong Office thì bản mới tự về **Sách**.
 _Tránh dùng_: mở ngoài, đồng bộ
 
 **Bản cũ**:

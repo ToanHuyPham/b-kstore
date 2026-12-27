@@ -48,7 +48,8 @@ export function ReadingFrame({ html, base, own, title, theme, fontSize, ...event
     let observer: ResizeObserver | null = null;
     const attach = () => {
       const doc = el.contentDocument;
-      if (!doc?.body) return;
+      // Đã gắn rồi mà `load` tới sau thì thôi, không nghe hai lần.
+      if (!doc?.body || (observer && doc === attached.current)) return;
       attached.current = doc;
       observer?.disconnect();
       if (own) applySheets(doc, page.sheets);

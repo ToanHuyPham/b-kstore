@@ -4,7 +4,7 @@
  */
 import { copyFileSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { BOOKDOC, addFile, check, files, finish, library, mediaRoot, open } from './app-that.mjs';
+import { BOOKDOC, addFile, check, files, finish, library, mediaRoot, open, openDoc, sleep } from './app-that.mjs';
 import { silentMp3, tryPlay, unknownCodec } from './mau-am-thanh.mjs';
 
 let w;
@@ -82,6 +82,37 @@ try {
   check('Khung đọc có chữ và CSS của app', read.h1 === 'Bài đọc thử' && read.sheets > 0 && read.height > 100, read);
   console.log(JSON.stringify(read));
   if (process.env.ANH_LOI) writeFileSync(process.env.ANH_LOI, await w.shot());
+
+  // Chỗ đang đọc sau khi đóng app: lặp lại nhiều lần vì sai thì chỉ sai khi vừa đúng lúc.
+  writeFileSync(join(files, 'Dài.md'), Array.from({ length: 120 }, (_, i) => `Đoạn ${i + 1}. ${'Chữ để cuộn. '.repeat(20)}`).join('\n\n'));
+  const long = (await addFile(w, section, join(files, 'Dài.md'))).value.document.id;
+  await w.send('Page.reload');
+  await openDoc(w, 'Dài');
+  const visible = () => document.querySelector('iframe')?.style.visibility === 'visible';
+  const top = () => w.js(() => {
+    const [f, box] = [document.querySelector('iframe'), document.querySelector('.scroll.read')];
+    const y = box.getBoundingClientRect().top - f.getBoundingClientRect().top;
+    const p = [...f.contentDocument.querySelectorAll('p')].findLast((x) => x.getBoundingClientRect().top <= y + 1);
+    return [p?.textContent.slice(0, 9) ?? null, Math.round(box.scrollTop), f.clientHeight];
+  });
+  for (let i = 1; i <= 6; i++) {
+    await w.until('Khung đọc', visible);
+    await w.js((y) => void (document.querySelector('.scroll.read').scrollTop = y), 3000 + i * 700);
+    await sleep(300);
+    const before = await top();
+    check(`lần ${i}: đóng app`, await w.close());
+    w = await open();
+    await w.until('nút Đọc tiếp', () => [...document.querySelectorAll('button')].some((b) => b.textContent.includes('Đọc tiếp')));
+    const saved = (await w.invoke('document_open', { document_id: long })).value?.position;
+    await w.js(() => [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Đọc tiếp')).click());
+    await w.until('Khung đọc', visible);
+    const at = [await top()];
+    for (const ms of [300, 1200]) {
+      await sleep(ms);
+      at.push(await top());
+    }
+    check(`lần ${i}: mở lại thì về đúng đoạn`, at[1][0] === before[0] && at[2][0] === before[0], { before, saved, at });
+  }
   check('đóng app', await w.close());
 } catch (e) {
   check(e.stack, false);

@@ -8,6 +8,8 @@
 /uploads/
 /backups/
 *.db
+# Backup mẫu của test, không có dữ liệu thật
+!/src-tauri/tests/mau-backup-windows/**/library.db
 *.db-journal
 *.db-wal
 *.db-shm
