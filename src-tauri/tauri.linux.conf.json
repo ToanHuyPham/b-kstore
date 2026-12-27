@@ -44,8 +44,12 @@
           "xdg-utils"
         ],
         "recommends": [
+          "gstreamer1.0-plugins-bad",
           "tesseract-ocr",
-          "tesseract-ocr-vie"
+          "tesseract-ocr-vie",
+          "fonts-crosextra-carlito",
+          "fonts-crosextra-caladea",
+          "fonts-liberation"
         ]
       },
       "appimage": {

@@ -189,7 +189,7 @@ try {
   check('Word: đổi sang Đúng bố cục thì hiện bản PDF do Word tạo', true);
 
   await openRow('powerpoint');
-  await w.until('slide', () => document.querySelector('.pdf-page')?.textContent.includes('Quyển sách mẫu PowerPoint'));
+  await w.until('slide', () => document.querySelector('.pdf-page')?.textContent.replaceAll(' ', '').includes('QuyểnsáchmẫuPowerPoint'));
   check('PowerPoint: hiện slide, ô "Slide 1/1"', await w.js(() => document.querySelector('.page-box').textContent === 'Slide/1'));
   // Bút (US-49): vẽ thật bằng chuột, mở lại vẫn còn.
   const mouse = (type, p, buttons) => w.send('Input.dispatchMouseEvent', { type, ...p, button: buttons === undefined ? 'none' : 'left', buttons: buttons ?? 0, clickCount: buttons === undefined ? 0 : 1 });
