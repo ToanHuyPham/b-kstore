@@ -190,7 +190,7 @@ mod tests {
         assert_eq!(scan(&dir.path().join("khong-co"), Path::new("x")).unwrap(), None);
         let plan = scan(dir.path(), &dir.path().join("BokStorage")).unwrap().unwrap();
         assert_eq!(shown(&plan), [(None, vec!["a.md".to_owned()])]);
-        assert!(scan(&dir.path().join("BokStorage"), &dir.path().join("bokstorage")).unwrap().unwrap().sections.is_empty());
+        assert!(scan(&dir.path().join("BokStorage"), &dir.path().join("BokStorage/../BokStorage")).unwrap().unwrap().sections.is_empty());
     }
 
     #[test]

@@ -49,6 +49,8 @@ export default defineConfig({
   },
   test: {
     environment: 'happy-dom',
+    // Test trên máy nào cũng thấy chữ của bản Windows. Chữ của bản Linux có test riêng ở system.test.ts.
+    environmentOptions: { happyDOM: { settings: { navigator: { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' } } } },
     include: ['src/**/*.test.{ts,tsx}'],
   },
 });
