@@ -157,6 +157,8 @@ export function Reader(props: Props) {
   const [headings, setHeadings] = useState<Heading[]>([]);
   const session = useRef<ReadingSession | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  /** `scrollTop` ở lần báo `scroll` gần nhất. */
+  const heard = useRef(0);
   const [bar, setBar] = useState<HTMLElement | null>(null);
   const wide = useWide();
   const changed = useRef(onChanged);
@@ -188,7 +190,12 @@ export function Reader(props: Props) {
           onError: fail,
         });
         session.current = s;
-        flush.current = () => s.flush();
+        flush.current = () => {
+          // Vừa cuộn xong đã đóng thì trình duyệt có khi chưa kịp báo `scroll`: báo thay, để không mất chỗ vừa tới.
+          const box = scroller.current;
+          if (box && box.scrollTop !== heard.current) box.dispatchEvent(new Event('scroll'));
+          return s.flush();
+        };
       }
       try {
         if (d.view_mode && d.view_mode !== opened.view_mode) await readingSetView(d.id, d.view_mode);
@@ -224,6 +231,12 @@ export function Reader(props: Props) {
 
   // Cho phím mũi tên, Page Down cuộn được ngay, không phải bấm vào nội dung trước.
   useEffect(() => scroller.current?.focus({ preventScroll: true }), []);
+  useEffect(() => {
+    const box = scroller.current!;
+    const hear = () => void (heard.current = box.scrollTop);
+    box.addEventListener('scroll', hear);
+    return () => box.removeEventListener('scroll', hear);
+  }, []);
 
   /** Bảng tính: cuối sheet chưa phải là cuối Tài liệu, trừ sheet cuối. */
   const lastPart = useRef(true);

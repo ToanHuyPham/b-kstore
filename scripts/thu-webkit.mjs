@@ -95,10 +95,23 @@ try {
     const p = [...f.contentDocument.querySelectorAll('p')].findLast((x) => x.getBoundingClientRect().top <= y + 1);
     return [p?.textContent.slice(0, 9) ?? null, Math.round(box.scrollTop), f.clientHeight];
   });
-  for (let i = 1; i <= 6; i++) {
+  for (let i = 1; i <= 10; i++) {
     await w.until('Khung đọc', visible);
-    await w.js((y) => void (document.querySelector('.scroll.read').scrollTop = y), 3000 + i * 700);
-    await sleep(300);
+    // Nửa số lần nạp lại trang trước, và đóng ngay sau khi cuộn.
+    if (i % 2) {
+      await w.send('Page.reload');
+      await openDoc(w, 'Dài');
+      await w.until('Khung đọc', visible);
+    }
+    await w.js((y) => {
+      const box = document.querySelector('.scroll.read');
+      window.__heard = [];
+      const from = performance.now();
+      box.addEventListener('scroll', (e) => window.__heard.push([Math.round(performance.now() - from), Math.round(box.scrollTop), e.isTrusted]));
+      box.scrollTop = y;
+    }, 3000 + i * 500);
+    await sleep(i % 3 ? 300 : 0);
+    const heard = await w.js(() => window.__heard);
     const before = await top();
     check(`lần ${i}: đóng app`, await w.close());
     w = await open();
@@ -111,7 +124,7 @@ try {
       await sleep(ms);
       at.push(await top());
     }
-    check(`lần ${i}: mở lại thì về đúng đoạn`, at[1][0] === before[0] && at[2][0] === before[0], { before, saved, at });
+    check(`lần ${i}: mở lại thì về đúng đoạn`, at[1][0] === before[0] && at[2][0] === before[0], { before, heard, saved, at });
   }
   check('đóng app', await w.close());
 } catch (e) {

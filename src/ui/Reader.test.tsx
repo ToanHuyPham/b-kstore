@@ -736,6 +736,21 @@ describe('Đọc', () => {
     await vi.waitFor(() => expect(win.closed).toBe(1));
   });
 
+  it('đóng cửa sổ ngay khi vừa cuộn, trình duyệt chưa kịp báo, thì app tự báo trước khi ghi (US-19)', async () => {
+    fakeRust();
+    await read('Tóm tắt');
+    const box = document.querySelector<HTMLElement>('.scroll.read')!;
+    const heard = vi.fn();
+    box.addEventListener('scroll', heard);
+    // happy-dom tự báo khi đặt scrollTop, nên đặt thẳng giá trị.
+    Object.defineProperty(box, 'scrollTop', { value: 1500, writable: true, configurable: true });
+    expect(heard).not.toHaveBeenCalled();
+    await act(async () => win.close!());
+    await vi.waitFor(() => expect(win.closed).toBe(1));
+    // Khung đọc ở đây là giả nên không có chỗ để ghi. Ghi thật thì xem scripts/thu-webkit.mjs.
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+
   it('Xóa: ghi Chỗ đang đọc trước, chuyển vào Thùng rác không hỏi, rồi về Sách (US-28)', async () => {
     fakeRust();
     await read('Tóm tắt');

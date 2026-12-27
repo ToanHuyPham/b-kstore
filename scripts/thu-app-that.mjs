@@ -287,12 +287,13 @@ try {
   for (const [x, y] of [[40, 30], [90, -20], [150, 10]]) await mouse('mouseMoved', { x: board.x + x, y: board.y + y }, 1);
   await mouse('mouseReleased', { x: board.x + 150, y: board.y + 10 }, 0);
   await w.js(() => [...document.querySelectorAll('.dlg button')].find((b) => b.textContent === 'Chèn vào bài').click());
-  await w.until('hình trong bài', () => [...document.querySelectorAll('.pad-img img')].some((i) => i.naturalWidth === 800));
+  // Ảnh kia rộng 40. WebKitGTK báo bề rộng đang hiện của SVG, không phải 800 ghi trong file.
+  await w.until('hình trong bài', () => [...document.querySelectorAll('.pad-img img')].some((i) => i.naturalWidth > 100));
   await press('Xong');
-  await w.until('đọc hình vẽ tay', () => [...(document.querySelector('iframe')?.contentDocument?.querySelectorAll('img') ?? [])].some((i) => i.naturalWidth === 800));
+  await w.until('đọc hình vẽ tay', () => [...(document.querySelector('iframe')?.contentDocument?.querySelectorAll('img') ?? [])].some((i) => i.naturalWidth > 100));
   await press('Sửa');
-  await w.until('hình khi sửa lại', () => [...document.querySelectorAll('.pad-img img')].some((i) => i.naturalWidth === 800));
-  await w.js(() => [...document.querySelectorAll('.pad-img img')].find((i) => i.naturalWidth === 800).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+  await w.until('hình khi sửa lại', () => [...document.querySelectorAll('.pad-img img')].some((i) => i.naturalWidth > 100));
+  await w.js(() => [...document.querySelectorAll('.pad-img img')].find((i) => i.naturalWidth > 100).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
   await w.until('vẽ tiếp', () => document.querySelectorAll('.sketch path').length === 1);
   check('vẽ tay vào bài, đọc ra hình, mở lại vẽ tiếp được', true);
   await w.js(() => [...document.querySelectorAll('.dlg button')].find((b) => b.textContent === 'Hủy').click());
