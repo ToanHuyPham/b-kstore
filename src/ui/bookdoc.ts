@@ -1,5 +1,6 @@
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { ApiError, type ErrorShape } from './api';
+import { mediaBase } from './commands';
 
 /**
  * Địa chỉ File gốc của một bản, qua protocol `bookdoc://` của Rust.
@@ -7,6 +8,18 @@ import { ApiError, type ErrorShape } from './api';
  */
 export function originalUrl(revisionId: number): string {
   return `${convertFileSrc('', 'bookdoc')}original/${revisionId}`;
+}
+
+let base: Promise<string | null> | null = null;
+
+/** Địa chỉ mà trình phát mở được cho một địa chỉ `bookdoc://` của MP3, MP4. Trên Linux là một địa chỉ riêng trong máy. */
+export async function playableUrl(url: string): Promise<string> {
+  base ??= mediaBase();
+  const own = await base.catch((e: unknown) => {
+    base = null;
+    throw e;
+  });
+  return own ? own + url.slice(convertFileSrc('', 'bookdoc').length) : url;
 }
 
 /** Ảnh bìa của một Sách. `hash` đổi khi đổi ảnh, để WebView2 không dùng ảnh cũ đã nhớ. */

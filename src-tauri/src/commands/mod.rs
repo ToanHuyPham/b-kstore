@@ -1,6 +1,7 @@
 //! Nhận lời gọi từ giao diện, kiểm dạng dữ liệu, gọi services, đổi lỗi thành mã và câu báo.
 
 pub mod bookdoc;
+mod media_server;
 mod error;
 
 use std::path::PathBuf;
@@ -47,6 +48,9 @@ pub struct AppContext {
     office: Arc<dyn OfficePdf>,
     editor: Box<dyn OfficeEditor>,
     ocr: Box<dyn Ocr>,
+    plays_bookdoc: bool,
+    /// Gốc địa chỉ phát âm thanh, video, khi khung web không phát được từ `bookdoc://`. Mở ở lần đầu cần tới.
+    media: std::sync::OnceLock<String>,
     /// Các bản làm việc đang mở trong Office.
     watcher: Mutex<Watcher>,
     /// Đang backup hay đang khôi phục từ backup. Mỗi lúc chỉ một việc.
@@ -59,12 +63,13 @@ pub struct AppContext {
 
 impl AppContext {
     pub fn new(platform: Platform) -> Self {
-        let Platform { backdrop, webview: _, config, office, editor, web, lock, cloud, disk, links, region, ocr } = platform;
+        let Platform { backdrop, webview, config, office, editor, web, lock, cloud, disk, links, region, ocr } = platform;
         let session = config.config_dir().map(|config_dir| {
             let home_dir = std::env::home_dir();
             Mutex::new(LibrarySession::new(Surroundings { config_dir, home_dir, lock, cloud, disk, region, web }))
         });
-        AppContext { backdrop, links, office, editor, ocr, watcher: Mutex::default(), backing_up: AtomicBool::new(false), backup_checked: Mutex::default(), session }
+        let plays_bookdoc = webview.plays_bookdoc();
+        AppContext { plays_bookdoc, media: std::sync::OnceLock::new(), backdrop, links, office, editor, ocr, watcher: Mutex::default(), backing_up: AtomicBool::new(false), backup_checked: Mutex::default(), session }
     }
 
     pub fn apply_backdrop(&self, window: &tauri::WebviewWindow) {
@@ -924,6 +929,20 @@ pub fn backup_restore(
     let state = ctx.session()?.open_restored(&path)?;
     ctx.apply_theme(&window);
     Ok(BackupRestoreDto { state: state.into(), report })
+}
+
+/// Gốc địa chỉ để trình phát đọc MP3, MP4, thay cho `bookdoc://`. `None` là phát thẳng từ `bookdoc://` được.
+#[tauri::command(async)]
+pub fn media_base(ctx: State<'_, AppContext>, app: AppHandle) -> Result<Option<String>, ApiError> {
+    if ctx.plays_bookdoc {
+        return Ok(None);
+    }
+    if let Some(base) = ctx.media.get() {
+        return Ok(Some(base.clone()));
+    }
+    let base = media_server::start(move |r| app.state::<AppContext>().find_file(r)).map_err(ApiError::media_unavailable)?;
+    // Hai lần gọi cùng lúc thì dùng chung địa chỉ của lần ghi trước.
+    Ok(Some(ctx.media.get_or_init(|| base).clone()))
 }
 
 // Viết và sửa (US-37 tới US-39).

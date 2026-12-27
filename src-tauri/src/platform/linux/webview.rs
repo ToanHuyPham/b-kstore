@@ -22,6 +22,11 @@ impl Webview for WebKitGtk {
         }
     }
 
+    /// GStreamer trong WebKitGTK chỉ mở http, https và blob.
+    fn plays_bookdoc(&self) -> bool {
+        false
+    }
+
     /// WebKitGTK tự trả bớt bộ nhớ khi máy thiếu, không có cách bảo nó.
     fn set_idle(&self, _: &tauri::WebviewWindow, _idle: bool) {}
 }

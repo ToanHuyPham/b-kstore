@@ -39,8 +39,8 @@ child.on('close', (code) => {
   } else say('notice', `${name}: đạt`, lines.slice(-12).join(LF).slice(-1200), 1);
   const shot = process.env.ANH_LOI;
   if (shot && existsSync(shot)) {
-    execFileSync('convert', [shot, '-resize', '760x', '-colorspace', 'Gray', '-quality', '30', `${shot}.jpg`]);
-    say('warning', `${name}: ảnh`, readFileSync(`${shot}.jpg`).toString('base64'), 10, 3900);
+    execFileSync('convert', [shot, '-resize', '900x', '-quality', '30', `${shot}.webp`]);
+    say('warning', `${name}: ảnh`, readFileSync(`${shot}.webp`).toString('base64'), 10, 3900);
   }
   process.exit(code ?? 1);
 });

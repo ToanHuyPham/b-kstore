@@ -2,11 +2,10 @@
  * Kiểm những thứ khung web phải có để app chạy đúng, trên WebKitGTK thật: `node scripts/thu-webkit.mjs <bokstorage>`.
  * Chỉ dùng trên Linux. WebView2 thì các script khác đã kiểm.
  */
-import { copyFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { BOOKDOC, addFile, check, files, finish, library, open } from './app-that.mjs';
+import { BOOKDOC, addFile, check, files, finish, library, mediaRoot, open } from './app-that.mjs';
 import { silentMp3, tryPlay, unknownCodec } from './mau-am-thanh.mjs';
-import { readFileSync } from 'node:fs';
 
 let w;
 try {
@@ -16,7 +15,7 @@ try {
   const book = await w.invoke('book_create', { request_id: crypto.randomUUID(), title: 'Kiểm WebKitGTK', description: '', tags: [] });
   const section = book.value.sections[0].id;
   const css = await w.js(() =>
-    ['color: light-dark(red, blue)', 'height: 1dvh', 'field-sizing: content', 'scrollbar-width: thin', 'user-select: none', 'zoom: 2', 'color: color-mix(in srgb, red, blue)', 'text-wrap: balance', 'inset: 0', 'overflow: clip'].filter((d) => !CSS.supports(d)),
+    ['color: light-dark(red, blue)', 'height: 1dvh', 'field-sizing: content', 'scrollbar-width: thin', '-webkit-user-select: none', 'zoom: 2', 'color: color-mix(in srgb, red, blue)', 'text-wrap: balance', 'inset: 0', 'overflow: clip'].filter((d) => !CSS.supports(d)),
   );
   // Thiếu field-sizing thì ô nhập chỉ không tự giãn.
   check('CSS app dùng đều có', css.filter((d) => !/field-sizing|text-wrap/.test(d)).length === 0, css);
@@ -54,9 +53,10 @@ try {
     const url = `${BOOKDOC}import/${begin.value.items[0].item_id}`;
     const read = await w.js((u) => fetch(u, { headers: { Range: 'bytes=0-9' } }).then(async (r) => [r.status, r.headers.get('Content-Range'), (await r.arrayBuffer()).byteLength], String), url);
     check(`${name}: đọc một đoạn bằng Range`, read[0] === 206 && read[2] === 10, read);
+    const media = `${await mediaRoot(w)}import/${begin.value.items[0].item_id}`;
     const t = Date.now();
-    const got = await w.js(tryPlay, player, url, kind);
-    const why = await w.js((u, k) => new Promise((r) => { const e = document.createElement(k); e.onerror = () => r([e.error?.code, e.error?.message]); e.onloadeddata = () => r('phát được'); setTimeout(() => r('chờ mãi'), 8000); e.src = u; }), url, kind);
+    const got = await w.js(tryPlay, player, media, kind);
+    const why = await w.js((u, k) => new Promise((r) => { const e = document.createElement(k); e.onerror = () => r([e.error?.code, e.error?.message]); e.onloadeddata = () => r('phát được'); setTimeout(() => r('chờ mãi'), 8000); e.src = u; }), media, kind);
     check(`${name}: thử phát`, got === want, [got, why, Date.now() - t]);
   }
   writeFileSync(join(files, 'Bài.md'), '# Bài đọc thử\n\nChữ tiếng Việt có dấu: ắ ằ ẳ ẵ ặ.\n\n- một\n- hai\n\n| A | B |\n|---|---|\n| 1 | 2 |\n');
@@ -67,7 +67,13 @@ try {
   await w.js(() => document.querySelector('.book-card')?.click());
   await w.until('Mục lục', () => !!document.querySelector('.doc-row'));
   await w.js(() => [...document.querySelectorAll('.doc-row')].find((r) => r.textContent.includes('Bài')).click());
-  await w.until('Khung đọc', () => document.querySelector('iframe')?.style.visibility === 'visible');
+  await w.until('Khung đọc', () => document.querySelector('iframe')?.style.visibility === 'visible').catch(async (e) => {
+    const state = await w.js(() => {
+      const [f, d] = [document.querySelector('iframe'), document.querySelector('iframe')?.contentDocument];
+      return { style: f?.getAttribute('style'), url: d?.URL, ready: d?.readyState, height: d?.body?.getBoundingClientRect().height, text: d?.body?.textContent.slice(0, 40) };
+    });
+    throw new Error(`${e.message} ${JSON.stringify(state)}`);
+  });
   const read = await w.js(() => {
     const d = document.querySelector('iframe').contentDocument;
     const s = d.defaultView.getComputedStyle(d.querySelector('h1'));

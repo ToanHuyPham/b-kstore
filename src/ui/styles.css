@@ -1097,6 +1097,7 @@ kbd {
 .dragging,
 .dragging * {
   cursor: grabbing !important;
+  -webkit-user-select: none; /* WebKitGTK */
   user-select: none;
 }
 .grip {
@@ -1771,6 +1772,7 @@ input.inline.h {
   box-shadow: 0 6px 24px rgb(0 0 0 / 0.16);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  -webkit-user-select: text; /* WebKitGTK */
   user-select: text;
 }
 
@@ -1786,6 +1788,7 @@ input.inline.h {
   max-height: 100%;
   min-height: 0;
   margin: auto;
+  -webkit-user-select: none; /* WebKitGTK */
   user-select: none;
 }
 .image-pane.actual {
@@ -2799,6 +2802,7 @@ i.hl-dot {
 .pdf-pages.inking {
   cursor: crosshair;
   touch-action: none;
+  -webkit-user-select: none; /* WebKitGTK */
   user-select: none;
 }
 .pdf-pages.erasing {
@@ -3022,6 +3026,7 @@ i.hl-dot {
   height: 100%;
   outline: none;
   touch-action: none;
+  -webkit-user-select: none; /* WebKitGTK */
   user-select: none;
 }
 .dg-paper [data-node] {

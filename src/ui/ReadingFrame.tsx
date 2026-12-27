@@ -39,6 +39,7 @@ export function ReadingFrame({ html, base, own, title, theme, fontSize, ...event
   const latest = useRef(events);
   latest.current = events;
   const looks = useRef({ theme, fontSize });
+  const attached = useRef<Document | null>(null);
   looks.current = { theme, fontSize };
   const page = useMemo(() => frameHtml(html, base, own), [html, base, own]);
 
@@ -48,6 +49,7 @@ export function ReadingFrame({ html, base, own, title, theme, fontSize, ...event
     const attach = () => {
       const doc = el.contentDocument;
       if (!doc?.body) return;
+      attached.current = doc;
       observer?.disconnect();
       if (own) applySheets(doc, page.sheets);
       else dress(doc, looks.current);
@@ -76,6 +78,9 @@ export function ReadingFrame({ html, base, own, title, theme, fontSize, ...event
       if (area) observer.observe(area);
     };
     el.addEventListener('load', attach);
+    // WebKitGTK nạp bài ngắn xong trước khi tới đây, nên `load` đã qua. Trang cũ, đang chờ thay, thì bỏ qua.
+    const now = el.contentDocument;
+    if (now?.URL === 'about:srcdoc' && now.readyState === 'complete' && now !== attached.current) attach();
     return () => {
       el.removeEventListener('load', attach);
       observer?.disconnect();

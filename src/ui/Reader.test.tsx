@@ -252,6 +252,7 @@ function fakeRust() {
       return { items: [st.same ? { ...item, item_id: null, kind: null, state: 'rejected', error } : item] };
     },
     office_status: () => st.offices,
+    media_base: () => null,
     edit_begin: (a) => {
       const d = find(a.document_id);
       d.office_session = 'o1';
@@ -453,7 +454,7 @@ describe('Đọc', () => {
 
     it('đứng ở giây đang dở, không tự phát; phím cách phát rồi dừng, kể cả khi vừa bấm tốc độ', async () => {
       const { el } = await play('video', { time_ms: 725_000 });
-      expect(el.getAttribute('src')).toBe('http://bookdoc.localhost/original/83');
+      await vi.waitFor(() => expect(el.getAttribute('src')).toBe('http://bookdoc.localhost/original/83'));
       fireEvent.loadedMetadata(el);
       expect(el.currentTime).toBe(725);
       expect(el.play).not.toHaveBeenCalled();

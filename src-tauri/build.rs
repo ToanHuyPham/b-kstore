@@ -35,6 +35,7 @@ const COMMANDS: &[&str] = &[
     "settings_update",
     "document_open",
     "sheet_rows",
+    "media_base",
     "reading_save",
     "reading_set_status",
     "reading_set_view",

@@ -79,6 +79,7 @@ pub fn run() {
             commands::settings_update,
             commands::document_open,
             commands::sheet_rows,
+            commands::media_base,
             commands::reading_save,
             commands::reading_set_status,
             commands::reading_set_view,

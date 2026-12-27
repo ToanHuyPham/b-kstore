@@ -40,6 +40,8 @@ pub trait Webview: Send + Sync {
     fn args(&self, separate_gpu: bool) -> String;
     /// Gọi `act` ở luồng giao diện mỗi khi WebView sập.
     fn on_crash(&self, window: &tauri::WebviewWindow, act: Box<dyn Fn(Crash) + Send>);
+    /// Trình phát của khung web đọc được âm thanh, video thẳng từ `bookdoc://`.
+    fn plays_bookdoc(&self) -> bool;
     /// Cửa sổ đang thu nhỏ (`idle`) thì trả bớt RAM cho máy.
     fn set_idle(&self, window: &tauri::WebviewWindow, idle: bool);
 }

@@ -159,6 +159,7 @@ function fakeRust(sectionTitles = ['Nội dung']) {
       return { items: [item] };
     },
     // Office giả: tên có "loi" thì không chuyển được, "may in" thì thiếu máy in.
+    media_base: () => null,
     import_layout: (a) => {
       const { name } = st.pending.get(a.item_id as string)!;
       if (name.includes('loi')) throw { code: 'OFFICE_FAILED', message: 'PowerPoint không chuyển được file này.', details: null };

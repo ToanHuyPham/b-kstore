@@ -44,6 +44,10 @@ impl Webview for WebView2 {
         });
     }
 
+    fn plays_bookdoc(&self) -> bool {
+        true
+    }
+
     fn set_idle(&self, window: &tauri::WebviewWindow, idle: bool) {
         let level = if idle { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL };
         // SAFETY: chạy ở luồng giao diện, là luồng của WebView2.

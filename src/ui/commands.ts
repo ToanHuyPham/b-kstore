@@ -429,6 +429,9 @@ export const editDiscard = (sessionId: string) => call<null>('edit_discard', { s
 
 export type OfficeApp = 'word' | 'excel' | 'powerpoint';
 /** Máy có app nào. */
+/** Gốc địa chỉ để trình phát đọc MP3, MP4. `null` là đọc thẳng từ `bookdoc://` được, như trên Windows. */
+export const mediaBase = () => call<string | null>('media_base');
+
 export const officeStatus = () => call<Record<OfficeApp, boolean>>('office_status');
 /** Mở bản làm việc của Tài liệu bằng app Office của nó, hoặc mở lại khi đang sửa dở. */
 export const officeEditBegin = (documentId: number) =>

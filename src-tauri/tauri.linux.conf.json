@@ -12,7 +12,15 @@
         "transparent": false,
         "create": false
       }
-    ]
+    ],
+    "security": {
+      "csp": {
+        "media-src": "bookdoc: http://127.0.0.1:*"
+      },
+      "devCsp": {
+        "media-src": "bookdoc: http://127.0.0.1:*"
+      }
+    }
   },
   "bundle": {
     "targets": [

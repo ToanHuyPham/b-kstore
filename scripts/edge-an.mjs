@@ -124,6 +124,7 @@ function fakeTauri(docs) {
     import_pick: () => ['C:\\Tai\\moi.md'],
     import_begin: () => ({ items: [{ item_id: 'i1', file_name: 'moi.md', kind: 'md', state: 'ready', found_in: null, in_trash: null, error: null }] }),
     // Sửa bằng Office: `edit_begin` mở lần sửa, `office_take` lấy bản vừa lưu, `__take` là lỗi muốn giả.
+    media_base: () => null,
     office_status: () => ({ word: true, excel: !window.__noExcel, powerpoint: true }),
     office_take: (st, a) => {
       if (window.__take) return { item_id: null, file_name: '', kind: null, state: 'rejected', found_in: null, in_trash: null, error: window.__take };

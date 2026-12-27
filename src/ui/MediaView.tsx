@@ -1,4 +1,5 @@
 import { useEffect, useImperativeHandle, useRef, type Ref } from 'react';
+import { playableUrl } from './bookdoc';
 import { PLAY_RATES } from './commands';
 import type { Place } from './Reader';
 
@@ -21,7 +22,7 @@ type Props = {
 let volume = 1;
 
 /**
- * Nghe MP3, xem MP4 (US-45) bằng trình phát của WebView2: phát, dừng, tua, âm lượng, toàn màn hình.
+ * Nghe MP3, xem MP4 (US-45) bằng trình phát của khung web: phát, dừng, tua, âm lượng, toàn màn hình.
  * Mở lại thì đứng ở giây đang dở, không tự phát. Rời Tài liệu thì dừng.
  */
 export function MediaView(props: Props) {
@@ -33,7 +34,11 @@ export function MediaView(props: Props) {
   useEffect(() => {
     const el = media.current!;
     el.volume = volume;
-    el.src = src;
+    let alive = true;
+    playableUrl(src).then(
+      (url) => void (alive && (el.src = url)),
+      () => alive && latest.current.onError('Không phát được file này. Hãy đóng app rồi mở lại.'),
+    );
     const toggle = (e: KeyboardEvent) => {
       const t = e.target;
       if (!(t instanceof Element) || e.key !== ' ' || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
@@ -47,6 +52,7 @@ export function MediaView(props: Props) {
     // Bắt trước trình phát, để phím cách không vừa bị nó vừa bị app xử lý.
     window.addEventListener('keydown', toggle, true);
     return () => {
+      alive = false;
       window.removeEventListener('keydown', toggle, true);
       volume = el.volume;
       // Gỡ khỏi trang thì tiếng vẫn phát tiếp, nên phải dừng và nhả file.

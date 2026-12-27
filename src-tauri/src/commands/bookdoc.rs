@@ -158,7 +158,7 @@ fn serve<F: Into<Found>>(
 /// Thứ được xin, từ đường dẫn `/original/{revision_id}`, `/view/{revision_id}/index.html`,
 /// `/view/{revision_id}/{path}`, `/cover/{book_id}`,
 /// `/draft/{session_id}/{địa chỉ}`, `/layout/{revision_id}`, `/import/{item_id}` hoặc `/import/{item_id}/layout`.
-fn resource(path: &str) -> Option<Resource> {
+pub(super) fn resource(path: &str) -> Option<Resource> {
     let id = |rest: &str| digits(rest).and_then(|n| i64::try_from(n).ok());
     if let Some(rest) = path.strip_prefix("/original/") {
         id(rest).map(Resource::Original)
@@ -251,10 +251,10 @@ impl Failure {
 }
 
 /// Đọc header `Range` dạng `bytes=a-b`, `bytes=a-` hoặc `bytes=-n` (n byte cuối) với file dài `total`.
-/// Trả về đoạn `[start, end]` tính cả hai đầu, đã cắt theo cuối file và theo `MAX_RANGE`.
+/// Trả về đoạn `[start, end]` tính cả hai đầu, đã cắt theo cuối file.
 /// `None` khi sai dạng, có nhiều đoạn, hoặc đoạn nằm ngoài file. RFC 9110 cho phép bỏ qua Range sai dạng
 /// rồi trả cả file; ở đây báo 416 thay vào, để không bao giờ phải nạp cả file lớn.
-fn parse_range(value: &str, total: u64) -> Option<(u64, u64)> {
+pub(super) fn range_of(value: &str, total: u64) -> Option<(u64, u64)> {
     let (first, last) = value.trim().strip_prefix("bytes=")?.split_once('-')?;
     let (start, end) = match (first.is_empty(), last.is_empty()) {
         (false, false) => (digits(first)?, digits(last)?),
@@ -271,8 +271,12 @@ fn parse_range(value: &str, total: u64) -> Option<(u64, u64)> {
     if start > end || start >= total {
         return None;
     }
-    let end = end.min(total - 1).min(start + MAX_RANGE - 1);
-    Some((start, end))
+    Some((start, end.min(total - 1)))
+}
+
+/// Như `range_of`, nhưng mỗi lần không quá `MAX_RANGE`.
+fn parse_range(value: &str, total: u64) -> Option<(u64, u64)> {
+    range_of(value, total).map(|(start, end)| (start, end.min(start + MAX_RANGE - 1)))
 }
 
 #[cfg(test)]

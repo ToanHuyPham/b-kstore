@@ -8,7 +8,7 @@
  */
 import type { ApiError } from './api';
 import { lostBookmarksText, restoredText } from './text';
-import { importLayoutUrl, importUrl } from './bookdoc';
+import { importLayoutUrl, importUrl, playableUrl } from './bookdoc';
 import { OFFICE_NAME } from './system';
 import { importBegin, importCancel, importCommit, importLayout, trashRestore, type ConvertFailure, type Converted, type DocKind, type ImportTarget } from './commands';
 
@@ -67,10 +67,10 @@ async function readDocx(url: string): Promise<Converted> {
   return readWord(url);
 }
 
-/** Không đổi gì, chỉ thử xem WebView2 có phát được không. */
+/** Không đổi gì, chỉ thử xem khung web có phát được không. */
 async function tryMedia(url: string, kind: 'audio' | 'video'): Promise<null> {
   const { checkMedia } = await import('../convert/media');
-  await checkMedia(url, kind);
+  await checkMedia(await playableUrl(url), kind);
   return null;
 }
 

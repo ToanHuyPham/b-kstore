@@ -38,6 +38,7 @@
     "allow-settings-update",
     "allow-document-open",
     "allow-sheet-rows",
+    "allow-media-base",
     "allow-reading-save",
     "allow-reading-set-status",
     "allow-reading-set-view",

@@ -151,6 +151,9 @@ export function memory(pid) {
   return { mb: out, args };
 }
 
+/** Gốc địa chỉ mà trình phát đọc MP3, MP4, xem `media_base`. */
+export const mediaRoot = async (w) => (await w.invoke('media_base')).value ?? BOOKDOC;
+
 /** Thêm file bằng command. `office` là nhờ Office tạo bản PDF trước. */
 export async function addFile(w, sectionId, path, converted = null, office = false) {
   const begin = await w.invoke('import_begin', { target: { section_id: sectionId }, paths: [path] });

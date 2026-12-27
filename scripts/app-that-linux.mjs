@@ -89,7 +89,8 @@ export async function open(exe, temp) {
   const js = async (fn, ...args) => {
     const out = await ask('POST', `${at}/execute/async`, {
       script: `const [args, done] = arguments;
-        (async () => (${fn})(...args))().then((value) => done({ value }), (e) => done({ error: String(e), stack: e?.stack }));`,
+        // Phần tử của trang không gửi về được, chỉ cần biết là có.
+        (async () => (${fn})(...args))().then((value) => done({ value: value?.nodeType ? true : value }), (e) => done({ error: String(e), stack: e?.stack }));`,
       args: [args],
     });
     if ('error' in out) throw new Error(`${out.error}\n${out.stack ?? ''}`);

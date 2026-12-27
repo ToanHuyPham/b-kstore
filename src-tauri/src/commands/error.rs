@@ -160,6 +160,15 @@ impl ApiError {
         }
     }
 
+    /// Không mở được đường phát âm thanh, video trên máy này.
+    pub fn media_unavailable(e: std::io::Error) -> Self {
+        ApiError {
+            code: ErrorCode::IoError,
+            message: "Không mở được trình phát. Hãy đóng app rồi mở lại.".into(),
+            details: Some(json!({ "reason": e.to_string() })),
+        }
+    }
+
     /// Sách `book_id` có ảnh bìa nhưng file ảnh không còn trên đĩa.
     pub fn cover_missing(book_id: i64) -> Self {
         ApiError {
