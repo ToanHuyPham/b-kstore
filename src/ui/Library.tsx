@@ -509,7 +509,7 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
       <nav className="side" aria-label="Thư viện">
         <div className="brand">
           <img className="logo" src={logo} alt="" />
-          BookStore
+          BokStorage
         </div>
         <button type="button" className="find" onClick={find}>
           <Icon name="search" />

@@ -434,7 +434,7 @@ fn window_class(app: OfficeApp) -> &'static str {
 
 /// Đưa sẵn một password sai để file có password báo lỗi ngay, không hiện hộp thoại hỏi.
 /// File không có password thì Office bỏ qua.
-const NOT_A_PASSWORD: &str = "BookStore";
+const NOT_A_PASSWORD: &str = "BokStorage";
 
 // Hằng số trong type library của Office.
 const MSO_TRUE: i32 = -1;
@@ -486,7 +486,7 @@ impl WorkDir {
         let parent = pdf.parent().unwrap_or(Path::new(""));
         loop {
             let n = NEXT.fetch_add(1, Ordering::Relaxed);
-            let dir = parent.join(format!("bookstore-{}-{n}", std::process::id()));
+            let dir = parent.join(format!("bokstorage-{}-{n}", std::process::id()));
             match fs::create_dir(&dir) {
                 Ok(()) => return Ok(WorkDir(dir)),
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}

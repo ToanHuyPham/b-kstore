@@ -11,7 +11,7 @@ Tauri 2, React, SQLite, pdf.js, mammoth.js, calamine, comrak, ammonia và Tiptap
 | Nền cửa sổ | Mica | macOS dùng vibrancy. Linux dùng nền đặc |
 | Tạo PDF từ Office, Sửa bằng Office | Word, Excel, PowerPoint qua COM | macOS: Office cho Mac hoặc LibreOffice. Linux: LibreOffice. Chưa chọn |
 | Khung web | WebView2 | macOS: WKWebView. Linux: WebKitGTK, cần GStreamer để phát MP4 |
-| Thư mục cấu hình | `%APPDATA%\BookStore` | Lấy qua API đường dẫn của Tauri, không viết cứng |
+| Thư mục cấu hình | `%APPDATA%\BokStorage` | Lấy qua API đường dẫn của Tauri, không viết cứng |
 | Khóa Thư viện, chỉ một cửa sổ | Khóa file của Windows, plugin single-instance | Cùng plugin, khóa file theo hệ điều hành |
 | Nhận ra thư mục OneDrive | Biến môi trường và registry của OneDrive | Tìm cách của hệ điều hành đó, chưa chọn |
 | Bộ cài | NSIS, cài cho riêng tài khoản | `.dmg`, AppImage hoặc `.deb`, cùng bộ đóng gói của Tauri |

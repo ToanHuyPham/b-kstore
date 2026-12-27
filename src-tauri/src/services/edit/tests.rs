@@ -19,7 +19,7 @@ struct Fixture {
 impl Fixture {
     fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
-        let library = dir.path().join("BookStore");
+        let library = dir.path().join("BokStorage");
         std::fs::create_dir_all(&library).unwrap();
         let mut lib = Library::create_for_test(&library);
         let input = BookInput { title: "Học Docker".into(), ..Default::default() };
@@ -29,7 +29,7 @@ impl Fixture {
     }
 
     fn library_dir(&self) -> PathBuf {
-        self.dir.path().join("BookStore")
+        self.dir.path().join("BokStorage")
     }
 
     fn add(&mut self, name: &str, bytes: &[u8]) -> i64 {
@@ -83,7 +83,7 @@ impl Fixture {
     fn reopen(self) -> Self {
         let Fixture { dir, lib, book_id, section_id } = self;
         drop(lib);
-        let lib = Library::reopen_for_test(&dir.path().join("BookStore"));
+        let lib = Library::reopen_for_test(&dir.path().join("BokStorage"));
         Fixture { dir, lib, book_id, section_id }
     }
 }
@@ -408,7 +408,7 @@ fn o_dia_day_thi_khong_xong_duoc_nhung_ban_nhap_van_con() {
     f.lib.save_draft(&s.session_id, "a", Some("moi")).unwrap();
     let Fixture { dir, lib, book_id, section_id } = f;
     drop(lib);
-    let lib = Library::reopen_with_disk_for_test(&dir.path().join("BookStore"), Arc::new(test_disk::Free(1 << 30)));
+    let lib = Library::reopen_with_disk_for_test(&dir.path().join("BokStorage"), Arc::new(test_disk::Free(1 << 30)));
     let mut f = Fixture { dir, lib, book_id, section_id };
     assert!(matches!(f.lib.finish_edit(&s.session_id, "a", Some("moi"), None), Err(Error::DiskLow { .. })));
     assert_eq!(f.original(id), b"cu");

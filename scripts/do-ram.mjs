@@ -1,8 +1,8 @@
 /**
  * Đo RAM của app thật ở từng màn hình, trong thư mục tạm: màn hình chính, đọc chữ, viết, PDF lớn, sau khi đóng PDF, thu nhỏ cửa sổ.
- * Cửa sổ app có hiện lên. Đóng BookStore và đừng chạy khi đang chơi game.
+ * Cửa sổ app có hiện lên. Đóng BokStorage và đừng chạy khi đang chơi game.
  *
- *   node scripts/do-ram.mjs <bookstore.exe> <PDF lớn> [cờ WebView2 muốn thử thêm]
+ *   node scripts/do-ram.mjs <bokstorage.exe> <PDF lớn> [cờ WebView2 muốn thử thêm]
  *
  * PDF lớn tạo bằng scripts/tao-pdf-thu.mjs. Số là MB, cột Memory của Task Manager, gồm mọi tiến trình WebView2 của app.
  */

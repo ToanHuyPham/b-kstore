@@ -192,11 +192,11 @@ impl From<services::Error> for ApiError {
             E::LibraryNotFound(p) => {
                 about(C::LibraryNotFound, &format!("Không tìm thấy Thư viện ở {}.", p.display()), p)
             }
-            E::NotALibrary(p) => about(C::NotALibrary, "Thư mục này không có Thư viện BookStore.", p),
+            E::NotALibrary(p) => about(C::NotALibrary, "Thư mục này không có Thư viện BokStorage.", p),
             E::LibraryDamaged(p) => {
                 about(C::LibraryDamaged, "Thư viện bị hỏng, không mở được. Hãy khôi phục từ backup.", p)
             }
-            E::LibraryNewer(p) => about(C::LibraryNewer, "Thư viện này cần bản BookStore mới hơn.", p),
+            E::LibraryNewer(p) => about(C::LibraryNewer, "Thư viện này cần bản BokStorage mới hơn.", p),
             E::LibraryLocked(p) => {
                 about(C::LibraryLocked, "Thư viện đang được mở ở nơi khác. Hãy đóng ở đó trước.", p)
             }
@@ -269,9 +269,9 @@ impl From<services::Error> for ApiError {
             E::FileTypeUnsupported { ext } => ApiError {
                 code: C::FileTypeUnsupported,
                 message: if ext.is_empty() {
-                    "BookStore chưa đọc được loại file này.".into()
+                    "BokStorage chưa đọc được loại file này.".into()
                 } else {
-                    format!("BookStore chưa đọc được loại file .{ext}.")
+                    format!("BokStorage chưa đọc được loại file .{ext}.")
                 },
                 details: Some(json!({ "ext": ext })),
             },
@@ -280,7 +280,7 @@ impl From<services::Error> for ApiError {
             }
             E::TextNotUtf8 => plain(
                 C::FileTypeUnsupported,
-                "BookStore chưa đọc được file SVG không dùng mã UTF-8. Hãy lưu lại bằng UTF-8 rồi thêm lại.",
+                "BokStorage chưa đọc được file SVG không dùng mã UTF-8. Hãy lưu lại bằng UTF-8 rồi thêm lại.",
             ),
             E::FileTypeMismatch { expected } => plain(C::FileTypeMismatch, &format!("File này không phải {expected}.")),
             E::FileTooLarge { size_mb, max_mb } => ApiError {
@@ -396,13 +396,13 @@ mod tests {
 
     #[test]
     fn khong_thay_thu_vien() {
-        let e = services::Error::LibraryNotFound(PathBuf::from(r"E:\BookStore"));
+        let e = services::Error::LibraryNotFound(PathBuf::from(r"E:\BokStorage"));
         assert_eq!(
             to_json(e),
             json!({
                 "code": "LIBRARY_NOT_FOUND",
-                "message": r"Không tìm thấy Thư viện ở E:\BookStore.",
-                "details": { "path": r"E:\BookStore" }
+                "message": r"Không tìm thấy Thư viện ở E:\BokStorage.",
+                "details": { "path": r"E:\BokStorage" }
             })
         );
     }
@@ -414,7 +414,7 @@ mod tests {
             to_json(e),
             json!({
                 "code": "NOT_A_LIBRARY",
-                "message": "Thư mục này không có Thư viện BookStore.",
+                "message": "Thư mục này không có Thư viện BokStorage.",
                 "details": { "path": r"D:\Tai" }
             })
         );
@@ -427,7 +427,7 @@ mod tests {
         let p = || PathBuf::from(r"D:\Tai");
         for (error, code, message) in [
             (E::LibraryDamaged(p()), "LIBRARY_DAMAGED", "Thư viện bị hỏng, không mở được. Hãy khôi phục từ backup."),
-            (E::LibraryNewer(p()), "LIBRARY_NEWER", "Thư viện này cần bản BookStore mới hơn."),
+            (E::LibraryNewer(p()), "LIBRARY_NEWER", "Thư viện này cần bản BokStorage mới hơn."),
             (E::LibraryLocked(p()), "LIBRARY_LOCKED", "Thư viện đang được mở ở nơi khác. Hãy đóng ở đó trước."),
             (E::DirNotEmpty(p()), "DIR_NOT_EMPTY", "Thư mục này đang có file khác. Hãy chọn thư mục trống."),
             (E::DirNotWritable(p()), "DIR_NOT_WRITABLE", "Không ghi được vào thư mục này. Hãy chọn thư mục khác."),
@@ -477,8 +477,8 @@ mod tests {
                 "Mỗi lần thêm tối đa 100 file. Bạn đang chọn 140 file.",
             ),
             (E::FileTypeMismatch { expected: "PDF" }, "FILE_TYPE_MISMATCH", "File này không phải PDF."),
-            (E::FileTypeUnsupported { ext: "exe".into() }, "FILE_TYPE_UNSUPPORTED", "BookStore chưa đọc được loại file .exe."),
-            (E::FileTypeUnsupported { ext: String::new() }, "FILE_TYPE_UNSUPPORTED", "BookStore chưa đọc được loại file này."),
+            (E::FileTypeUnsupported { ext: "exe".into() }, "FILE_TYPE_UNSUPPORTED", "BokStorage chưa đọc được loại file .exe."),
+            (E::FileTypeUnsupported { ext: String::new() }, "FILE_TYPE_UNSUPPORTED", "BokStorage chưa đọc được loại file này."),
             (E::FileTooLarge { size_mb: 312, max_mb: 300 }, "FILE_TOO_LARGE", "File nặng 312 MB, tối đa 300 MB."),
             (E::FileEmpty, "FILE_EMPTY", "File không có nội dung."),
             (E::FilePassword, "FILE_PASSWORD", "File này có password. Hãy bỏ password rồi thêm lại."),
@@ -584,16 +584,16 @@ mod tests {
     #[test]
     fn loi_doc_ghi() {
         let e = services::Error::Io {
-            path: PathBuf::from(r"C:\Users\u\AppData\Roaming\BookStore\config.json"),
+            path: PathBuf::from(r"C:\Users\u\AppData\Roaming\BokStorage\config.json"),
             reason: "expected value at line 1 column 3".into(),
         };
         assert_eq!(
             to_json(e),
             json!({
                 "code": "IO_ERROR",
-                "message": r"Không đọc ghi được C:\Users\u\AppData\Roaming\BookStore\config.json.",
+                "message": r"Không đọc ghi được C:\Users\u\AppData\Roaming\BokStorage\config.json.",
                 "details": {
-                    "path": r"C:\Users\u\AppData\Roaming\BookStore\config.json",
+                    "path": r"C:\Users\u\AppData\Roaming\BokStorage\config.json",
                     "reason": "expected value at line 1 column 3"
                 }
             })

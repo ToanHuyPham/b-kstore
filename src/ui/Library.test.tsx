@@ -105,7 +105,7 @@ function fakeRust() {
   const created = new Map<unknown, number>();
 
   const handlers: Record<string, (a: Args) => unknown> = {
-    app_state: () => ({ screen: 'home', library_path: 'C:\\Users\\u\\BookStore' }),
+    app_state: () => ({ screen: 'home', library_path: 'C:\\Users\\u\\BokStorage' }),
     window_backdrop: () => 'mica',
     home_get: () => ({ continue_reading: st.continueReading, drafts: [] }),
     backup_status: () => NO_WARNING,

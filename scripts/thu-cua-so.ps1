@@ -4,9 +4,9 @@
 #
 #   npm run tauri build -- --no-bundle
 #   .\scripts\thu-cua-so.ps1
-#   .\scripts\thu-cua-so.ps1 -Exe duong\dan\bookstore.exe
+#   .\scripts\thu-cua-so.ps1 -Exe duong\dan\bokstorage.exe
 
-param([string] $Exe = "$env:LOCALAPPDATA\BookStore-dev\target\release\bookstore.exe")
+param([string] $Exe = "$env:LOCALAPPDATA\BookStore-dev\target\release\bokstorage.exe")
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 
@@ -38,7 +38,7 @@ public static class Win {
     EnumWindows((h, p) => {
       uint owner; GetWindowThreadProcessId(h, out owner);
       var title = new StringBuilder(64); GetWindowText(h, title, 64);
-      if (owner == pid && IsWindowVisible(h) && title.ToString() == "BookStore") { found = h; return false; }
+      if (owner == pid && IsWindowVisible(h) && title.ToString() == "BokStorage") { found = h; return false; }
       return true;
     }, IntPtr.Zero);
     return found;
@@ -57,11 +57,11 @@ public static class Win {
 $mutex = $null
 if ([Threading.Mutex]::TryOpenExisting('com.bookstore.desktop-sim', [ref] $mutex)) {
   $mutex.Dispose()
-  throw 'BookStore đang mở. Hãy đóng app rồi chạy lại.'
+  throw 'BokStorage đang mở. Hãy đóng app rồi chạy lại.'
 }
 if (-not (Test-Path $Exe)) { throw "Không thấy $Exe. Hãy build trước." }
 
-$tam = Join-Path ([IO.Path]::GetTempPath()) "bookstore-thu-$PID"
+$tam = Join-Path ([IO.Path]::GetTempPath()) "bokstorage-thu-$PID"
 New-Item -ItemType Directory $tam | Out-Null
 $cu = @{ APPDATA = $env:APPDATA; WEBVIEW2_USER_DATA_FOLDER = $env:WEBVIEW2_USER_DATA_FOLDER }
 $started = @()
@@ -114,7 +114,7 @@ try {
   Assert (-not $app.Process.HasExited) 'mở lần hai thì cửa sổ đang có lên trước, không mở thêm'
   Close-App $app
 
-  $file = Join-Path $tam 'BookStore\window.json'
+  $file = Join-Path $tam 'BokStorage\window.json'
   $state = Get-Content $file -Raw | ConvertFrom-Json
   foreach ($k in 'x', 'prev_x') { $state.main.$k = -30000 }
   [IO.File]::WriteAllText($file, ($state | ConvertTo-Json -Depth 5))

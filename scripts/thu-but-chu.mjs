@@ -204,10 +204,11 @@ try {
   await press('Bút');
   await js(() => (document.querySelector('.scroll.read').scrollTop = 200_000));
   await sleep(300);
-  const t0 = await js(() => performance.now());
+  // Chỉ đo phần app làm lúc nhả bút. Edge ẩn thỉnh thoảng giữ sự kiện chuột lại 1 đến 2 giây dù trang đang rảnh.
+  await js(() => window.addEventListener('pointerup', () => { const t = performance.now(); setTimeout(() => (window.__took = performance.now() - t)); }, { capture: true, once: true }));
   await draw([[500, 400], [560, 430], [620, 400]]);
-  const took = (await js(() => performance.now())) - t0;
-  check(`file 6.000 đoạn: vẽ xong nét trong ${Math.round(took)} ms`, took < 700 && (await inks()).length === 1, took);
+  const took = await until('nhả bút', () => window.__took);
+  check(`file 6.000 đoạn: vẽ xong nét trong ${Math.round(took)} ms`, took < 400 && (await inks()).length === 1, took);
   const deep = (await inks())[0];
   check('nét nằm đúng chỗ vừa vẽ', Math.abs(deep.x - 500) <= 2 && Math.abs(deep.y - 400) <= 2, deep);
   const quote = (await calls('stroke_add')).at(-1).anchor.quote;

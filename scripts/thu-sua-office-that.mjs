@@ -1,9 +1,9 @@
 /**
  * Kiểm Sửa bằng Office trên app thật với Word, Excel, PowerPoint thật (US-40), trong thư mục tạm. Mở cửa sổ app và Office,
- * mất khoảng 2 phút. Hãy đóng BookStore và Office trước, đừng chạy khi đang chơi game.
+ * mất khoảng 2 phút. Hãy đóng BokStorage và Office trước, đừng chạy khi đang chơi game.
  *
  *   npm run tauri build -- --no-bundle
- *   node scripts/thu-sua-office-that.mjs <bookstore.exe> [file .docx lớn để đo thời gian lấy bản mới]
+ *   node scripts/thu-sua-office-that.mjs <bokstorage.exe> [file .docx lớn để đo thời gian lấy bản mới]
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, readdirSync, statSync, writeFileSync } from 'node:fs';

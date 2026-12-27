@@ -773,7 +773,7 @@ pub fn import_pick(window: tauri::WebviewWindow, multiple: bool) -> Vec<PathBuf>
         .dialog()
         .file()
         .set_parent(&window)
-        .add_filter("File BookStore đọc được", import::ACCEPTED_EXTENSIONS);
+        .add_filter("File BokStorage đọc được", import::ACCEPTED_EXTENSIONS);
     let picked = if multiple {
         dialog.blocking_pick_files().unwrap_or_default()
     } else {

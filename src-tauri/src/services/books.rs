@@ -469,7 +469,7 @@ mod tests {
     impl Fixture {
         fn new() -> Self {
             let dir = tempfile::tempdir().unwrap();
-            let path = dir.path().join("BookStore");
+            let path = dir.path().join("BokStorage");
             std::fs::create_dir(&path).unwrap();
             let lib = Library::create_for_test(&path);
             Fixture { dir, lib, next_request: 0 }

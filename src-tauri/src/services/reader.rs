@@ -332,7 +332,7 @@ mod tests {
     impl Fixture {
         fn new() -> Self {
             let dir = tempfile::tempdir().unwrap();
-            let library = dir.path().join("BookStore");
+            let library = dir.path().join("BokStorage");
             std::fs::create_dir_all(&library).unwrap();
             let mut lib = Library::create_for_test(&library);
             let book_id =

@@ -1,12 +1,12 @@
 [package]
-name = "bookstore"
+name = "bokstorage"
 version = "0.1.0"
 description = "Thư viện cá nhân: gom nhiều loại file thành từng quyển Sách"
 edition = "2024"
 publish = false
 
 [lib]
-name = "bookstore_lib"
+name = "bokstorage_lib"
 crate-type = ["rlib"]
 
 # File .exe nhỏ hơn và nạp ít RAM hơn, đổi lại build lâu hơn.

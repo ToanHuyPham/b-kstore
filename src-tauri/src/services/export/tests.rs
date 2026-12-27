@@ -18,7 +18,7 @@ struct Fixture {
 impl Fixture {
     fn new(title: &str) -> Self {
         let dir = tempfile::tempdir().unwrap();
-        let library = dir.path().join("BookStore");
+        let library = dir.path().join("BokStorage");
         std::fs::create_dir_all(&library).unwrap();
         std::fs::create_dir_all(dir.path().join("ra")).unwrap();
         let mut lib = Library::create_for_test(&library);

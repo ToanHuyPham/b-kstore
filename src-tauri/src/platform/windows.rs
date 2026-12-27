@@ -181,15 +181,22 @@ fn transparency_enabled() -> bool {
         .unwrap_or(true)
 }
 
-/// `%APPDATA%\BookStore`
+/// `%APPDATA%\BokStorage`
 struct AppData;
 
 impl ConfigDir for AppData {
     fn config_dir(&self) -> std::io::Result<PathBuf> {
         let appdata = std::env::var_os("APPDATA")
             .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "không có biến APPDATA"))?;
-        Ok(PathBuf::from(appdata).join("BookStore"))
+        Ok(config_in(Path::new(&appdata)))
     }
+}
+
+/// Trước ticket 34 app tên là BookStore: lần mở đầu sau khi đổi tên thì chuyển cả thư mục cũ sang. Chưa chuyển được thì
+/// dùng tiếp thư mục cũ, để app không quên Thư viện nằm ở đâu.
+fn config_in(appdata: &Path) -> PathBuf {
+    let (new, old) = (appdata.join("BokStorage"), appdata.join("BookStore"));
+    if new.exists() || !old.join("config.json").is_file() || std::fs::rename(&old, &new).is_ok() { new } else { old }
 }
 
 /// File `library.lock` mở riêng: khi còn mở thì không ai khác mở được, kể cả tài khoản Windows khác.
@@ -253,11 +260,33 @@ mod tests {
     use super::*;
 
     #[test]
+    fn doi_ten_app_thi_mang_theo_cai_dat_cu() {
+        let dir = tempfile::tempdir().unwrap();
+        let (old, new) = (dir.path().join("BookStore"), dir.path().join("BokStorage"));
+        assert_eq!(config_in(dir.path()), new);
+        // Thư mục trùng tên mà không phải của app thì để yên.
+        std::fs::create_dir(&old).unwrap();
+        assert_eq!(config_in(dir.path()), new);
+        assert!(old.exists() && !new.exists());
+        for name in ["config.json", "window.json"] {
+            std::fs::write(old.join(name), name).unwrap();
+        }
+        // Đang có chương trình giữ một file thì chưa chuyển được: dùng tiếp chỗ cũ.
+        let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(old.join("window.json")).unwrap();
+        assert_eq!(config_in(dir.path()), old);
+        drop(held);
+        assert_eq!(config_in(dir.path()), new);
+        assert!(!old.exists());
+        assert_eq!(std::fs::read_to_string(new.join("config.json")).unwrap(), "config.json");
+        assert_eq!(config_in(dir.path()), new);
+    }
+
+    #[test]
     fn cho_trong_tren_o_dia_doc_duoc_ca_khi_thu_muc_chua_co() {
         let dir = tempfile::tempdir().unwrap();
         let free = Volume.free_bytes(dir.path()).unwrap();
         assert!(free > 0);
-        let later = Volume.free_bytes(&dir.path().join("chua-co/BookStore")).unwrap();
+        let later = Volume.free_bytes(&dir.path().join("chua-co/BokStorage")).unwrap();
         // Hai lần đọc cách nhau rất ngắn, chỗ trống chỉ lệch chút ít.
         assert!(later.abs_diff(free) < 1 << 30);
     }

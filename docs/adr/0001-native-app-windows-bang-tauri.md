@@ -1,6 +1,6 @@
 # Native app Windows bằng Tauri
 
-BookStore là app `.exe` cho một người trên một máy Windows, viết bằng Tauri: Rust lo file, database và tìm kiếm, giao diện là HTML/CSS/TypeScript chạy trong WebView2. Lý do chính là app phải hiển thị đẹp PDF, Word, Markdown, HTML và ảnh, việc mà WebView2 làm sẵn phần lớn.
+BokStorage là app `.exe` cho một người trên một máy Windows, viết bằng Tauri: Rust lo file, database và tìm kiếm, giao diện là HTML/CSS/TypeScript chạy trong WebView2. Lý do chính là app phải hiển thị đẹp PDF, Word, Markdown, HTML và ảnh, việc mà WebView2 làm sẵn phần lớn.
 
 ## Phương án đã bỏ
 

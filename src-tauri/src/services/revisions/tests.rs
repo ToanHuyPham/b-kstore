@@ -21,7 +21,7 @@ struct Fixture {
 impl Fixture {
     fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
-        let library = dir.path().join("BookStore");
+        let library = dir.path().join("BokStorage");
         std::fs::create_dir_all(&library).unwrap();
         let mut lib = Library::create_for_test(&library);
         let book = lib.create_book("r1", &BookInput { title: "Học Docker".into(), ..Default::default() }).unwrap();
@@ -150,7 +150,7 @@ fn giong_het_ban_dang_dung_thi_bao_va_khong_doi_gi() {
 fn file_goc_hong_thi_thay_bang_dung_file_do_la_lay_lai_duoc() {
     let mut f = Fixture::new();
     let id = f.add("a.md", V1.as_bytes());
-    let library = f.dir.path().join("BookStore");
+    let library = f.dir.path().join("BokStorage");
     let hash = files::sha256_hex(V1.as_bytes());
     let original = files::original_path(&library, &hash);
     // Mất hẳn, rồi còn đó mà sai nội dung.
@@ -171,7 +171,7 @@ fn file_goc_hong_thi_thay_bang_dung_file_do_la_lay_lai_duoc() {
 fn them_lai_file_dang_co_ban_hong_thi_lay_ban_tot() {
     let mut f = Fixture::new();
     f.add("a.md", V1.as_bytes());
-    let library = f.dir.path().join("BookStore");
+    let library = f.dir.path().join("BokStorage");
     let hash = files::sha256_hex(V1.as_bytes());
     files::remove_original(&library, &hash).unwrap();
     std::fs::write(files::original_path(&library, &hash), "hong").unwrap();

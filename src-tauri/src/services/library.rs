@@ -203,7 +203,7 @@ impl LibrarySession {
     }
 
     fn suggested_path(&self) -> Option<PathBuf> {
-        self.around.home_dir.as_ref().map(|home| home.join("BookStore"))
+        self.around.home_dir.as_ref().map(|home| home.join("BokStorage"))
     }
 
     /// Kiểm thư mục định đặt Thư viện mới. Không tạo gì.
@@ -433,7 +433,7 @@ mod tests {
     fn chua_co_thu_vien_thi_bat_dau_voi_duong_dan_goi_y_trong_thu_muc_nguoi_dung() {
         let m = Machine::new();
         match m.start_app().state() {
-            Ok(AppState::Start { suggested_path }) => assert_eq!(suggested_path, Some(m.path("home/BookStore"))),
+            Ok(AppState::Start { suggested_path }) => assert_eq!(suggested_path, Some(m.path("home/BokStorage"))),
             other => panic!("cần Start, nhận {other:?}"),
         }
     }
@@ -450,7 +450,7 @@ mod tests {
     #[test]
     fn tao_xong_thi_vao_man_hinh_chinh_va_lan_sau_tu_mo_lai() {
         let m = Machine::new();
-        let path = m.path("home/Sách/BookStore");
+        let path = m.path("home/Sách/BokStorage");
 
         let mut app = m.start_app();
         assert_home(app.create(&path), &path);
@@ -474,7 +474,7 @@ mod tests {
 
     /// Thư viện đã tạo xong, app đã tắt.
     fn closed_library(m: &Machine) -> PathBuf {
-        let path = m.path("home/BookStore");
+        let path = m.path("home/BokStorage");
         m.start_app().create(&path).unwrap();
         path
     }
@@ -485,7 +485,7 @@ mod tests {
     fn thu_muc_trong_hoac_chua_co_thi_tao_duoc_va_kiem_khong_de_lai_gi() {
         let m = Machine::new();
         std::fs::create_dir(m.path("trong")).unwrap();
-        for dir in ["trong", "home/chua-co/BookStore"] {
+        for dir in ["trong", "home/chua-co/BokStorage"] {
             let check = m.start_app().check_path(&m.path(dir));
             assert!(check.error.is_none(), "{dir}: {:?}", check.error);
             assert!(!check.onedrive, "{dir}");
@@ -514,7 +514,7 @@ mod tests {
         let m = Machine::new();
         // Chỗ này không bao giờ thành thư mục được, vì cha của nó là một file.
         std::fs::write(m.path("home/file.txt"), b"").unwrap();
-        for path in [m.path("home/file.txt/BookStore"), m.path("home/file.txt")] {
+        for path in [m.path("home/file.txt/BokStorage"), m.path("home/file.txt")] {
             let mut app = m.start_app();
             assert!(matches!(app.check_path(&path).error, Some(Error::DirNotWritable(p)) if p == path));
             assert!(matches!(app.create(&path), Err(Error::DirNotWritable(p)) if p == path));
@@ -526,7 +526,7 @@ mod tests {
         let m = Machine::new();
         // Chưa ghi được config.json: chỗ của thư mục cấu hình đang là một file.
         std::fs::write(m.path("config"), b"").unwrap();
-        let path = m.path("home/BookStore");
+        let path = m.path("home/BokStorage");
         let mut app = m.start_app();
         assert!(matches!(app.create(&path), Err(Error::Io { .. })));
 
@@ -538,14 +538,14 @@ mod tests {
     fn trong_onedrive_thi_canh_bao_nhung_van_tao_duoc() {
         let m = Machine::new();
         let mut app = m.start_app();
-        for dir in ["OneDrive", "OneDrive/Tai lieu/BookStore", "home/../OneDrive/BookStore"] {
+        for dir in ["OneDrive", "OneDrive/Tai lieu/BokStorage", "home/../OneDrive/BokStorage"] {
             let check = app.check_path(&m.path(dir));
             assert!(check.onedrive, "{dir}");
             assert!(check.error.is_none(), "{dir}: {:?}", check.error);
         }
-        assert!(!app.check_path(&m.path("OneDrive khac/BookStore")).onedrive, "chỉ giống tên ở phần đầu");
+        assert!(!app.check_path(&m.path("OneDrive khac/BokStorage")).onedrive, "chỉ giống tên ở phần đầu");
 
-        let path = m.path("OneDrive/BookStore");
+        let path = m.path("OneDrive/BokStorage");
         assert_home(app.create(&path), &path);
     }
 
@@ -554,7 +554,7 @@ mod tests {
     #[test]
     fn dong_app_thi_moi_du_lieu_nam_gon_trong_library_db() {
         let m = Machine::new();
-        let path = m.path("home/BookStore");
+        let path = m.path("home/BokStorage");
         let mut app = m.start_app();
         app.create(&path).unwrap();
         app.close();
@@ -595,7 +595,7 @@ mod tests {
             Ok(AppState::LibraryError { suggested_path: Some(p), .. }) => p,
             other => panic!("cần LibraryError có đường dẫn gợi ý, nhận {other:?}"),
         };
-        assert_eq!(new, m.path("home/BookStore"));
+        assert_eq!(new, m.path("home/BokStorage"));
         assert_home(app.create(&new), &new);
         drop(app);
         assert_home(m.start_app().state(), &new);

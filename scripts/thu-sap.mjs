@@ -1,9 +1,9 @@
 /**
  * Kiểm app thật khi WebView2 sập, trong thư mục tạm: trang sập thì tự nạp lại; đồ họa sập thì app tự mở lại một lần,
  * từ đó để đồ họa ở tiến trình riêng, và sập nữa thì tự hồi phục.
- * Cửa sổ app có hiện lên. Đóng BookStore và đừng chạy khi đang chơi game.
+ * Cửa sổ app có hiện lên. Đóng BokStorage và đừng chạy khi đang chơi game.
  *
- *   node scripts/thu-sap.mjs <bookstore.exe>
+ *   node scripts/thu-sap.mjs <bokstorage.exe>
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -12,7 +12,7 @@ import { attach, check, finish, library, memory, open, sleep, temp } from './app
 
 const atHome = () => document.querySelector('h1')?.textContent === 'Thư viện';
 const pids = () =>
-  [...execFileSync('tasklist', ['/FI', 'IMAGENAME eq bookstore.exe', '/FO', 'CSV', '/NH'], { encoding: 'utf8' }).matchAll(/"bookstore\.exe","(\d+)"/gi)].map((m) => Number(m[1]));
+  [...execFileSync('tasklist', ['/FI', 'IMAGENAME eq bokstorage.exe', '/FO', 'CSV', '/NH'], { encoding: 'utf8' }).matchAll(/"bokstorage\.exe","(\d+)"/gi)].map((m) => Number(m[1]));
 
 let w;
 let again;
@@ -34,7 +34,7 @@ try {
   await sleep(4000);
   [again] = pids();
   check('đồ họa sập thì app tự mở lại', again !== undefined && again !== w.app.pid, pids());
-  check('nhớ là phải để đồ họa riêng', existsSync(join(temp, 'BookStore', 'gpu-rieng')));
+  check('nhớ là phải để đồ họa riêng', existsSync(join(temp, 'BokStorage', 'gpu-rieng')));
   page = await attach();
   await page.until('màn hình chính sau khi mở lại', atHome);
   check('mở lại đúng Thư viện, đồ họa ở tiến trình riêng', memory(again).mb['gpu-process'] > 0, memory(again).mb);

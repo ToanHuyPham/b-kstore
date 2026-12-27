@@ -34,7 +34,7 @@ const DB_FILE: &str = "library.db";
 /// Lần nâng sau chép đè lên, nên chỉ có một bản.
 const COPY_BEFORE_UPGRADE: &str = "library-before-upgrade.db";
 
-/// Ghi vào header của `library.db` để nhận ra database của BookStore ("BKST").
+/// Ghi vào header của `library.db` để nhận ra database của BokStorage ("BKST").
 const APPLICATION_ID: i32 = 0x424B_5354;
 
 /// Mỗi phần tử đưa database lên một bản. `user_version` của SQLite là số migration đã chạy.
@@ -60,7 +60,7 @@ const MIGRATIONS: &[&str] = &[
 pub enum StoreError {
     #[error("database hỏng: {0}")]
     Damaged(String),
-    #[error("không phải database của BookStore")]
+    #[error("không phải database của BokStorage")]
     Foreign,
     #[error("database ở bản {0}, mới hơn app")]
     Newer(i64),

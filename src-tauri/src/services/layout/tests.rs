@@ -43,7 +43,7 @@ struct Fixture {
 impl Fixture {
     fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("BookStore");
+        let path = dir.path().join("BokStorage");
         std::fs::create_dir(&path).unwrap();
         let mut lib = Library::create_for_test(&path);
         let book = lib.create_book("r1", &BookInput { title: "Học Docker".into(), ..Default::default() }).unwrap();

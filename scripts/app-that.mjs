@@ -1,7 +1,7 @@
 /**
- * Mở app thật (bookstore.exe, WebView2, Rust, SQLite) qua cổng debug của WebView2, cho thu-app-that, thu-sua-office-that, thu-sap và do-ram.
+ * Mở app thật (bokstorage.exe, WebView2, Rust, SQLite) qua cổng debug của WebView2, cho thu-app-that, thu-sua-office-that, thu-sap và do-ram.
  * Cấu hình, dữ liệu WebView2 và Thư viện đều nằm ở thư mục tạm, không đụng tới Thư viện thật.
- * Tham số đầu của script là đường dẫn tới bookstore.exe.
+ * Tham số đầu của script là đường dẫn tới bokstorage.exe.
  */
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
@@ -9,14 +9,14 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const EXE = resolve(process.argv[2] ?? '');
-if (!process.argv[2] || !existsSync(EXE)) throw new Error('Thiếu đường dẫn tới bookstore.exe');
+if (!process.argv[2] || !existsSync(EXE)) throw new Error('Thiếu đường dẫn tới bokstorage.exe');
 const running = execFileSync('tasklist', { encoding: 'utf8' });
-if (/^bookstore\.exe/im.test(running)) throw new Error('BookStore đang mở. Hãy đóng app rồi chạy lại.');
+if (/^bokstorage\.exe/im.test(running)) throw new Error('BokStorage đang mở. Hãy đóng app rồi chạy lại.');
 if (/League of Legends/i.test(running)) throw new Error('Đang chơi game. Để lúc khác.');
 
 const PORT = 9333;
 /** Thư mục tạm của lần chạy này: cấu hình, dữ liệu WebView2, Thư viện và file mẫu. */
-export const temp = mkdtempSync(join(tmpdir(), 'bookstore-that-'));
+export const temp = mkdtempSync(join(tmpdir(), 'bokstorage-that-'));
 export const library = join(temp, 'thu-vien');
 export const files = join(temp, 'file');
 mkdirSync(files);
@@ -111,7 +111,7 @@ export async function attach() {
   return { send, js, invoke, until, crashGpu, problems };
 }
 
-/** Bộ nhớ riêng của bookstore.exe và mọi tiến trình WebView2 con, theo MB. Đúng cột Memory của Task Manager. */
+/** Bộ nhớ riêng của bokstorage.exe và mọi tiến trình WebView2 con, theo MB. Đúng cột Memory của Task Manager. */
 export function memory(pid) {
   const ask = (query) =>
     JSON.parse(
@@ -121,7 +121,7 @@ export function memory(pid) {
       }),
     );
   const tree = ask(
-    "Get-CimInstance Win32_Process -Filter \"Name='bookstore.exe' OR Name='msedgewebview2.exe'\" | Select-Object ProcessId, ParentProcessId, CommandLine",
+    "Get-CimInstance Win32_Process -Filter \"Name='bokstorage.exe' OR Name='msedgewebview2.exe'\" | Select-Object ProcessId, ParentProcessId, CommandLine",
   );
   const perf = ask('Get-CimInstance Win32_PerfRawData_PerfProc_Process | Select-Object IDProcess, WorkingSetPrivate');
   const ids = new Set([pid]);

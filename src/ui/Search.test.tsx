@@ -27,7 +27,7 @@ function fakeRust() {
     sections: [{ id: 10, title: 'Cơ bản', documents: items }, { id: 11, title: 'Nâng cao', documents: [] }],
   };
   const handlers: Record<string, (a: Args) => unknown> = {
-    app_state: () => ({ screen: 'home', library_path: 'C:\\BookStore' }),
+    app_state: () => ({ screen: 'home', library_path: 'C:\\BokStorage' }),
     window_backdrop: () => 'mica',
     home_get: () => ({ drafts: [], continue_reading: null }),
     backup_status: () => NO_WARNING,

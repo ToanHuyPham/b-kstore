@@ -126,7 +126,7 @@ function fakeRust() {
     })),
   });
   const handlers: Record<string, (a: Args) => unknown> = {
-    app_state: () => ({ screen: 'home', library_path: 'C:\\BookStore' }),
+    app_state: () => ({ screen: 'home', library_path: 'C:\\BokStorage' }),
     window_backdrop: () => 'mica',
     home_get: () => ({
       drafts: [],
@@ -950,8 +950,8 @@ describe('Đọc', () => {
       await emit('saved');
       await vi.waitFor(() => expect(calls('import_commit')).toHaveLength(1));
       expect(calls('document_open')).toHaveLength(0);
-      await emit('closed', 'D:\\BookStore\\drafts\\o1');
-      expect(screen.getByRole('alert').textContent).toContain('File đó nằm ở D:\\BookStore\\drafts\\o1.');
+      await emit('closed', 'D:\\BokStorage\\drafts\\o1');
+      expect(screen.getByRole('alert').textContent).toContain('File đó nằm ở D:\\BokStorage\\drafts\\o1.');
     });
   });
 

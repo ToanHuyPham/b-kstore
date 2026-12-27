@@ -46,7 +46,7 @@ export function App() {
       <nav className="side" aria-label="Thư viện">
         <div className="brand">
           <img className="logo" src={logo} alt="" />
-          BookStore
+          BokStorage
         </div>
         <div className="side-list" />
         <div className="side-foot">

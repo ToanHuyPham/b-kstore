@@ -44,7 +44,7 @@ const MISSING = line({ status: 'failed', error_code: 'BACKUP_FOLDER_MISSING' });
 const snapshot = (day: number, x: Partial<Snapshot> = {}): Snapshot => ({
   path: `E:\\Backup\\${day}`,
   created_at: `2026-12-${day}T08:31:00`,
-  library_path: 'C:\\BookStore',
+  library_path: 'C:\\BokStorage',
   book_count: 3,
   document_count: 12,
   size_bytes: 5 * 1024 ** 2,
@@ -60,7 +60,7 @@ const settle = () => act(async () => {});
 function rust(status: Partial<BackupStatus>, more: Record<string, (a: Args) => unknown> = {}) {
   const st = { status: { ...NO_WARNING, ...status } };
   const handlers: Record<string, (a: Args) => unknown> = {
-    app_state: () => ({ screen: 'home', library_path: 'C:\\BookStore' }),
+    app_state: () => ({ screen: 'home', library_path: 'C:\\BokStorage' }),
     window_backdrop: () => 'solid',
     home_get: () => ({ continue_reading: null, drafts: [] }),
     settings_get: () => ({ books_sort: 'recent', theme: 'system', font_size: 18, pdf_zoom: 'fit-page', play_rate: 1 }),
@@ -176,7 +176,7 @@ describe('Backup trong Cài đặt (US-33)', () => {
   });
 
   it('chọn thư mục nằm trong Thư viện thì báo, không backup; bấm Hủy thì không làm gì', async () => {
-    const { handlers } = rust({}, { folder_pick: () => 'C:\\BookStore\\b' });
+    const { handlers } = rust({}, { folder_pick: () => 'C:\\BokStorage\\b' });
     handlers.settings_update = reject('BACKUP_FOLDER_INVALID', 'Thư mục backup không được nằm trong Thư viện.');
     await open();
     await click('Đổi thư mục');
@@ -191,7 +191,7 @@ describe('Backup trong Cài đặt (US-33)', () => {
 });
 
 describe('Khôi phục từ backup (US-35)', () => {
-  const START = { screen: 'start', suggested_path: 'C:\\Users\\u\\BookStore' };
+  const START = { screen: 'start', suggested_path: 'C:\\Users\\u\\BokStorage' };
   const NEW = { state: { screen: 'home', library_path: 'D:\\Moi' }, damaged: [], covers: [], missing_backup_folder: null };
   const dialog = async () => within(await screen.findByRole('dialog', { name: 'Khôi phục từ backup' }));
   /** `folder_pick` trả lần lượt các đường dẫn này. */

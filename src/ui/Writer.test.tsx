@@ -61,7 +61,7 @@ function fakeRust(body = '# A\n\nchữ cũ\n') {
       title: d.title, body: d.body, changed: false, saved_at: null, char_offset: 0, draft_save_seconds: 2, ...more,
     });
   const handlers: Record<string, (a: Args) => unknown> = {
-    app_state: () => ({ screen: 'home', library_path: 'C:\\BookStore' }),
+    app_state: () => ({ screen: 'home', library_path: 'C:\\BokStorage' }),
     window_backdrop: () => 'mica',
     home_get: () => ({ continue_reading: null, drafts: st.drafts }),
     backup_status: () => NO_WARNING,

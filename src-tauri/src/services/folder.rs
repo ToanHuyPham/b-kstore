@@ -185,12 +185,12 @@ mod tests {
     #[test]
     fn khong_phai_thu_muc_thi_none_va_khong_di_vao_thu_vien() {
         let dir = tempfile::tempdir().unwrap();
-        write(dir.path(), &["a.md", "BookStore/b.md"]);
+        write(dir.path(), &["a.md", "BokStorage/b.md"]);
         assert_eq!(scan(&dir.path().join("a.md"), Path::new("x")).unwrap(), None);
         assert_eq!(scan(&dir.path().join("khong-co"), Path::new("x")).unwrap(), None);
-        let plan = scan(dir.path(), &dir.path().join("BookStore")).unwrap().unwrap();
+        let plan = scan(dir.path(), &dir.path().join("BokStorage")).unwrap().unwrap();
         assert_eq!(shown(&plan), [(None, vec!["a.md".to_owned()])]);
-        assert!(scan(&dir.path().join("BookStore"), &dir.path().join("bookstore")).unwrap().unwrap().sections.is_empty());
+        assert!(scan(&dir.path().join("BokStorage"), &dir.path().join("bokstorage")).unwrap().unwrap().sections.is_empty());
     }
 
     #[test]

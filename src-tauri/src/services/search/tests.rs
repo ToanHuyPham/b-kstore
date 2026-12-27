@@ -15,7 +15,7 @@ struct Fixture {
 impl Fixture {
     fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
-        let library = dir.path().join("BookStore");
+        let library = dir.path().join("BokStorage");
         std::fs::create_dir_all(&library).unwrap();
         let mut lib = Library::create_for_test(&library);
         let book = lib.create_book("r1", &BookInput { title: "Học Docker".into(), ..Default::default() }).unwrap();
@@ -197,7 +197,7 @@ fn nang_cap_thu_vien_cu_thi_chu_da_co_cung_tim_duoc() {
     let mut f = Fixture::new();
     f.add("a.md", "Cấu hình máy chủ.
 ");
-    let library = f.dir.path().join("BookStore");
+    let library = f.dir.path().join("BokStorage");
     drop(f.lib);
     // Đưa về bản chưa có chỉ mục tìm kiếm, là bản 7.
     let old = rusqlite::Connection::open(library.join("library.db")).unwrap();

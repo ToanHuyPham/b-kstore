@@ -18,7 +18,7 @@ const app = await openApp({
       status = { ...status, last: line({}), last_ok: line({}), warn_days: null };
       window.__emit('backup:done', null);
     };
-    const snapshot = (i) => ({ path: `${deep}\\${i}`, created_at: `2026-12-${25 - i}T08:31:00`, library_path: i % 2 ? 'C:\\BookStore' : `D:\\${deep.slice(3)}`, book_count: 12, document_count: 340, size_bytes: 5e8 });
+    const snapshot = (i) => ({ path: `${deep}\\${i}`, created_at: `2026-12-${25 - i}T08:31:00`, library_path: i % 2 ? 'C:\\BokStorage' : `D:\\${deep.slice(3)}`, book_count: 12, document_count: 340, size_bytes: 5e8 });
     return {
       folder_pick: () => `D:\\${'Thu_muc_trong_cho_Thu_vien_moi_'.repeat(4)}`,
       library_check_path: () => ({ onedrive: true, error: null }),

@@ -1,8 +1,8 @@
 /**
- * Thêm cả thư mục (US-47) trên app thật, trong thư mục tạm. Cửa sổ app có hiện lên, đóng BookStore trước.
+ * Thêm cả thư mục (US-47) trên app thật, trong thư mục tạm. Cửa sổ app có hiện lên, đóng BokStorage trước.
  * Hộp chọn thư mục của Windows không bấm được bằng máy nên trả lời thay cho nó, phần còn lại đều thật.
  *
- *   node scripts/thu-thu-muc.mjs <bookstore.exe> [thư mục để lưu ảnh chụp]
+ *   node scripts/thu-thu-muc.mjs <bokstorage.exe> [thư mục để lưu ảnh chụp]
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

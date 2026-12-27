@@ -38,7 +38,7 @@ fn html(text: &str) -> Option<Converted> {
 impl Fixture {
     fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
-        let library = dir.path().join("BookStore");
+        let library = dir.path().join("BokStorage");
         std::fs::create_dir_all(&library).unwrap();
         let mut lib = Library::create_for_test(&library);
         let book = lib.create_book("r1", &BookInput { title: "Học Docker".into(), ..Default::default() }).unwrap();
@@ -46,7 +46,7 @@ impl Fixture {
     }
 
     fn library_dir(&self) -> PathBuf {
-        self.dir.path().join("BookStore")
+        self.dir.path().join("BokStorage")
     }
 
     /// Thêm một bản chép của file mẫu dưới tên `name`.

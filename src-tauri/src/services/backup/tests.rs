@@ -19,10 +19,10 @@ impl Fixture {
     /// Thư viện có một Sách trống, đã chọn thư mục backup `usb`.
     fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
-        for d in ["BookStore", "usb"] {
+        for d in ["BokStorage", "usb"] {
             std::fs::create_dir(dir.path().join(d)).unwrap();
         }
-        let mut lib = Library::create_for_test(&dir.path().join("BookStore"));
+        let mut lib = Library::create_for_test(&dir.path().join("BokStorage"));
         let b = lib.create_book("r", &BookInput { title: "Học Docker".into(), ..Default::default() }).unwrap();
         let mut f = Fixture { dir, lib, first: b.sections[0].id };
         f.choose(&f.usb()).unwrap();
@@ -73,7 +73,7 @@ impl Fixture {
     }
 
     fn reopen(&mut self, disk: Arc<dyn DiskSpace>) {
-        let path = self.path("BookStore");
+        let path = self.path("BokStorage");
         // Đóng trước khi mở lại: tạm trỏ sang một Thư viện khác.
         let spare = tempfile::tempdir().unwrap();
         self.lib = Library::create_for_test(spare.path());
@@ -115,10 +115,10 @@ fn library_files(dir: &Path) -> Vec<(String, String)> {
 #[test]
 fn chon_thu_muc_backup_nam_trong_thu_vien_thi_tu_choi() {
     let mut f = Fixture::new();
-    let inside = f.path("BookStore").join("backup");
+    let inside = f.path("BokStorage").join("backup");
     std::fs::create_dir(&inside).unwrap();
     assert!(matches!(f.choose(&inside), Err(Error::BackupFolderInvalid(_))));
-    assert!(matches!(f.choose(&f.path("BookStore")), Err(Error::BackupFolderInvalid(_))));
+    assert!(matches!(f.choose(&f.path("BokStorage")), Err(Error::BackupFolderInvalid(_))));
     assert!(matches!(f.choose(&f.path("khong-co")), Err(Error::BackupFolderMissing(_))));
     assert_eq!(f.lib.settings().unwrap().backup_folder, Some(f.usb()), "vẫn giữ thư mục cũ");
     // Cùng ổ thì chỉ cảnh báo, vẫn dùng được.

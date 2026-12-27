@@ -158,7 +158,7 @@ const MAIN: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
 /// Cửa sổ của bản chép do lần chạy test này tạo ra, kể cả đang ẩn.
 fn copy_windows(app: OfficeApp) -> Vec<process::Window> {
-    let ours = format!("bookstore-{}-", std::process::id());
+    let ours = format!("bokstorage-{}-", std::process::id());
     process::windows_of_class(window_class(app)).into_iter().filter(|w| w.title.contains(&ours)).collect()
 }
 

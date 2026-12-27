@@ -18,7 +18,7 @@ struct Fixture {
 impl Fixture {
     fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
-        let library = dir.path().join("BookStore");
+        let library = dir.path().join("BokStorage");
         std::fs::create_dir_all(&library).unwrap();
         let lib = Library::create_for_test(&library);
         let mut f = Fixture { dir, lib, book_id: 0, first: 0 };
@@ -100,7 +100,7 @@ impl Fixture {
     fn reopen(self) -> Self {
         let Fixture { dir, lib, book_id, first } = self;
         drop(lib);
-        let lib = Library::reopen_for_test(&dir.path().join("BookStore"));
+        let lib = Library::reopen_for_test(&dir.path().join("BokStorage"));
         Fixture { dir, lib, book_id, first }
     }
 }

@@ -28,7 +28,7 @@ function fakeTauri(docs) {
   });
   const near = (d) => (d ? { id: d.id, title: d.title } : null);
   const handlers = {
-    app_state: () => ({ screen: 'home', library_path: 'C:\\BookStore' }),
+    app_state: () => ({ screen: 'home', library_path: 'C:\\BokStorage' }),
     window_backdrop: () => 'solid',
     home_get: () => ({ continue_reading: null, drafts: [] }),
     backup_status: () => ({ folder: 'E:\\Backup', same_drive: false, last: null, last_ok: null, warn_days: null }),
@@ -244,7 +244,7 @@ export async function openApp({ docs, bookdoc, shots, fake }) {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const APP = `http://127.0.0.1:${server.address().port}`;
 
-  const profile = mkdtempSync(join(tmpdir(), 'bookstore-edge-'));
+  const profile = mkdtempSync(join(tmpdir(), 'bokstorage-edge-'));
   const edge = spawn(EDGE, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', `--host-resolver-rules=MAP bookdoc.localhost:80 127.0.0.1:${server.address().port}`, '--window-size=1280,820', '--disable-accelerated-2d-canvas', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   const browserUrl = await new Promise((resolve, reject) => {
     let log = '';

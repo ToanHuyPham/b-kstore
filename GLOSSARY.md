@@ -1,4 +1,4 @@
-# BookStore
+# BokStorage
 
 Thư viện cá nhân gom nhiều loại file thành từng quyển **Sách** để đọc liền mạch ngay trong app.
 

@@ -1,4 +1,4 @@
-﻿# Chuẩn bị một máy để build BookStore. Chạy một lần sau khi clone, hoặc khi đổi máy.
+﻿# Chuẩn bị một máy để build BokStorage. Chạy một lần sau khi clone, hoặc khi đổi máy.
 # Repo nằm trong OneDrive, nên phần build nặng đặt ra ngoài ở %LOCALAPPDATA%\BookStore-dev:
 #   - target/ của Rust: ghi target-dir vào .cargo/config.toml (file riêng của từng máy, không commit,
 #     vì Cargo không đọc biến môi trường trong file này).

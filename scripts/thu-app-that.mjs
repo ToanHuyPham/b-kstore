@@ -1,10 +1,10 @@
 /**
- * Kiểm app thật (bookstore.exe, WebView2, Rust, SQLite) từ đầu tới cuối, qua cổng debug của WebView2.
+ * Kiểm app thật (bokstorage.exe, WebView2, Rust, SQLite) từ đầu tới cuối, qua cổng debug của WebView2.
  * Cấu hình, dữ liệu WebView2 và Thư viện đều nằm ở thư mục tạm, không đụng tới Thư viện thật.
- * Cửa sổ app có hiện lên. Đóng BookStore và đừng chạy khi đang chơi game.
+ * Cửa sổ app có hiện lên. Đóng BokStorage và đừng chạy khi đang chơi game.
  *
  *   npm run tauri build -- --no-bundle     (cần luôn dist/ của lần build đó)
- *   node scripts/thu-app-that.mjs <bookstore.exe> [PDF lớn để đo bộ nhớ]
+ *   node scripts/thu-app-that.mjs <bokstorage.exe> [PDF lớn để đo bộ nhớ]
  *
  * PDF lớn tạo bằng scripts/tao-pdf-thu.mjs (386 Trang).
  */
@@ -572,7 +572,7 @@ try {
   await w.until('đọc được Tài liệu trong Thư viện khôi phục', () => document.querySelector('iframe')?.contentDocument?.body?.textContent.trim().length > 0);
   check('không có lỗi nào trong trang sau khi khôi phục', w.problems.length === 0, w.problems);
   check('đóng app lần cuối', await w.close());
-  const config = join(temp, 'BookStore', 'config.json');
+  const config = join(temp, 'BokStorage', 'config.json');
   check('cấu hình nằm ở thư mục tạm', existsSync(config) && readFileSync(config, 'utf8').includes('thu-vien-moi'));
 } catch (e) {
   check(e.stack, false);

@@ -1,8 +1,8 @@
 /**
  * Đọc chữ trong ảnh của PDF scan (US-50) bằng bộ đọc thật của Windows, trên app thật, trong thư mục tạm.
- * Cửa sổ app có hiện lên, đóng BookStore trước. In ra tỉ lệ từ đọc đúng, tốc độ và bộ nhớ.
+ * Cửa sổ app có hiện lên, đóng BokStorage trước. In ra tỉ lệ từ đọc đúng, tốc độ và bộ nhớ.
  *
- *   node scripts/thu-doc-chu-anh-that.mjs <bookstore.exe> [thư mục để lưu ảnh chụp]
+ *   node scripts/thu-doc-chu-anh-that.mjs <bokstorage.exe> [thư mục để lưu ảnh chụp]
  */
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';

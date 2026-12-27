@@ -6,14 +6,14 @@ import { App } from './App';
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 const invokeMock = vi.mocked(invoke);
 
-const SUGGESTED = 'C:\\Users\\u\\BookStore';
+const SUGGESTED = 'C:\\Users\\u\\BokStorage';
 const START = { screen: 'start', suggested_path: SUGGESTED };
 const OK_PATH = { onedrive: false, error: null };
 const NOT_FOUND = {
   screen: 'library_error',
-  library_path: 'E:\\BookStore',
+  library_path: 'E:\\BokStorage',
   suggested_path: SUGGESTED,
-  error: { code: 'LIBRARY_NOT_FOUND', message: 'Không tìm thấy Thư viện ở E:\\BookStore.', details: { path: 'E:\\BookStore' } },
+  error: { code: 'LIBRARY_NOT_FOUND', message: 'Không tìm thấy Thư viện ở E:\\BokStorage.', details: { path: 'E:\\BokStorage' } },
 };
 
 const button = (name: string) => screen.findByRole<HTMLButtonElement>('button', { name });
@@ -53,7 +53,7 @@ describe('App', () => {
   });
 
   it('có Thư viện thì mở màn hình chính', async () => {
-    rust({ app_state: { screen: 'home', library_path: 'C:\\Users\\u\\BookStore' }, window_backdrop: 'mica' });
+    rust({ app_state: { screen: 'home', library_path: 'C:\\Users\\u\\BokStorage' }, window_backdrop: 'mica' });
     render(<App />);
     expect(await screen.findByRole('heading', { name: 'Thư viện' })).toBeTruthy();
   });
@@ -154,7 +154,7 @@ describe('App', () => {
     });
 
     it('Mở Thư viện có sẵn: chọn nhầm thư mục thì báo, chọn đúng thì vào màn hình chính', async () => {
-      const message = 'Thư mục này không có Thư viện BookStore.';
+      const message = 'Thư mục này không có Thư viện BokStorage.';
       rust({
         app_state: START,
         library_check_path: OK_PATH,
@@ -177,7 +177,7 @@ describe('App', () => {
     it('hiện câu báo của Rust và bốn nút', async () => {
       rust({ app_state: NOT_FOUND, window_backdrop: 'mica' });
       render(<App />);
-      expect((await screen.findByRole('alert')).textContent).toBe('Không tìm thấy Thư viện ở E:\\BookStore.');
+      expect((await screen.findByRole('alert')).textContent).toBe('Không tìm thấy Thư viện ở E:\\BokStorage.');
       expect(await button('Thử lại')).toBeTruthy();
       expect(await button('Chọn thư mục khác')).toBeTruthy();
       expect(await button('Khôi phục từ backup')).toBeTruthy();
@@ -197,13 +197,13 @@ describe('App', () => {
       rust({ app_state: NOT_FOUND, window_backdrop: 'mica' });
       render(<App />);
       await button('Thử lại');
-      rust({ app_state: { screen: 'home', library_path: 'E:\\BookStore' } });
+      rust({ app_state: { screen: 'home', library_path: 'E:\\BokStorage' } });
       await click('Thử lại');
       expect(await screen.findByRole('heading', { name: 'Thư viện' })).toBeTruthy();
     });
 
     it('chọn thư mục khác mà không phải Thư viện thì hiện lý do mới, vẫn còn các nút', async () => {
-      const message = 'Thư mục này không có Thư viện BookStore.';
+      const message = 'Thư mục này không có Thư viện BokStorage.';
       rust({
         app_state: NOT_FOUND,
         folder_pick: 'D:\\Tai',
@@ -219,8 +219,8 @@ describe('App', () => {
     it('chọn đúng thư mục mới thì vào màn hình chính', async () => {
       rust({
         app_state: NOT_FOUND,
-        folder_pick: 'F:\\BookStore',
-        library_open: { screen: 'home', library_path: 'F:\\BookStore' },
+        folder_pick: 'F:\\BokStorage',
+        library_open: { screen: 'home', library_path: 'F:\\BokStorage' },
         window_backdrop: 'mica',
       });
       render(<App />);
