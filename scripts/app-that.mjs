@@ -1,20 +1,23 @@
 /**
- * Mở app thật (bokstorage.exe, WebView2, Rust, SQLite) qua cổng debug của WebView2, cho thu-app-that, thu-sua-office-that, thu-sap và do-ram.
+ * Mở app thật (bokstorage.exe, WebView2, Rust, SQLite) qua cổng debug của WebView2, trên Linux thì qua `app-that-linux.mjs`, cho thu-app-that, thu-sua-office-that, thu-sap và do-ram.
  * Cấu hình, dữ liệu WebView2 và Thư viện đều nằm ở thư mục tạm, không đụng tới Thư viện thật.
  * Tham số đầu của script là đường dẫn tới bokstorage.exe.
  */
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 const EXE = resolve(process.argv[2] ?? '');
 if (!process.argv[2] || !existsSync(EXE)) throw new Error('Thiếu đường dẫn tới bokstorage.exe');
-const running = execFileSync('tasklist', { encoding: 'utf8' });
+const LINUX = process.platform === 'linux';
+const running = LINUX ? '' : execFileSync('tasklist', { encoding: 'utf8' });
 if (/^bokstorage\.exe/im.test(running)) throw new Error('BokStorage đang mở. Hãy đóng app rồi chạy lại.');
 if (/League of Legends/i.test(running)) throw new Error('Đang chơi game. Để lúc khác.');
 
 const PORT = 9333;
+/** Gốc của `bookdoc://`, mỗi hệ điều hành viết một kiểu. */
+export const BOOKDOC = LINUX ? 'bookdoc://localhost/' : 'http://bookdoc.localhost/';
 /** Thư mục tạm của lần chạy này: cấu hình, dữ liệu WebView2, Thư viện và file mẫu. */
 export const temp = mkdtempSync(join(tmpdir(), 'bokstorage-that-'));
 export const library = join(temp, 'thu-vien');
@@ -30,6 +33,7 @@ export const check = (name, ok, detail = '') => {
 
 /** Mở app, nối vào cửa sổ chính. `flags` là cờ WebView2 muốn thử thêm. */
 export async function open(flags = '') {
+  if (LINUX) return (await import('./app-that-linux.mjs')).open(EXE, temp);
   const app = spawn(EXE, {
     env: {
       ...process.env,
@@ -166,8 +170,8 @@ export async function addWord(w, sectionId, path) {
   if (item?.state !== 'ready') return { error: begin.error ?? item?.error ?? item };
   const worker = readdirSync(join(import.meta.dirname, '../dist/assets')).find((f) => /^word\.worker-.*\.js$/.test(f));
   const converted = await w.js(
-    async (id, file) => {
-      const bytes = await (await fetch(`http://bookdoc.localhost/import/${id}`)).arrayBuffer();
+    async (url, file) => {
+      const bytes = await (await fetch(url)).arrayBuffer();
       const worker = new Worker(`/assets/${file}`, { type: 'module' });
       const reply = await new Promise((r) => {
         worker.onmessage = (e) => r(e.data);
@@ -177,7 +181,7 @@ export async function addWord(w, sectionId, path) {
       worker.terminate();
       return reply;
     },
-    item.item_id,
+    `${BOOKDOC}import/${item.item_id}`,
     worker,
   );
   if (converted.error) return converted;
@@ -198,6 +202,8 @@ export const openDoc = async (w, title) => {
 
 /** Tắt app nếu còn, dọn thư mục tạm, in kết quả rồi thoát. */
 export async function finish(w) {
+  // Có chỗ sai trên Linux thì chụp lại màn hình lúc đó, đặt theo biến ANH_LOI.
+  if (failed && process.env.ANH_LOI && w?.shot) await w.shot().then((png) => writeFileSync(process.env.ANH_LOI, png), () => {});
   if (w?.app.exitCode === null) w.app.kill();
   await sleep(1500); // WebView2 nhả file
   try {

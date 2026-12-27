@@ -152,10 +152,10 @@ impl Library {
     }
 }
 
-/// File Office tự tạo cạnh file đang mở: file ghi tên người mở, bản tạm lúc lưu.
+/// File Office hay LibreOffice tự tạo cạnh file đang mở: file ghi tên người mở, bản tạm lúc lưu.
 fn is_office_temp(name: &str) -> bool {
     let lower = name.to_lowercase();
-    name.starts_with('~') || lower.ends_with(".tmp") || lower.ends_with(".asd") || lower.ends_with(".wbk")
+    name.starts_with('~') || name.starts_with(".~lock.") || lower.ends_with(".tmp") || lower.ends_with(".asd") || lower.ends_with(".wbk")
 }
 
 /// Thư mục trong `drafts/` không của lần sửa nào nhưng còn file người dùng lưu thành tên khác.

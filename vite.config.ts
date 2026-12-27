@@ -16,7 +16,8 @@ function pdfjsFiles(): Plugin {
       for (const dir of ['cmaps', 'standard_fonts', 'wasm', 'iccs']) {
         for (const file of readdirSync(join(from, dir))) {
           // quickjs chỉ để chạy script trong PDF, app không cho chạy. Font chuẩn thì Windows có sẵn, trừ Symbol và Dingbats.
-          if (/quickjs/i.test(file) || /^(Liberation|Foxit(?!Symbol|Dingbats))/.test(file)) continue;
+          // Linux thì mỗi máy một bộ font, nên mang theo đủ.
+          if (/quickjs/i.test(file) || (process.platform === 'win32' && /^(Liberation|Foxit(?!Symbol|Dingbats))/.test(file))) continue;
           this.emitFile({ type: 'asset', fileName: `pdfjs/${dir}/${file}`, source: readFileSync(join(from, dir, file)) });
         }
       }
@@ -41,8 +42,8 @@ export default defineConfig({
   },
   build: {
     target: 'es2022',
-    // light-dark() giữ nguyên trong CSS: WebView2 có sẵn từ bản 123.
-    cssTarget: 'chrome123',
+    // light-dark() giữ nguyên trong CSS: WebView2 có sẵn từ bản 123, WebKitGTK từ bản 2.44 (Safari 17.5).
+    cssTarget: ['chrome123', 'safari17.5'],
     // Không nhét font hay ảnh vào CSS dạng data:, vì CSP chỉ cho nạp từ chính app ('self').
     assetsInlineLimit: 0,
   },

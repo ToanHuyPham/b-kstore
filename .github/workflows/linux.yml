@@ -1,0 +1,108 @@
+# Build và kiểm bản Linux. Máy của chủ sản phẩm chạy Windows, nên bản Linux chỉ build và thử ở đây.
+name: Linux
+
+on:
+  push:
+    branches: [linux]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+  THU_VIEN_BUILD: >-
+    libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libssl-dev patchelf build-essential file xdg-utils
+    gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-libav
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: test-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: test-${{ hashFiles('src-tauri/Cargo.lock') }}-
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y $THU_VIEN_BUILD libreoffice-writer libreoffice-calc libreoffice-impress tesseract-ocr tesseract-ocr-vie
+          rustup update stable && rustup default stable && rustup component add clippy
+      - run: npm ci
+      - run: node scripts/ci-chay.mjs typecheck npm run build
+      - run: node scripts/ci-chay.mjs vitest npm test
+      - run: node ../scripts/ci-chay.mjs clippy cargo clippy --all-targets -- -D warnings
+        working-directory: src-tauri
+      - run: node ../scripts/ci-chay.mjs cargo-test cargo test
+        if: success() || failure()
+        working-directory: src-tauri
+      - run: node ../scripts/ci-chay.mjs libreoffice cargo test office -- --ignored --nocapture --test-threads=1
+        if: success() || failure()
+        working-directory: src-tauri
+
+  build:
+    name: Bộ cài
+    # Bản cũ nhất còn có WebKitGTK 4.1, để bộ cài chạy được trên nhiều máy.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            src-tauri/target
+          key: build-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: build-${{ hashFiles('src-tauri/Cargo.lock') }}-
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y $THU_VIEN_BUILD
+          rustup update stable && rustup default stable
+      - run: npm ci
+      - run: node scripts/ci-chay.mjs build npm run tauri build
+        env:
+          # Máy chạy CI không có FUSE.
+          APPIMAGE_EXTRACT_AND_RUN: 1
+      - run: |
+          mkdir -p ra && cp src-tauri/target/release/bundle/deb/*.deb src-tauri/target/release/bundle/appimage/*.AppImage ra/
+          ls -l ra && (cd ra && sha256sum *)
+          echo "::notice title=Bộ cài::$(ls -l ra | awk 'NR>1 {print $5, $9}' | tr '\n' ' ')"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bo-cai
+          path: |
+            ra
+            dist
+
+  app:
+    name: App thật
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v4
+        with: { name: bo-cai }
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y ./ra/*.deb
+          sudo apt-get install -y webkit2gtk-driver xvfb openbox wmctrl dbus-x11 imagemagick libreoffice-writer libreoffice-calc libreoffice-impress
+          dpkg -s bok-storage | grep -E '^(Package|Version|Depends|Recommends)' || dpkg -l | grep -i bok
+      - run: node scripts/ci-chay.mjs app-that xvfb-run -a -s "-screen 0 1400x900x24" dbus-run-session -- sh -c 'openbox & sleep 1; node scripts/thu-app-that.mjs /usr/bin/bokstorage'
+        env:
+          ANH_LOI: /tmp/anh-loi.png

@@ -1,5 +1,5 @@
-//! Chỗ chỉ Windows mới có. Mỗi việc là một trait, bản đầu chỉ có phần cài cho Windows.
-//! Ngoài thư mục này không dùng `#[cfg(windows)]` và không gọi API của Windows. Xem docs/adr/0003.
+//! Chỗ mỗi hệ điều hành làm một cách. Mỗi việc là một trait, có phần cài cho Windows và cho Linux.
+//! Ngoài thư mục này không dùng `#[cfg(windows)]` và không gọi API riêng của hệ điều hành nào. Xem docs/adr/0003.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -177,6 +177,8 @@ pub trait LinkOpener: Send + Sync {
 pub trait DiskSpace: Send + Sync {
     /// Số byte còn trống mà tài khoản này dùng được trên ổ đĩa chứa `path`.
     fn free_bytes(&self, path: &Path) -> std::io::Result<u64>;
+    /// Hai đường dẫn nằm trên cùng một ổ. Đường dẫn chưa có thì tính theo thư mục cha gần nhất. Không biết thì trả `false`.
+    fn same_drive(&self, a: &Path, b: &Path) -> bool;
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -232,11 +234,21 @@ pub struct Platform {
 
 #[cfg(windows)]
 mod windows;
-
 #[cfg(windows)]
+use windows as system;
+
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+use linux as system;
+
+#[cfg(not(any(windows, target_os = "linux")))]
+compile_error!("Chỉ có phần cài cho Windows và Linux. Thêm macOS thì viết thêm trong platform/.");
+
+/// Phần cài của hệ điều hành đang chạy. Gọi một lần, ngay đầu chương trình.
 pub fn current() -> Platform {
-    windows::platform()
+    system::platform()
 }
 
-#[cfg(not(windows))]
-compile_error!("Bản đầu chỉ có phần cài cho Windows. Thêm macOS, Linux thì viết thêm trong platform/.");
+/// Chữ trong câu báo mà mỗi hệ điều hành một khác: tên app Office, tên hệ điều hành, cách sửa khi thiếu thứ gì.
+pub use system::{NO_PRINTER, OCR_MISSING, SYSTEM, app_name};

@@ -4,11 +4,10 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import type { ApiError } from './api';
-import { importCancel, importCommit, officeTake, type OfficeApp } from './commands';
+import { importCancel, importCommit, officeTake } from './commands';
 import { convertItem } from './importer';
+import { OFFICE_NAME } from './system';
 import { onDocumentChanged } from './windowEvents';
-
-export const OFFICE_NAME: Record<OfficeApp, string> = { word: 'Word', excel: 'Excel', powerpoint: 'PowerPoint' };
 
 /** Việc lấy bản vừa lưu của một Tài liệu. `error` là lý do lần gần nhất không lấy được. */
 export type Taking = { busy: boolean; error: string | null };

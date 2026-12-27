@@ -16,7 +16,9 @@ use error::ErrorCode;
 pub use error::ApiError;
 
 use crate::files;
-use crate::platform::{Backdrop, LinkOpener, Ocr, OcrError, OfficeApp, OfficeEditor, OfficeError, OfficePdf, Platform, WindowBackdrop};
+use crate::platform::{
+    Backdrop, LinkOpener, NO_PRINTER, Ocr, OcrError, OfficeApp, OfficeEditor, OfficeError, OfficePdf, Platform, WindowBackdrop, app_name,
+};
 use crate::services::backup::BackupStatus;
 use crate::services::bookmarks::{Added, Bookmark};
 use crate::services::search::SearchPage;
@@ -714,15 +716,11 @@ impl From<Layout> for ImportLayoutDto {
         let note = match l {
             Layout::Ready | Layout::NotNeeded => None,
             Layout::NotInstalled(app) => {
-                Some(format!("Không có Đúng bố cục vì máy này không có {}.", error::app_name(app)))
+                Some(format!("Không có Đúng bố cục vì máy này không có {}.", app_name(app)))
             }
-            Layout::NoPrinter => Some(
-                "Không có Đúng bố cục: Excel cần một máy in trong Windows để tạo bản này. \
-                 Hãy bật Print Spooler hoặc thêm Microsoft Print to PDF."
-                    .into(),
-            ),
+            Layout::NoPrinter => Some(NO_PRINTER.into()),
             Layout::Failed(app) => {
-                Some(format!("Không có Đúng bố cục: {} không chuyển được file này.", error::app_name(app)))
+                Some(format!("Không có Đúng bố cục: {} không chuyển được file này.", app_name(app)))
             }
         };
         ImportLayoutDto { ready: l == Layout::Ready, note }

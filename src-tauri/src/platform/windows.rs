@@ -32,6 +32,20 @@ pub fn platform() -> Platform {
     }
 }
 
+/// Tên app Office trong câu báo.
+pub fn app_name(app: OfficeApp) -> &'static str {
+    match app {
+        OfficeApp::Word => "Word",
+        OfficeApp::Excel => "Excel",
+        OfficeApp::PowerPoint => "PowerPoint",
+    }
+}
+
+pub const SYSTEM: &str = "Windows";
+pub const OCR_MISSING: &str = "Windows trên máy này chưa có bộ đọc chữ trong ảnh. Thêm English trong Settings > Time & language > Language & region rồi thử lại.";
+pub const NO_PRINTER: &str = "Không có Đúng bố cục: Excel cần một máy in trong Windows để tạo bản này. \
+     Hãy bật Print Spooler hoặc thêm Microsoft Print to PDF.";
+
 /// Settings > Time & language > Region > Regional format. Excel hiện số và ngày theo chỗ này.
 struct ControlPanel;
 
@@ -144,6 +158,15 @@ impl DiskSpace for Volume {
         unsafe { GetDiskFreeSpaceExW(PCWSTR(wide.as_ptr()), Some(&mut free), None, None) }
             .map_err(|e| std::io::Error::from_raw_os_error(e.code().0 & 0xFFFF))?;
         Ok(free)
+    }
+
+    /// So phần ổ của đường dẫn, ví dụ `C:`.
+    fn same_drive(&self, a: &Path, b: &Path) -> bool {
+        let drive = |p: &Path| {
+            let real = crate::files::nearest_existing(p)?.canonicalize().ok()?;
+            real.components().next().map(|c| c.as_os_str().to_owned())
+        };
+        drive(a).is_some_and(|d| drive(b) == Some(d))
     }
 }
 
@@ -289,6 +312,7 @@ mod tests {
         let later = Volume.free_bytes(&dir.path().join("chua-co/BokStorage")).unwrap();
         // Hai lần đọc cách nhau rất ngắn, chỗ trống chỉ lệch chút ít.
         assert!(later.abs_diff(free) < 1 << 30);
+        assert!(Volume.same_drive(dir.path(), &dir.path().join("chua-co")));
     }
 
     #[test]

@@ -167,6 +167,10 @@ pub(super) mod test_disk {
         fn free_bytes(&self, _: &Path) -> std::io::Result<u64> {
             Ok(u64::MAX / 2)
         }
+
+        fn same_drive(&self, _: &Path, _: &Path) -> bool {
+            true
+        }
     }
 
     /// Còn đúng `0` byte.
@@ -174,6 +178,10 @@ pub(super) mod test_disk {
     impl crate::platform::DiskSpace for Free {
         fn free_bytes(&self, _: &Path) -> std::io::Result<u64> {
             Ok(self.0)
+        }
+
+        fn same_drive(&self, _: &Path, _: &Path) -> bool {
+            true
         }
     }
 }

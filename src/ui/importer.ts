@@ -9,6 +9,7 @@
 import type { ApiError } from './api';
 import { lostBookmarksText, restoredText } from './text';
 import { importLayoutUrl, importUrl } from './bookdoc';
+import { OFFICE_NAME } from './system';
 import { importBegin, importCancel, importCommit, importLayout, trashRestore, type ConvertFailure, type Converted, type DocKind, type ImportTarget } from './commands';
 
 export type RowState = 'wait' | 'run' | 'ok' | 'dup' | 'skip' | 'bad';
@@ -73,7 +74,7 @@ async function tryMedia(url: string, kind: 'audio' | 'video'): Promise<null> {
   return null;
 }
 
-const OFFICE_APP: Partial<Record<DocKind, string>> = { word: 'Word', sheet: 'Excel', slide: 'PowerPoint' };
+const OFFICE_APP: Partial<Record<DocKind, string>> = { word: OFFICE_NAME.word, sheet: OFFICE_NAME.excel, slide: OFFICE_NAME.powerpoint };
 
 /**
  * Đọc một file đã nhận để gửi kèm `import_commit`: PDF thì số Trang và chữ, Word thì HTML, âm thanh và video thì thử phát,

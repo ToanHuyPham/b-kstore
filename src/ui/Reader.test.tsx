@@ -4,6 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { App } from './App';
 import { asMarkdown } from './Highlights';
 import { NO_WARNING } from './testBackup';
+import { SYSTEM_NAME } from './system';
 import type { BookDetail, Bookmark, DocKind, Highlight, OfficeApp, OldVersion, Position, ReadStatus, Settings, SheetInfo, ViewMode } from './commands';
 import type { DocumentChanged } from './windowEvents';
 
@@ -712,7 +713,7 @@ describe('Đọc', () => {
     fireEvent.click(screen.getByRole('radio', { name: '24' }));
     await vi.waitFor(() => expect(frameProps()).toMatchObject({ theme: 'dark', fontSize: 24 }));
     expect(document.documentElement.dataset.theme).toBe('dark');
-    fireEvent.click(screen.getByRole('radio', { name: 'Theo Windows' }));
+    fireEvent.click(screen.getByRole('radio', { name: `Theo ${SYSTEM_NAME}` }));
     await vi.waitFor(() => expect(document.documentElement.dataset.theme).toBeUndefined());
   });
 

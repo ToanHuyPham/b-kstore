@@ -5,12 +5,13 @@ import type { Backup } from './backup';
 import { FONT_SIZES, settingsUpdate, type Settings, type Theme } from './commands';
 import { Dialog } from './Dialog';
 import { ZOOM_STEPS } from './read/pageLayout';
+import { SYSTEM_NAME } from './system';
 import { backupAt, backupLineText, SAME_DRIVE_TEXT } from './text';
 
 const THEMES: [Theme, string][] = [
   ['light', 'Sáng'],
   ['dark', 'Tối'],
-  ['system', 'Theo Windows'],
+  ['system', `Theo ${SYSTEM_NAME}`],
 ];
 
 type Props = {

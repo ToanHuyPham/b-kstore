@@ -120,7 +120,7 @@ impl Library {
         let days = sql::days_without(c)?;
         let limit = settings::read(c, BACKUP_WARN_DAYS)?;
         Ok(BackupStatus {
-            same_drive: folder.as_deref().is_some_and(|f| files::same_drive(f, &self.path)),
+            same_drive: folder.as_deref().is_some_and(|f| self.disk.same_drive(f, &self.path)),
             folder,
             last: sql::last(c)?.map(Into::into),
             last_ok: sql::last_ok(c)?.map(Into::into),
@@ -292,8 +292,8 @@ impl BackupPlan {
             for path in files::walk(&dir) {
                 let parts: Vec<_> = path.components().map(|c| c.as_os_str().to_string_lossy()).collect();
                 let known = top == "drafts" || parts[0].parse().is_ok_and(|id| revisions.contains(&id));
-                // `~$…` là file khóa của Office.
-                if !known || parts.last().is_some_and(|n| n.starts_with("~$")) {
+                // `~$…` là file khóa của Office, `.~lock.…` của LibreOffice.
+                if !known || parts.last().is_some_and(|n| n.starts_with("~$") || n.starts_with(".~lock.")) {
                     continue;
                 }
                 match entry(&dir.join(&path), format!("{top}/{}", parts.join("/")), &before) {

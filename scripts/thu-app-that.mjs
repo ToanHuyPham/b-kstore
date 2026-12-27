@@ -12,7 +12,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { crc32 } from 'node:zlib';
 import { basename, join, resolve } from 'node:path';
-import { addFile, addWord, check, files, finish, library, memory, open, openDoc, sleep, temp } from './app-that.mjs';
+import { BOOKDOC, addFile, addWord, check, files, finish, library, memory, open, openDoc, sleep, temp } from './app-that.mjs';
 import { silentMp3, tryPlay, unknownCodec } from './mau-am-thanh.mjs';
 
 const BIG = process.argv[3] ? resolve(process.argv[3]) : null;
@@ -109,7 +109,7 @@ try {
   for (const [name, kind, want] of [['Bài nghe.mp3', 'audio', 'ok'], ['Bài giảng.mp4', 'video', 'ok'], ['Kiểu lạ.mp4', 'video', 'unsupported']]) {
     const begin = await w.invoke('import_begin', { target: { section_id: section }, paths: [join(files, name)] });
     const item = begin.value.items[0];
-    const tried = await w.js(tryPlay, player, `http://bookdoc.localhost/import/${item.item_id}`, kind);
+    const tried = await w.js(tryPlay, player, `${BOOKDOC}import/${item.item_id}`, kind);
     check(`${name}: WebView2 thử phát trước khi ghi`, item.kind === kind && tried === want, [item, tried]);
     const r = await w.invoke('import_commit', { item_id: item.item_id, allow_duplicate: false, converted: null, failure: want === 'ok' ? null : want });
     check(want === 'ok' ? `thêm ${name}` : `${name} bị từ chối`, want === 'ok' ? !r.error : r.error?.code === 'MEDIA_UNSUPPORTED', r);

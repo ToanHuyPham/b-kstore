@@ -283,12 +283,6 @@ pub fn modified_ms(path: &Path) -> Option<u64> {
     u64::try_from(time.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis()).ok()
 }
 
-/// Hai đường dẫn nằm trên cùng một ổ, ví dụ cùng `C:`. Không biết thì trả `false`.
-pub fn same_drive(a: &Path, b: &Path) -> bool {
-    let drive = |p: &Path| nearest_existing(p)?.canonicalize().ok()?.components().next().map(|c| c.as_os_str().to_owned());
-    drive(a).is_some_and(|d| drive(b) == Some(d))
-}
-
 pub fn set_read_only(path: &Path) -> Result<(), FileError> {
     let mut perms = std::fs::metadata(path).map_err(io(path))?.permissions();
     perms.set_readonly(true);

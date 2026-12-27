@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::platform::OfficeApp;
+use crate::platform::{OCR_MISSING, SYSTEM, app_name};
 use crate::services;
 
 /// Lỗi trả cho giao diện, dạng `{code, message, details}` của spec.
@@ -66,15 +66,6 @@ pub enum ErrorCode {
     LinkBlocked,
     NotEditable,
     EditSessionInvalid,
-}
-
-/// Tên app Office trong câu báo.
-pub(super) fn app_name(app: OfficeApp) -> &'static str {
-    match app {
-        OfficeApp::Word => "Word",
-        OfficeApp::Excel => "Excel",
-        OfficeApp::PowerPoint => "PowerPoint",
-    }
 }
 
 impl ApiError {
@@ -164,7 +155,7 @@ impl ApiError {
     pub fn link_failed(e: &std::io::Error) -> Self {
         ApiError {
             code: ErrorCode::IoError,
-            message: "Windows không mở được link này.".into(),
+            message: format!("{SYSTEM} không mở được link này."),
             details: Some(json!({ "reason": e.to_string() })),
         }
     }
@@ -366,7 +357,7 @@ impl From<services::Error> for ApiError {
             E::NoteTooLong { max } => field(C::ValidationError, format!("Ghi chú có tối đa {max} ký tự."), "note", max),
             E::BookmarkNotFound(id) => not_found("Không còn Bookmark này.", "bookmark_id", id),
             E::QuoteTooLong { max } => field(C::ValidationError, format!("Mỗi lần tô tối đa {max} ký tự."), "quote", max),
-            E::OcrMissing => plain(C::OcrUnavailable, "Windows trên máy này chưa có bộ đọc chữ trong ảnh. Thêm English trong Settings > Time & language > Language & region rồi thử lại."),
+            E::OcrMissing => plain(C::OcrUnavailable, OCR_MISSING),
             E::OcrFailed(_) => plain(C::OcrFailed, "Không đọc được chữ ở Trang này. Hãy thử lại."),
             E::StrokeNotFound(id) => not_found("Không còn nét bút này.", "stroke_id", id),
             E::HighlightNotFound(id) => not_found("Không còn Đoạn tô này.", "highlight_id", id),
@@ -389,6 +380,7 @@ impl From<services::Error> for ApiError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::platform::OfficeApp;
 
     fn to_json(e: services::Error) -> Value {
         serde_json::to_value(ApiError::from(e)).unwrap()
@@ -470,6 +462,7 @@ mod tests {
     #[test]
     fn cau_bao_khi_them_file() {
         use services::Error as E;
+        let [word, excel, ppt] = [OfficeApp::Word, OfficeApp::Excel, OfficeApp::PowerPoint].map(app_name);
         for (error, code, message) in [
             (
                 E::TooManyFiles { max: 100, count: 140 },
@@ -491,9 +484,9 @@ mod tests {
             (
                 E::OfficeRequired { app: OfficeApp::PowerPoint, ext: "pptx" },
                 "OFFICE_REQUIRED",
-                "Cần cài PowerPoint trên máy này để thêm file .pptx.",
+                &format!("Cần cài {ppt} trên máy này để thêm file .pptx."),
             ),
-            (E::OfficeFailed(OfficeApp::Word), "OFFICE_FAILED", "Word không chuyển được file này."),
+            (E::OfficeFailed(OfficeApp::Word), "OFFICE_FAILED", &format!("{word} không chuyển được file này.")),
             (E::FileCorrupt, "FILE_CORRUPT", "Không mở được file, có thể file đã hỏng."),
             (
                 E::FileUnreadable { reason: "sharing violation".into() },
@@ -526,16 +519,16 @@ mod tests {
             (
                 E::DocumentEditing(Some(OfficeApp::Word)),
                 "DOCUMENT_EDITING",
-                "Tài liệu đang được sửa bằng Word. Hãy đóng file trong Word trước.",
+                &format!("Tài liệu đang được sửa bằng {word}. Hãy đóng file trong {word} trước."),
             ),
-            (E::OfficeMissing(OfficeApp::Excel), "OFFICE_REQUIRED", "Máy này không có Excel."),
+            (E::OfficeMissing(OfficeApp::Excel), "OFFICE_REQUIRED", &format!("Máy này không có {excel}.")),
             (
                 E::FolderTooBig { max: 2000 },
                 "TOO_MANY_FILES",
                 "Thư mục này có hơn 2000 file. Hãy chọn từng thư mục con bên trong.",
             ),
             (E::FolderNotAccepted, "FILE_TYPE_UNSUPPORTED", "Mỗi lần thêm được một thư mục. Hãy thêm riêng thư mục này."),
-            (E::OfficeNotOpened(OfficeApp::Word), "OFFICE_FAILED", "Không mở được Word. Hãy thử lại."),
+            (E::OfficeNotOpened(OfficeApp::Word), "OFFICE_FAILED", &format!("Không mở được {word}. Hãy thử lại.")),
             (E::DuplicateFile, "DUPLICATE_FILE", "File này đã có trong Thư viện. Hãy chọn Bỏ qua hoặc Vẫn thêm."),
             (E::ImportItemInvalid("x".into()), "IMPORT_ITEM_INVALID", "File này không còn trong danh sách đang thêm. Hãy thêm lại."),
         ] {
