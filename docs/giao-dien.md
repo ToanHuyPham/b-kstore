@@ -20,7 +20,7 @@ Cửa sổ chia ba cột:
 | Mở Sách | Bìa, tên, mô tả, nút Đọc tiếp. Mỗi Mục là một khung, liệt kê Tài liệu kèm loại file và Trạng thái đọc. Cuối mỗi Mục có nút Viết mới và Sơ đồ mới |
 | Đọc | Một cột chữ ở giữa, cuộn dọc. Cuối Tài liệu có hai nút Trước và Tiếp kèm tên Tài liệu. Cột phải có mục lục trong bài, Bookmark, Đoạn tô, thông tin và các nút Sửa, Viết mới, Bản cũ, Thay file, Lưu file gốc, Xóa |
 | Tô chữ | Bôi đen chữ thì có hộp nhỏ ngay trên đoạn đó: bốn chấm màu (vàng, xanh lá, xanh dương, hồng) và nút Ghi chú. Bấm vào Đoạn tô thì hộp đó có thêm ô ghi chú và nút Bỏ tô. Đoạn có ghi chú thì gạch chân. Nền tối dùng bốn màu sẫm hơn, trừ PDF và HTML |
-| Bút | Nút Bút trên thanh trên cùng, chỉ có khi đọc theo Trang. Bật lên thì có thanh nổi ở đầu vùng đọc: bốn bút tròn (đỏ, xanh dương, xanh lá, đen), bút dạ vàng hình vuông, Tẩy, Hoàn tác, Xong. Trang không xê dịch khi bật tắt |
+| Bút | Nút Bút trên thanh trên cùng, có khi đọc theo Trang và khi đọc theo chữ. Bật lên thì có thanh nổi ở đầu vùng đọc: bốn bút tròn (đỏ, xanh dương, xanh lá, đen), bút dạ vàng hình vuông, Tẩy, Hoàn tác, Xong. Nội dung không xê dịch khi bật tắt. Khi đọc theo chữ ở nền tối thì các màu bút sáng lên, bút đen thành trắng ngà; HTML và Trang luôn nền trắng nên giữ màu |
 | Chữ trong ảnh | Ở cột phải, trên Thông tin, chỉ khi PDF có Trang là ảnh. Một câu nói còn bao nhiêu Trang, nút Đọc chữ trong ảnh; đang chạy thì có thanh tiến độ và nút Dừng |
 | Đoạn tô của Sách | Mỗi Tài liệu một nhóm, theo thứ tự Mục lục. Mỗi đoạn có vạch màu ở mép trái, ghi chú chữ mờ ở dưới. Trên đầu có lọc theo màu và nút Chép tất cả |
 | Tìm | Hộp nằm gần đầu cửa sổ, đè lên màn hình đang mở. Mở bằng ô Tìm ở cột trái hoặc Ctrl + K. Từ khóa tô nền vàng, trong hộp và trong Tài liệu mở ra |

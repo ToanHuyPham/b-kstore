@@ -1,12 +1,12 @@
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { createPortal } from 'react-dom';
-import type { Highlight, OpenedDocument, PdfZoom, Pen } from './commands';
+import type { Highlight, OpenedDocument, PdfZoom } from './commands';
 import { Icon } from './icons';
-import { InkTools } from './InkTools';
+import { usePen } from './Pen';
 import type { Place, Touched } from './Reader';
 import { nextZoom } from './read/pageLayout';
 import type { Finding } from './read/findWords';
-import { Ink, type Tool } from './read/ink';
+import { Ink } from './read/ink';
 import type { OutlineItem, PdfPages } from './read/pdfPages';
 import { areaOf } from './read/passages';
 
@@ -48,9 +48,8 @@ export function PdfView(props: Props) {
   const [drawn, setDrawn] = useState(false);
   // Đọc thử Bản cũ thì không vẽ được, và không hiện nét.
   const canInk = !doc.old_version;
-  const [tool, setTool] = useState<Tool | null>(null);
   const ink = useRef<Ink | null>(null);
-  const [canUndo, setCanUndo] = useState(false);
+  const { tool, setTool, setCanUndo, button, bar: penBar } = usePen({ ink, title: 'Bút: khoanh, gạch lên Trang. File gốc không đổi' });
   const latest = useRef(props);
   latest.current = props;
 
@@ -101,17 +100,7 @@ export function PdfView(props: Props) {
 
   useEffect(() => {
     pages.current?.setTool(tool);
-    if (!tool) return;
-    getSelection()?.removeAllRanges();
-    const key = (e: KeyboardEvent) => {
-      if ((e.target as Element).closest?.('input, textarea, [role=dialog]')) return;
-      if (e.key === 'Escape') setTool(null);
-      else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') ink.current?.undo();
-      else return;
-      e.preventDefault();
-    };
-    window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
+    if (tool) getSelection()?.removeAllRanges();
   }, [tool]);
 
   useEffect(() => {
@@ -195,18 +184,7 @@ export function PdfView(props: Props) {
             <button type="button" className="fit" aria-pressed={zoom === 'fit-page'} onClick={() => onZoom('fit-page')}>
               Vừa khung
             </button>
-            {canInk && (
-              <button
-                type="button"
-                className="ib"
-                aria-label="Bút"
-                title="Bút: khoanh, gạch lên Trang. File gốc không đổi"
-                aria-pressed={tool !== null}
-                onClick={() => setTool(tool ? null : lastPen)}
-              >
-                <Icon name="ink" />
-              </button>
-            )}
+            {canInk && button}
           </>,
           bar,
         )}
@@ -215,39 +193,9 @@ export function PdfView(props: Props) {
           {doc.kind === 'pdf' ? 'Đang mở PDF…' : 'Đang mở…'}
         </p>
       )}
-      {tool && (
-        <InkBar
-          tool={tool}
-          canUndo={canUndo}
-          onTool={(t) => {
-            if (t !== 'eraser') lastPen = t;
-            setTool(t);
-          }}
-          onUndo={() => ink.current?.undo()}
-          onClose={() => setTool(null)}
-        />
-      )}
+      {penBar}
       <div className="pdf-pages" ref={root} />
     </>
-  );
-}
-
-/** Bút dùng gần nhất, nhớ tới khi tắt app. */
-let lastPen: Pen = 'red';
-
-type InkBarProps = { tool: Tool; canUndo: boolean; onTool: (t: Tool) => void; onUndo: () => void; onClose: () => void };
-
-/** Thanh bút nổi trên đầu vùng đọc (US-49). */
-function InkBar({ tool, canUndo, onTool, onUndo, onClose }: InkBarProps) {
-  return (
-    <div className="ink-dock">
-      <div className="ink-bar" role="toolbar" aria-label="Bút" onMouseDown={(e) => e.preventDefault()}>
-        <InkTools tool={tool} canUndo={canUndo} onTool={onTool} onUndo={onUndo} />
-        <button type="button" title="Cất bút (Esc)" onClick={onClose}>
-          Xong
-        </button>
-      </div>
-    </div>
   );
 }
 

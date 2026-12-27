@@ -3,8 +3,8 @@ import type { Stroke } from '../ui/commands';
 import { fromSvg, SKETCH_HEIGHT, toSvg } from './sketch';
 
 const strokes: Stroke[] = [
-  { id: 0, page_no: 1, color: 'red', points: [0, 0, 100, 2000] },
-  { id: 0, page_no: 1, color: 'marker', points: [50, 50] },
+  { id: 0, page_no: 1, anchor: null, color: 'red', points: [0, 0, 100, 2000] },
+  { id: 0, page_no: 1, anchor: null, color: 'marker', points: [50, 50] },
 ];
 
 it('ghi ra .svg rồi đọc lại đúng từng nét', () => {

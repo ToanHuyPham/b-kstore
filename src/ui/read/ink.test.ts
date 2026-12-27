@@ -4,7 +4,7 @@ import { clampPoint, Ink, pathOf, simplify, touches } from './ink';
 
 vi.mock('../commands', () => ({ strokeAdd: vi.fn(), strokeDelete: vi.fn(), strokesList: vi.fn() }));
 
-const stroke = (id: number, points: number[], page_no = 1): Stroke => ({ id, page_no, color: 'red', points });
+const stroke = (id: number, points: number[], page_no = 1): Stroke => ({ id, page_no, anchor: null, color: 'red', points });
 const settle = () => new Promise((r) => setTimeout(r));
 
 beforeEach(() => {
@@ -51,7 +51,7 @@ it('vẽ rồi tẩy ngay thì đợi có mã mới tẩy; Hoàn tác từng bư
   ink.undo();
   expect(ink.onPage(1)).toHaveLength(2);
   await settle();
-  expect(vi.mocked(strokeAdd).mock.calls.at(-1)).toEqual([7, 70, 1, 'blue', [1, 1]]);
+  expect(vi.mocked(strokeAdd).mock.calls.at(-1)).toMatchObject([7, 70, { page_no: 1, anchor: null, color: 'blue', points: [1, 1] }]);
   ink.undo();
   await settle();
   // Nét được thêm lại có mã mới, tẩy đúng mã đó.

@@ -13,7 +13,7 @@ export type Passage = { position: Position; quote: string };
 export type Area = { left: number; top: number; right: number; bottom: number };
 
 const GAPS = 'br,p,div,li,tr,td,th,h1,h2,h3,h4,h5,h6,pre,blockquote,section,dt,dd,hr';
-const squeeze = (s: string) => s.replace(/\s+/g, '');
+export const squeeze = (s: string) => s.replace(/\s+/g, '');
 
 /** Mọi chữ trong `root` nối liền, kèm đường về từng nút chữ. */
 export class TextIndex {
@@ -58,14 +58,22 @@ export class TextIndex {
   span(range: Range): [number, number] | null {
     let from = -1;
     let to = -1;
-    this.nodes.forEach((n, i) => {
-      if (!range.intersectsNode(n)) return;
+    // Mỗi phép so chỗ tốn theo số khối của Tài liệu, nên tìm nút đầu bằng cách chia đôi.
+    let i = 0;
+    for (let end = this.nodes.length; i < end; ) {
+      const mid = (i + end) >> 1;
+      if (range.comparePoint(this.nodes[mid], this.nodes[mid].data.length) < 0) i = mid + 1;
+      else end = mid;
+    }
+    for (; i < this.nodes.length; i++) {
+      const n = this.nodes[i];
+      if (range.comparePoint(n, 0) > 0) break;
       const a = n === range.startContainer ? squeeze(n.data.slice(0, range.startOffset)).length : 0;
       const b = squeeze(n === range.endContainer ? n.data.slice(0, range.endOffset) : n.data).length;
-      if (b <= a) return;
+      if (b <= a) continue;
       if (from < 0) from = this.starts[i] + a;
       to = this.starts[i] + b;
-    });
+    }
     return from < 0 ? null : [from, to];
   }
 
@@ -74,6 +82,44 @@ export class TextIndex {
     const range = el.ownerDocument.createRange();
     range.selectNodeContents(el);
     return this.span(range);
+  }
+
+  /** Vị trí trong `text` của từ gần điểm (x, y) nhất, tính theo cửa sổ của nó. Từ cùng dòng được ưu tiên hơn từ ở dòng khác. */
+  wordNear(x: number, y: number): number | null {
+    if (this.nodes.length === 0) return null;
+    const range = this.nodes[0].ownerDocument.createRange();
+    const away = (r: DOMRect) =>
+      r.width > 0 ? Math.hypot(Math.max(r.left - x, 0, x - r.right), 4 * Math.max(r.top - y, 0, y - r.bottom)) : Infinity;
+    const best = { away: Infinity, node: -1, at: 0 };
+    /** Khoảng cách nhỏ nhất có thể có của chữ từ `a` tới `b`. */
+    const bound = (n: Text, a: number, b: number) => {
+      range.setStart(n, a);
+      range.setEnd(n, b);
+      return away(range.getBoundingClientRect());
+    };
+    const search = (i: number, a: number, b: number) => {
+      const n = this.nodes[i];
+      const middle = (a + b) >> 1;
+      const gap = b - a > 200 ? n.data.slice(middle, b).search(/\s/) : -1;
+      if (gap >= 0) {
+        const cut = middle + gap;
+        // Chia đôi, phần nào gần hơn thì tìm trước.
+        const halves = ([[a, cut], [cut, b]] as const).map(([from, to]) => ({ from, to, d: bound(n, from, to) }));
+        for (const { from, to, d } of halves.sort((p, q) => p.d - q.d)) if (d < best.away) search(i, from, to);
+        return;
+      }
+      for (const m of n.data.slice(a, b).matchAll(/\S+/g)) {
+        range.setStart(n, a + m.index);
+        range.setEnd(n, a + m.index + m[0].length);
+        const d = Math.min(...[...range.getClientRects()].map(away));
+        if (d < best.away) Object.assign(best, { away: d, node: i, at: a + m.index });
+      }
+    };
+    this.nodes
+      .map((n, i) => ({ i, d: bound(n, 0, n.data.length) }))
+      .sort((p, q) => p.d - q.d)
+      .forEach(({ i, d }) => d < best.away && search(i, 0, this.nodes[i].data.length));
+    return best.node < 0 ? null : this.starts[best.node] + squeeze(this.nodes[best.node].data.slice(0, best.at)).length;
   }
 
   /** Nút chữ và chỗ trong nút của ký tự thứ `at`. */
@@ -96,7 +142,9 @@ export class TextIndex {
 export function readText(root: Element, range: Range): string {
   const walker = root.ownerDocument.createTreeWalker(root, 5 /* SHOW_TEXT | SHOW_ELEMENT */);
   let out = '';
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+  walker.currentNode = range.startContainer;
+  for (let n: Node | null = walker.currentNode; n; n = walker.nextNode()) {
+    if (range.comparePoint(n, 0) > 0) break;
     if (!range.intersectsNode(n)) continue;
     if (n.nodeType === 1) {
       if ((n as Element).matches(GAPS)) out += ' ';
@@ -109,7 +157,8 @@ export function readText(root: Element, range: Range): string {
   return out.replace(/\s+/g, ' ').trim();
 }
 
-const sourceOf = (el: Element | null): [number, number] | null => {
+/** Khoảng ký tự của khối trong file. */
+export const sourceOf = (el: Element | null): [number, number] | null => {
   const m = /^(\d+)-(\d+)$/.exec(el?.getAttribute('data-sourcepos') ?? '');
   return m && [Number(m[1]), Number(m[2])];
 };

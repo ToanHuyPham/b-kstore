@@ -40,9 +40,44 @@ impl Fixture {
 
     fn draw(&mut self, id: i64, page_no: i64, points: &[i64]) -> Result<i64, Error> {
         let revision = live_document(self.lib.db.conn(), id).unwrap().revision_id;
-        self.lib.add_stroke(id, revision, page_no, Pen::Red, points)
+        self.lib.add_stroke(id, revision, on_page(page_no), Pen::Red, points)
+    }
+
+    fn add_md(&mut self, target: ImportTarget, text: &str) -> i64 {
+        let path = self.dir.path().join("a.md");
+        std::fs::write(&path, text).unwrap();
+        let item = self.lib.import_begin(target, &[path]).unwrap().pop().unwrap();
+        self.lib.import_commit(item.item_id.as_deref().unwrap(), true, None, None).unwrap().document.id
+    }
+
+    /// Vẽ lên đoạn `quote` nằm ở ký tự `at`.
+    fn mark(&mut self, id: i64, at: usize, quote: &str, image_width: Option<i64>) -> Result<i64, Error> {
+        let revision = live_document(self.lib.db.conn(), id).unwrap().revision_id;
+        let anchor = Some(Anchor { char_offset: at as i64, quote: quote.into(), image_width });
+        self.lib.add_stroke(id, revision, StrokePlace { page_no: None, anchor }, Pen::Blue, &[-50, -20, 300, 40])
+    }
+
+    /// Chỗ bám của các nét, theo ký tự.
+    fn places(&self, id: i64) -> Vec<i64> {
+        self.lib.strokes(id).unwrap().into_iter().map(|s| s.place.anchor.unwrap().char_offset).collect()
     }
 }
+
+fn on_page(n: i64) -> StrokePlace {
+    StrokePlace { page_no: Some(n), anchor: None }
+}
+
+/// Vị trí ký tự của `what`.
+fn at(text: &str, what: &str) -> usize {
+    text[..text.find(what).unwrap()].chars().count()
+}
+
+const V1: &str = "# Mở đầu
+
+Image là **bản khuôn** chỉ đọc.
+
+Container là bản đang chạy của image đó.
+";
 
 #[test]
 fn ve_roi_tay() {
@@ -51,7 +86,7 @@ fn ve_roi_tay() {
     let a = f.draw(id, 2, &[0, 0, 10_000, 14_142]).unwrap();
     let b = f.draw(id, 1, &[5, 6]).unwrap();
     let all = f.lib.strokes(id).unwrap();
-    assert_eq!(all.iter().map(|s| (s.id, s.page_no, s.color)).collect::<Vec<_>>(), [(a, 2, Pen::Red), (b, 1, Pen::Red)]);
+    assert_eq!(all.iter().map(|s| (s.id, s.place.page_no.unwrap(), s.color)).collect::<Vec<_>>(), [(a, 2, Pen::Red), (b, 1, Pen::Red)]);
     assert_eq!(all[0].points, [0, 0, 10_000, 14_142]);
     f.lib.delete_stroke(a).unwrap();
     assert!(matches!(f.lib.delete_stroke(a), Err(Error::StrokeNotFound(_))));
@@ -69,7 +104,7 @@ fn tu_choi_net_sai() {
     for page in [0, 4] {
         assert!(matches!(f.draw(id, page, &[1, 1]), Err(Error::PositionInvalid)));
     }
-    assert!(matches!(f.lib.add_stroke(id, 999, 1, Pen::Red, &[1, 1]), Err(Error::RevisionNotFound(999))));
+    assert!(matches!(f.lib.add_stroke(id, 999, on_page(1), Pen::Red, &[1, 1]), Err(Error::RevisionNotFound(999))));
     let md = f.add(None);
     assert!(matches!(f.draw(md, 1, &[1, 1]), Err(Error::PositionInvalid)));
     assert!(f.lib.strokes(md).unwrap().is_empty());
@@ -81,13 +116,71 @@ fn thay_file_thi_net_o_lai_trang_cu() {
     let id = f.add(Some(3));
     f.draw(id, 1, &[1, 1]).unwrap();
     f.draw(id, 3, &[1, 1]).unwrap();
-    let pages = |f: &Fixture| f.lib.strokes(id).unwrap().iter().map(|s| s.page_no).collect::<Vec<_>>();
+    let pages = |f: &Fixture| f.lib.strokes(id).unwrap().iter().map(|s| s.place.page_no.unwrap()).collect::<Vec<_>>();
     f.commit(ImportTarget::DocumentId(id), Some(2));
     assert_eq!(pages(&f), [1]);
     f.commit(ImportTarget::DocumentId(id), None);
     assert!(pages(&f).is_empty());
     f.commit(ImportTarget::DocumentId(id), Some(5));
     assert_eq!(pages(&f), [1, 3]);
+}
+
+#[test]
+fn ve_len_chu_va_len_anh() {
+    let mut f = Fixture::new();
+    let id = f.add_md(ImportTarget::SectionId(f.section_id), V1);
+    f.mark(id, at(V1, "bản khuôn"), "bản khuôn chỉ đọc.", None).unwrap();
+    f.mark(id, 0, "anh/so-do.png", Some(7000)).unwrap();
+    let all = f.lib.strokes(id).unwrap();
+    let anchor = all[0].place.anchor.clone().unwrap();
+    assert_eq!((anchor.quote.as_str(), anchor.image_width, all[0].place.page_no), ("bản khuôn chỉ đọc.", None, None));
+    assert_eq!(all[0].points, [-50, -20, 300, 40]);
+    assert_eq!(all[1].place.anchor.as_ref().unwrap().image_width, Some(7000));
+    let json = serde_json::to_value(&all[0]).unwrap();
+    assert_eq!((json["page_no"].is_null(), json["anchor"]["char_offset"].as_i64()), (true, Some(anchor.char_offset)));
+}
+
+#[test]
+fn tu_choi_cho_bam_sai() {
+    let mut f = Fixture::new();
+    let id = f.add_md(ImportTarget::SectionId(f.section_id), V1);
+    let pdf = f.add(Some(3));
+    let invalid = |r: Result<i64, Error>| assert!(matches!(r, Err(Error::PositionInvalid)), "{r:?}");
+    invalid(f.mark(pdf, 0, "a", None));
+    invalid(f.mark(id, 0, &"ữ".repeat(MAX_QUOTE + 1), None));
+    invalid(f.mark(id, 0, "a.png", Some(0)));
+    let revision = live_document(f.lib.db.conn(), id).unwrap().revision_id;
+    let anchor = Some(Anchor { char_offset: 0, quote: String::new(), image_width: None });
+    let both = StrokePlace { page_no: Some(1), anchor: anchor.clone() };
+    invalid(f.lib.add_stroke(id, revision, both, Pen::Red, &[1, 1]));
+    invalid(f.lib.add_stroke(id, revision, StrokePlace::default(), Pen::Red, &[1, 1]));
+    let place = StrokePlace { page_no: None, anchor };
+    invalid(f.lib.add_stroke(id, revision, place.clone(), Pen::Red, &[MAX_AWAY + 1, 0]));
+    f.lib.add_stroke(id, revision, place, Pen::Red, &[MAX_AWAY, -MAX_AWAY]).unwrap();
+}
+
+#[test]
+fn sua_file_thi_net_di_theo_chu() {
+    let mut f = Fixture::new();
+    let id = f.add_md(ImportTarget::SectionId(f.section_id), V1);
+    let was = at(V1, "bản khuôn");
+    f.mark(id, was, "bản khuôn chỉ đọc. Container là bản", None).unwrap();
+    let near = |f: &Fixture, want: usize| {
+        let at = f.places(id)[0];
+        assert!(at.abs_diff(want as i64) < 5, "{at} {want}");
+    };
+    // Chèn chữ ở trên, và sửa phần sau của đoạn bám.
+    let v2 = V1.replace("Image", "Thêm một câu dài ở phía trước.
+
+Image").replace("Container", "Hộp");
+    f.add_md(ImportTarget::DocumentId(id), &v2);
+    near(&f, at(&v2, "bản khuôn"));
+    // Mất hẳn chữ thì nét vẫn còn, dùng lại chữ cũ thì về đúng chỗ.
+    f.add_md(ImportTarget::DocumentId(id), "# Khác hẳn
+");
+    assert_eq!(f.places(id).len(), 1);
+    f.add_md(ImportTarget::DocumentId(id), V1);
+    near(&f, was);
 }
 
 #[test]

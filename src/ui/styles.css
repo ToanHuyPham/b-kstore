@@ -1460,6 +1460,7 @@ input.inline.h {
   outline: none;
 }
 .paper {
+  position: relative;
   max-width: 860px;
   min-height: 60%;
   margin: 0 auto;
@@ -2806,6 +2807,33 @@ i.hl-dot {
 .pdf-pages.inking :is(.textLayer, .pdf-link) {
   pointer-events: none;
 }
+/* Lớp nét trên chữ (US-53), đè đúng lên Khung đọc. Nền có thể tối nên màu nét đổi theo, trừ .html luôn nền trắng. */
+.text-ink {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+.text-ink.inking {
+  pointer-events: auto;
+  cursor: crosshair;
+  touch-action: none;
+}
+.text-ink.erasing {
+  cursor: cell;
+}
+.paper:not(.own) .text-ink .black {
+  stroke: var(--ink);
+}
+.paper:not(.own) .text-ink .red {
+  stroke: light-dark(#d12c1f, #ff7d6e);
+}
+.paper:not(.own) .text-ink .blue {
+  stroke: light-dark(#1d5fd0, #82b1ff);
+}
+.paper:not(.own) .text-ink .green {
+  stroke: light-dark(#1c8a3a, #70d18b);
+}
 /* Không chiếm chỗ, nên bật tắt bút thì Trang đứng yên. */
 .ink-dock {
   position: sticky;
@@ -2842,6 +2870,19 @@ i.hl-dot {
 .pen-dot:hover:enabled {
   background: var(--pen);
   transform: scale(1.1);
+}
+/* Cùng màu với nét trên chữ khi nền tối. */
+.ink-bar.themed .pen-dot.black {
+  background: var(--ink);
+}
+.ink-bar.themed .pen-dot.red {
+  background: light-dark(#d12c1f, #ff7d6e);
+}
+.ink-bar.themed .pen-dot.blue {
+  background: light-dark(#1d5fd0, #82b1ff);
+}
+.ink-bar.themed .pen-dot.green {
+  background: light-dark(#1c8a3a, #70d18b);
 }
 .pen-dot[aria-pressed='true'] {
   outline: 2px solid var(--ink);

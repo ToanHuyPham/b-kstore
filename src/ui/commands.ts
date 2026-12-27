@@ -315,16 +315,24 @@ export type DocumentHighlights = { document_id: number; title: string; section_t
 /** Mọi Đoạn tô trong Sách theo thứ tự Mục lục, chỉ có Tài liệu nào có Đoạn tô. */
 export const bookHighlights = (bookId: number) => call<DocumentHighlights[]>('book_highlights', { book_id: bookId });
 
-// Nét bút (US-49), chỉ có ở Tài liệu đọc theo Trang.
+// Nét bút (US-49, US-53)
 
 /** `marker` là bút dạ. */
 export type Pen = 'black' | 'red' | 'blue' | 'green' | 'marker';
-/** `points` là `[x, y, x, y, …]`, đơn vị là một phần mười nghìn bề ngang Trang. */
-export type Stroke = { id: number; page_no: number; color: Pen; points: number[] };
+/**
+ * Chỗ bám của nét trên chữ: đoạn `quote` nằm gần ký tự `char_offset`. Bám vào ảnh thì `quote` là địa chỉ ảnh, `image_width`
+ * là bề ngang ảnh lúc vẽ.
+ */
+export type Anchor = { char_offset: number; quote: string; image_width: number | null };
+/**
+ * Có đúng một trong hai: `page_no` hoặc `anchor`. `points` là `[x, y, x, y, …]`. Trên Trang thì đơn vị là một phần mười
+ * nghìn bề ngang Trang, trên chữ thì tính từ chỗ bám, xem `read/textInk.ts`.
+ */
+export type Stroke = { id: number; page_no: number | null; anchor: Anchor | null; color: Pen; points: number[] };
 export const strokesList = (documentId: number) => call<Stroke[]>('strokes_list', { document_id: documentId });
 /** Trả về mã của nét. */
-export const strokeAdd = (documentId: number, revisionId: number, pageNo: number, color: Pen, points: number[]) =>
-  call<number>('stroke_add', { document_id: documentId, revision_id: revisionId, page_no: pageNo, color, points });
+export const strokeAdd = (documentId: number, revisionId: number, { page_no, anchor, color, points }: Omit<Stroke, 'id'>) =>
+  call<number>('stroke_add', { document_id: documentId, revision_id: revisionId, page_no, anchor, color, points });
 export const strokeDelete = (id: number) => call<null>('stroke_delete', { stroke_id: id });
 
 // Đọc chữ trong ảnh của PDF scan (US-50)

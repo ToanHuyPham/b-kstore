@@ -293,6 +293,28 @@ try {
   await press('Xong');
   await w.until('về màn hình Đọc', () => !!document.querySelector('iframe'));
 
+  // Bút trên chữ (US-53): vẽ bằng chuột lên Bài viết, sửa bài rồi đọc lại thì nét vẫn còn.
+  await w.until('nút Bút', () => !!document.querySelector('.top [aria-label="Bút"]') && document.querySelector('iframe').style.visibility === 'visible');
+  await w.js(() => document.querySelector('.top [aria-label="Bút"]').click());
+  await w.until('thanh bút', () => !!document.querySelector('.text-ink.inking'));
+  const paper = await w.js(() => {
+    const r = document.querySelector('iframe').getBoundingClientRect();
+    return { x: Math.round(r.left + 60), y: Math.round(r.top + 60) };
+  });
+  await mouse('mouseMoved', paper);
+  await mouse('mousePressed', paper, 1);
+  for (const [x, y] of [[30, 12], [60, -8], [90, 6]]) await mouse('mouseMoved', { x: paper.x + x, y: paper.y + y }, 1);
+  await mouse('mouseReleased', { x: paper.x + 90, y: paper.y + 6 }, 0);
+  await sleep(300);
+  const inkBox = () => w.js(() => { const [p, f] = ['.text-ink path', 'iframe'].map((s) => document.querySelector(s)?.getBoundingClientRect()); return p && [Math.round(p.left - f.left), Math.round(p.top - f.top)]; });
+  const drawnAt = await inkBox();
+  await press('Sửa');
+  await w.until('khung soạn lại', () => !!document.querySelector('.ProseMirror'));
+  await press('Xong');
+  await w.until('nét trên chữ còn đó', () => document.querySelectorAll('.text-ink path').length === 1);
+  const drawnAgain = await inkBox();
+  check('vẽ thẳng lên chữ của Bài viết, mở lại vẫn đúng chỗ', drawnAt !== undefined && drawnAt.every((v, i) => Math.abs(v - drawnAgain[i]) <= 1), [drawnAt, drawnAgain]);
+
   // Sơ đồ (US-52): vẽ, xem, tìm chữ bên trong, sửa lại.
   await w.js(() => document.querySelector('.crumb button').click());
   await w.until('Mục lục', () => !!document.querySelector('[aria-label^="Sơ đồ mới trong Mục"]'));

@@ -120,11 +120,17 @@ try {
   // Mở lại
   await key('ArrowRight', 39, 2);
   await until('Dễ đọc', () => document.querySelector('.crumb')?.textContent.includes('Báo cáo') && document.querySelector('iframe')?.style.visibility === 'visible');
-  check('Word ở Dễ đọc thì không có nút Bút', await js(() => !document.querySelector('.top [aria-label="Bút"]')));
+  await press('Bút');
+  const flow = await js(() => { const r = document.querySelector('iframe').getBoundingClientRect(); return { x: r.left + 60, y: r.top + 40 }; });
+  await mouse('mousePressed', flow, { button: 'left', clickCount: 1 });
+  await mouse('mouseMoved', { x: flow.x + 50, y: flow.y + 10 }, { button: 'left', buttons: 1 });
+  await mouse('mouseReleased', { x: flow.x + 50, y: flow.y + 10 }, { button: 'left', clickCount: 1 });
+  await sleep(100);
+  check('Word ở Dễ đọc thì vẽ lên chữ', (await calls('stroke_add')).at(-1).anchor?.quote === 'Chữ' && (await js(() => document.querySelectorAll('.text-ink path').length)) === 1, (await calls('stroke_add')).at(-1));
   await js(() => [...document.querySelectorAll('.modes button')].find((b) => b.textContent === 'Đúng bố cục').click());
   await ready('Báo cáo');
   await sleep(300);
-  check('Tài liệu khác không có nét này', (await count()) === 0);
+  check('Đúng bố cục không có nét vẽ ở Dễ đọc hay ở Tài liệu khác', (await count()) === 0);
   for (const width of [900, 480]) {
     await send('Emulation.setDeviceMetricsOverride', { width, height: 700, deviceScaleFactor: 1, mobile: false });
     await sleep(500);

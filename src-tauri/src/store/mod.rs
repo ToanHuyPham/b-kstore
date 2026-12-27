@@ -53,6 +53,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/0011-strokes.sql"),
     include_str!("migrations/0012-ocr.sql"),
     include_str!("migrations/0013-diagrams.sql"),
+    include_str!("migrations/0014-text-strokes.sql"),
 ];
 
 #[derive(Debug, thiserror::Error)]

@@ -81,7 +81,7 @@ Một đoạn chữ trong **Tài liệu** được người dùng tô màu, kèm
 _Tránh dùng_: highlight, annotation, tô sáng
 
 **Nét bút**:
-Một nét người dùng vẽ tay lên một **Trang** khi đọc. File gốc không đổi.
+Một nét người dùng vẽ tay lên **Tài liệu** khi đọc. Trên **Trang** thì nét nằm yên một chỗ, trên chữ thì nét bám vào chữ hay ảnh ở dưới nó. File gốc không đổi.
 _Tránh dùng_: ink, stroke, hình vẽ tay
 
 **Hình vẽ tay**:

@@ -36,7 +36,7 @@ export function fromSvg(text: string): Stroke[] | null {
     const color = p.getAttribute('data-pen') as Pen;
     const points = (p.getAttribute('data-points') ?? '').split(' ').map(Number);
     const ok = Object.hasOwn(PEN_COLOR, color) && points.length % 2 === 0 && points.every(Number.isFinite);
-    return ok ? { id: 0, page_no: 1, color, points } : null;
+    return ok ? { id: 0, page_no: 1, anchor: null, color, points } : null;
   });
   return strokes.every((s) => s !== null) ? strokes : null;
 }

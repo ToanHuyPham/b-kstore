@@ -11,6 +11,8 @@ use super::reader::{Position, checked, live_document};
 use super::{Error, Library, text, view};
 use crate::store::books as books_sql;
 use crate::store::highlights::{self as sql, HighlightRow};
+use crate::store::import::TextPart;
+use crate::store::reader::OpenRow;
 use crate::store::{Conn, Tx, revisions as revisions_sql};
 
 /// Đoạn dài nhất tô được trong một lần, tính theo ký tự.
@@ -202,15 +204,8 @@ pub(super) fn refit(tx: &Tx<'_>, document_id: i64) -> Result<(), Error> {
     }
     let doc = live_document(tx, document_id)?;
     let can = marks(&doc);
-    let mut texts = revisions_sql::texts(tx, doc.revision_id)?;
-    // `doc_texts` của .md là chữ trong file, còn đoạn được tô là chữ đã bỏ dấu Markdown.
-    let is_md = doc.kind == "md";
-    if is_md {
-        texts.iter_mut().for_each(|t| t.body = view::markdown_text(&t.body));
-    }
-    // Khối code có dòng trống bị chia ra nhiều đoạn, dấu trong đó có thể bị hiểu nhầm là dấu Markdown.
-    let has_letters = |s: &str| s.chars().any(char::is_alphanumeric);
-    let words = Flat::new(&texts);
+    let texts = shown_texts(tx, &doc)?;
+    let words = Words::new(&doc, &texts);
     let pages: Vec<(i64, String)> =
         texts.iter().filter_map(|t| Some((i64::from(t.page_no?), squeeze(&t.body, is_ink)))).collect();
     for h in all {
@@ -218,9 +213,8 @@ pub(super) fn refit(tx: &Tx<'_>, document_id: i64) -> Result<(), Error> {
         let found = if h.kind != doc.kind {
             false
         } else if let Some(was) = place.char_offset {
-            let keep = if is_md && has_letters(&h.quote) { char::is_alphanumeric } else { is_ink };
-            let at = can.text.then(|| words.find_whole(&h.quote, was as u64, keep)).flatten();
-            place.char_offset = at.map(|n| n as i64).or(place.char_offset);
+            let at = can.text.then(|| words.find(&h.quote, was)).flatten();
+            place.char_offset = at.or(place.char_offset);
             at.is_some()
         } else if let Some(was) = place.page_no {
             let quote = squeeze(&h.quote, is_ink);
@@ -242,6 +236,35 @@ pub(super) fn refit(tx: &Tx<'_>, document_id: i64) -> Result<(), Error> {
         }
     }
     Ok(())
+}
+
+/// Chữ của bản đang dùng như người đọc thấy. `doc_texts` của .md là chữ trong file, nên phải bỏ dấu Markdown.
+pub(super) fn shown_texts(c: &Conn, doc: &OpenRow) -> Result<Vec<TextPart>, Error> {
+    let mut texts = revisions_sql::texts(c, doc.revision_id)?;
+    if doc.kind == "md" {
+        texts.iter_mut().for_each(|t| t.body = view::markdown_text(&t.body));
+    }
+    Ok(texts)
+}
+
+/// Tìm lại một đoạn chữ người dùng đã chọn trên màn hình.
+pub(super) struct Words {
+    flat: Flat,
+    is_md: bool,
+}
+
+impl Words {
+    pub(super) fn new(doc: &OpenRow, texts: &[TextPart]) -> Self {
+        Words { flat: Flat::new(texts), is_md: doc.kind == "md" }
+    }
+
+    /// Chỗ gần `near` nhất trong file còn nguyên đoạn `quote`.
+    pub(super) fn find(&self, quote: &str, near: i64) -> Option<i64> {
+        // Khối code có dòng trống bị chia ra nhiều đoạn, dấu trong đó có thể bị hiểu nhầm là dấu Markdown.
+        let has_letters = quote.chars().any(char::is_alphanumeric);
+        let keep = if self.is_md && has_letters { char::is_alphanumeric } else { is_ink };
+        self.flat.find_whole(quote, near as u64, keep).map(|n| n as i64)
+    }
 }
 
 /// Không phải khoảng trắng. So như vậy thì chữ xuống dòng khác nhau vẫn khớp, như giao diện làm (`read/passages.ts`).

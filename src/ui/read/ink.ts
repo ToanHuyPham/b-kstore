@@ -85,7 +85,7 @@ type Step = { added: Stroke } | { erased: Stroke[] };
 export class Strokes {
   protected strokes: Stroke[];
   protected readonly past: Step[] = [];
-  /** Trang `page` vừa đổi, `null` là mọi Trang. */
+  /** Trang `page` vừa đổi, `null` là mọi nét, hoặc nét trên chữ. */
   protected readonly onChange: (page: number | null) => void;
 
   constructor(strokes: Stroke[], onChange: (page: number | null) => void) {
@@ -97,12 +97,21 @@ export class Strokes {
     return this.strokes.filter((s) => s.page_no === page);
   }
 
+  /** Các nét trên chữ. */
+  onText(): Stroke[] {
+    return this.strokes.filter((s) => s.anchor !== null);
+  }
+
   get canUndo(): boolean {
     return this.past.length > 0;
   }
 
   add(page_no: number, color: Pen, points: number[]) {
-    const stroke = { id: 0, page_no, color, points };
+    this.draw({ id: 0, page_no, anchor: null, color, points });
+  }
+
+  /** Thêm một nét vừa vẽ, chưa có mã. */
+  draw(stroke: Stroke) {
     this.past.push({ added: stroke });
     this.put(stroke);
   }
@@ -151,7 +160,7 @@ export class Ink extends Strokes {
   protected override put(stroke: Stroke) {
     super.put(stroke);
     this.run(async () => {
-      stroke.id = await strokeAdd(this.documentId, this.revisionId, stroke.page_no, stroke.color, stroke.points);
+      stroke.id = await strokeAdd(this.documentId, this.revisionId, stroke);
     });
   }
 
@@ -178,9 +187,28 @@ export class Ink extends Strokes {
   }
 }
 
+/** Theo con trỏ vừa nhấn tới khi thả ra, kể cả khi ra ngoài `root`. */
+export function follow(root: Element, e: PointerEvent, onMove: (m: PointerEvent) => void, onEnd: () => void) {
+  const mine = (action: (m: PointerEvent) => void) => (m: Event) => (m as PointerEvent).pointerId === e.pointerId && action(m as PointerEvent);
+  const move = mine(onMove);
+  const end = mine(() => {
+    root.removeEventListener('pointermove', move);
+    root.removeEventListener('pointerup', end);
+    root.removeEventListener('pointercancel', end);
+    onEnd();
+  });
+  root.setPointerCapture(e.pointerId);
+  root.addEventListener('pointermove', move);
+  root.addEventListener('pointerup', end);
+  root.addEventListener('pointercancel', end);
+}
+
+/** Nơi nhận nét vừa vẽ, và cho biết đang có nét nào để tẩy. */
+export type Canvas = Pick<Strokes, 'onPage' | 'erase' | 'add'>;
+
 /** Một lần kéo bút hay tẩy, từ lúc nhấn xuống tới lúc thả ra. */
 export class Gesture {
-  private readonly to: Strokes;
+  private readonly to: Canvas;
   private readonly page: number;
   private readonly tool: Tool;
   /** Nét đang vẽ dở vừa dài thêm. */
@@ -189,7 +217,7 @@ export class Gesture {
   private readonly erased: Stroke[] = [];
   private last: [number, number] | null = null;
 
-  constructor(to: Strokes, page: number, tool: Tool, onLive: (points: number[]) => void) {
+  constructor(to: Canvas, page: number, tool: Tool, onLive: (points: number[]) => void) {
     this.to = to;
     this.page = page;
     this.tool = tool;

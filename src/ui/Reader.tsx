@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type MutableRefObject, type ReactNode, type Ref } from 'react';
+import { createPortal } from 'react-dom';
 import { Alert } from './Alert';
 import type { ApiError } from './api';
 import { layoutUrl, originalUrl, viewBase, viewHtml } from './bookdoc';
@@ -44,11 +45,14 @@ import { isFindKey } from './findKey';
 import { MoreMenu } from './MoreMenu';
 import { dateTime, daysLeft, OldVersions } from './OldVersions';
 import { PdfView } from './PdfView';
+import { usePen } from './Pen';
 import { ReadingFrame } from './ReadingFrame';
 import { SheetView } from './SheetView';
 import { findRanges, FindMarks, parseQuery, type Finding } from './read/findWords';
+import { Ink } from './read/ink';
 import { areaOf, HighlightPaint, locateIn, passageIn, TextIndex, type Area, type Passage } from './read/passages';
 import { ReadingSession } from './read/session';
+import { TextInk } from './read/textInk';
 import { BLOCKS, TextPositions } from './read/textPositions';
 import { fileSize, lostBookmarksText } from './text';
 
@@ -697,6 +701,8 @@ export function Reader(props: Props) {
               onTouched={(t) => setTouched(canPaint ? t : null)}
               settings={settings}
               scroller={scroller}
+              bar={bar}
+              onNotice={setNotice}
               onMoved={(offset) => moved({ char_offset: offset })}
               onSettled={checkEnd}
               onHeadings={setHeadings}
@@ -998,6 +1004,9 @@ type TextProps = {
   html: string;
   settings: Settings;
   scroller: { readonly current: HTMLDivElement | null };
+  /** Chỗ trên thanh trên cùng để đặt nút Bút. */
+  bar: HTMLElement | null;
+  onNotice: (message: string) => void;
   /** Người dùng cuộn tới ký tự này. */
   onMoved: (offset: number) => void;
   /** Đã đặt đúng chỗ sau khi nạp hay sau khi đổi cỡ. */
@@ -1043,6 +1052,43 @@ function TextContent(p: TextProps) {
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(repaint, [p.highlights]);
+
+  // Bút trên chữ (US-53). Đọc thử Bản cũ thì không vẽ được, và không hiện nét.
+  const canInk = !p.doc.old_version;
+  const paper = useRef<SVGSVGElement>(null);
+  const ink = useRef<Ink | null>(null);
+  const textInk = useRef<TextInk | null>(null);
+  const own = p.doc.kind === 'html';
+  const { tool, setCanUndo, button, bar: penBar } = usePen({ ink, title: 'Bút: vẽ thẳng lên chữ. File gốc không đổi', themed: !own });
+  useEffect(() => {
+    if (!paper.current) return;
+    let alive = true;
+    const changed = () => {
+      if (!alive || !ink.current) return;
+      textInk.current?.paint();
+      setCanUndo(ink.current.canUndo);
+    };
+    ink.current = new Ink(p.doc.id, p.doc.revision_id, changed, (message) => alive && latest.current.onNotice(message));
+    textInk.current = new TextInk(paper.current, ink.current);
+    return () => {
+      alive = false;
+      textInk.current?.destroy();
+      ink.current = textInk.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.doc.id, p.doc.revision_id]);
+  useEffect(() => {
+    textInk.current?.setTool(tool);
+    if (!tool) return;
+    positions.current?.doc.getSelection()?.removeAllRanges();
+    latest.current.onTouched(null);
+    latest.current.onHover(null);
+  }, [tool]);
+  const holding = tool !== null;
+  useEffect(() => {
+    const lost = holding ? (textInk.current?.lost ?? 0) : 0;
+    if (lost) latest.current.onNotice(`Có ${lost} nét không hiện vì chữ ở chỗ đó đã đổi. Dùng lại Bản cũ thì thấy lại.`);
+  }, [holding]);
   const selection = (): Range | null => {
     const s = positions.current?.doc.getSelection();
     return s && !s.isCollapsed && s.rangeCount ? s.getRangeAt(0) : null;
@@ -1110,6 +1156,7 @@ function TextContent(p: TextProps) {
             })),
       );
     }
+    textInk.current?.layout({ doc: inner, map: positions.current!.map, index: indexOf, base: viewBase(p.doc.revision_id) }, p.settings.font_size);
     settle();
     el.style.visibility = 'visible';
     onSettled();
@@ -1157,20 +1204,25 @@ function TextContent(p: TextProps) {
   };
 
   return (
-    <div className={p.doc.kind === 'html' ? 'paper own' : 'paper'}>
-      <ReadingFrame
-        html={p.html}
-        base={viewBase(p.doc.revision_id)}
-        own={p.doc.kind === 'html'}
-        title={p.doc.title}
-        theme={p.settings.theme}
-        fontSize={p.settings.font_size}
-        onLayout={layout}
-        onLink={link}
-        onHover={p.onHover}
-        onKeyDown={p.onKeyDown}
-      />
-    </div>
+    <>
+      {canInk && p.bar && createPortal(button, p.bar)}
+      {penBar}
+      <div className={own ? 'paper own' : 'paper'}>
+        <ReadingFrame
+          html={p.html}
+          base={viewBase(p.doc.revision_id)}
+          own={own}
+          title={p.doc.title}
+          theme={p.settings.theme}
+          fontSize={p.settings.font_size}
+          onLayout={layout}
+          onLink={link}
+          onHover={p.onHover}
+          onKeyDown={p.onKeyDown}
+        />
+        {canInk && <svg ref={paper} className="text-ink ink" aria-hidden="true" />}
+      </div>
+    </>
   );
 }
 

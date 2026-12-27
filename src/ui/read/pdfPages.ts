@@ -10,7 +10,7 @@ import { TextLayer, type PDFDocumentProxy, type PDFPageProxy, type RenderTask } 
 import { openPdf, type OpenedPdf } from '../../convert/pdf';
 import type { Highlight as Painted, Pen, PdfZoom } from '../commands';
 import { findRanges, FindMarks, type Finding } from './findWords';
-import { clampPoint, ERASER_PX, Gesture, PAGE_UNITS, pathOf, PEN_COLOR, PEN_WIDTH, type Ink, type Tool } from './ink';
+import { clampPoint, ERASER_PX, follow, Gesture, PAGE_UNITS, pathOf, PEN_COLOR, PEN_WIDTH, type Ink, type Tool } from './ink';
 import { PAGE_GAP, PageLayout } from './pageLayout';
 import { HighlightPaint, nearest, readText, TextIndex, type Passage } from './passages';
 
@@ -288,27 +288,10 @@ export class PdfPages {
       gesture.step(clampPoint((m.clientX - r.left) * unit, (m.clientY - r.top) * unit, height), ERASER_PX * unit);
     };
     step(e);
-    this.follow(e, (m) => (m.getCoalescedEvents?.() ?? []).concat(m).forEach(step), () => {
+    follow(this.root, e, (m) => (m.getCoalescedEvents?.() ?? []).concat(m).forEach(step), () => {
       this.live = null;
       gesture.end();
     });
-  }
-
-  /** Theo con trỏ vừa nhấn tới khi thả ra, kể cả khi ra ngoài vùng đọc. */
-  private follow(e: PointerEvent, onMove: (m: PointerEvent) => void, onEnd: () => void) {
-    const { root } = this;
-    const mine = (action: (m: PointerEvent) => void) => (m: PointerEvent) => m.pointerId === e.pointerId && action(m);
-    const move = mine(onMove);
-    const end = mine(() => {
-      root.removeEventListener('pointermove', move);
-      root.removeEventListener('pointerup', end);
-      root.removeEventListener('pointercancel', end);
-      onEnd();
-    });
-    root.setPointerCapture(e.pointerId);
-    root.addEventListener('pointermove', move);
-    root.addEventListener('pointerup', end);
-    root.addEventListener('pointercancel', end);
   }
 
   // ---------- Xếp Trang và cuộn ----------
@@ -381,7 +364,7 @@ export class PdfPages {
       box.scrollLeft = from.left - (m.clientX - from.x);
       box.scrollTop = from.top - (m.clientY - from.y);
     };
-    this.follow(e, move, () => root.classList.remove('panning'));
+    follow(this.root, e, move, () => root.classList.remove('panning'));
   };
 
   // ---------- Vẽ ----------

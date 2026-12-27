@@ -8,7 +8,7 @@ use serde::Serialize;
 
 use super::layout::{ViewMode, view_modes};
 use super::reader::{Position, checked, live_document};
-use super::{Error, Library, highlights, text};
+use super::{Error, Library, highlights, strokes, text};
 use crate::store::bookmarks::{self as sql, BookmarkRow};
 use crate::store::import::TextPart;
 use crate::store::reader::{OpenRow, Position as Place};
@@ -143,7 +143,7 @@ pub(super) fn marks(doc: &OpenRow) -> Marks {
         "word" | "slide" => (text, pages) = (modes.contains(&ViewMode::Flow), modes.contains(&ViewMode::Layout)),
         "pdf" => pages = true,
         "audio" | "video" => time = true,
-        "sheet" | "image" => {}
+        "sheet" | "image" | "diagram" => {}
         _ => text = true,
     }
     Marks { text, pages, time }
@@ -167,9 +167,10 @@ pub(super) fn only_place(doc: &OpenRow, p: Place) -> Result<Place, Error> {
 
 /// Dò lại mọi Bookmark theo bản đang dùng, gọi trong giao dịch vừa đổi bản. Trang thì theo số Trang, giây thì giữ nguyên,
 /// chữ thì theo đoạn chữ xung quanh. Bookmark đã mất chỗ từ trước cũng được dò, nên dùng lại Bản cũ thì nó đúng trở lại.
-/// Đoạn tô cũng được dò lại ở đây. Trả về số Bookmark vừa mất chỗ.
+/// Đoạn tô và Nét bút trên chữ cũng được dò lại ở đây. Trả về số Bookmark vừa mất chỗ.
 pub(super) fn refit(tx: &Tx<'_>, document_id: i64) -> Result<u32, Error> {
     highlights::refit(tx, document_id)?;
+    strokes::refit(tx, document_id)?;
     let all = sql::of_document(tx, document_id)?;
     if all.is_empty() {
         return Ok(0);
