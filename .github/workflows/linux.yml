@@ -103,6 +103,10 @@ jobs:
           sudo apt-get install -y ./ra/*.deb
           sudo apt-get install -y webkit2gtk-driver xvfb openbox wmctrl dbus-x11 imagemagick libreoffice-writer libreoffice-calc libreoffice-impress
           dpkg -s bok-storage | grep -E '^(Package|Version|Depends|Recommends)' || dpkg -l | grep -i bok
-      - run: node scripts/ci-chay.mjs app-that xvfb-run -a -s "-screen 0 1400x900x24" dbus-run-session -- sh -c 'openbox & sleep 1; node scripts/thu-app-that.mjs /usr/bin/bokstorage'
+      - run: node scripts/ci-chay.mjs do-webkit xvfb-run -a -s "-screen 0 1400x900x24" dbus-run-session -- sh -c 'openbox & sleep 1; node scripts/thu-webkit.mjs /usr/bin/bokstorage'
+        env:
+          ANH_LOI: /tmp/anh-webkit.png
+      - if: success() || failure()
+        run: node scripts/ci-chay.mjs app-that xvfb-run -a -s "-screen 0 1400x900x24" dbus-run-session -- sh -c 'openbox & sleep 1; node scripts/thu-app-that.mjs /usr/bin/bokstorage'
         env:
           ANH_LOI: /tmp/anh-loi.png

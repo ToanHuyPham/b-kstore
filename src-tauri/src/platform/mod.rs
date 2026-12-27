@@ -104,7 +104,7 @@ pub enum OfficeError {
     NotInstalled(OfficeApp),
     /// Excel chỉ tạo được PDF khi hệ điều hành có ít nhất một máy in, kể cả máy in ảo.
     #[error("hệ điều hành không có máy in nào")]
-    #[cfg_attr(not(windows), expect(dead_code, reason = "chỉ Windows có"))]
+    #[cfg_attr(not(windows), allow(dead_code, reason = "chỉ Windows có"))]
     NoPrinter,
     /// Quá giờ. Việc đã dừng, file người dùng đang mở trong Office không bị ảnh hưởng.
     #[error("{0:?} chưa làm xong trong thời gian cho phép")]

@@ -30,7 +30,7 @@ child.on('close', (code) => {
   const lines = log
     .replace(COLOR, '')
     .split(LF)
-    .filter((l) => l.trim() && !l.startsWith('::') && !/^ *(Compiling|Downloaded|Downloading|Checking|dist[/])/.test(l))
+    .filter((l) => l.trim() && !l.startsWith('::') && !/WARNING|dbus-daemon|pw.conf|libEGL/.test(l) && !/^ *(Compiling|Downloaded|Downloading|Checking|dist[/])/.test(l))
     .map((l) => l.slice(0, 400));
   const bad = lines.filter((l) => /^(SAI|error)|panicked|FAILED|ERROR|[Ff]ailed|AssertionError/.test(l));
   if (code) {

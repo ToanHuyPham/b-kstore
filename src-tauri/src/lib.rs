@@ -37,7 +37,7 @@ pub fn run() {
                 let app_origin = app
                     .get_webview_window(&label)
                     .and_then(|w| w.url().ok())
-                    .map(|u| u.origin().ascii_serialization())
+                    .map(|u| commands::bookdoc::origin_of(&u))
                     .unwrap_or_default();
                 let ctx = app.state::<commands::AppContext>();
                 let res = commands::bookdoc::respond(&req, &app_origin, |r| ctx.find_file(r));

@@ -1,6 +1,6 @@
 //! Protocol `bookdoc://`: giao diện nạp File gốc, Bản đọc và ảnh bìa qua địa chỉ nội bộ. File đọc từng đoạn theo Range.
 //! Trên Windows, WebView2 thấy địa chỉ này dưới dạng `http://bookdoc.localhost/original/{revision_id}`
-//! và `http://bookdoc.localhost/cover/{book_id}`.
+//! và `http://bookdoc.localhost/cover/{book_id}`. Trên Linux, WebKitGTK thấy đúng `bookdoc://localhost/original/{revision_id}`.
 
 use std::path::PathBuf;
 
@@ -85,6 +85,15 @@ pub fn respond<F: Into<Found>>(
     h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("sandbox"));
     allow_app_origin(&mut res, req, app_origin);
     res
+}
+
+/// Origin mà WebView gửi kèm request từ trang `url`. Trên Linux trang của app là `tauri://localhost`: crate `url` coi scheme
+/// lạ là không có origin và viết "null", trùng với origin của iframe sandbox, nên phải tự ghép.
+pub fn origin_of(url: &tauri::Url) -> String {
+    match (url.origin().is_tuple(), url.host_str()) {
+        (true, _) | (_, None) => url.origin().ascii_serialization(),
+        (false, Some(host)) => format!("{}://{host}", url.scheme()),
+    }
 }
 
 /// Chỉ cửa sổ app (origin `app_origin`) đọc được nội dung và header `Content-Range` bằng `fetch`.
@@ -299,6 +308,14 @@ mod tests {
 
     fn header_of(res: &Response<Vec<u8>>, name: header::HeaderName) -> &str {
         res.headers().get(name).map(|v| v.to_str().unwrap()).unwrap_or("")
+    }
+
+    #[test]
+    fn origin_cua_trang_tren_tung_he_dieu_hanh() {
+        let origin = |url: &str| origin_of(&url.parse().unwrap());
+        assert_eq!(origin("http://tauri.localhost/index.html"), "http://tauri.localhost");
+        assert_eq!(origin("http://localhost:1420/"), "http://localhost:1420");
+        assert_eq!(origin("tauri://localhost/index.html"), "tauri://localhost");
     }
 
     #[test]
