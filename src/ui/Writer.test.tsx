@@ -66,6 +66,7 @@ function fakeRust(body = '# A\n\nchữ cũ\n') {
     home_get: () => ({ continue_reading: null, drafts: st.drafts }),
     backup_status: () => NO_WARNING,
     settings_get: () => ({ books_sort: 'recent', theme: 'system', font_size: 20, pdf_zoom: 'fit-page', play_rate: 1 }),
+    settings_update: (a) => a,
     books_list: () => [detail()],
     book_get: detail,
     tags_list: () => [],
@@ -193,6 +194,25 @@ describe('Viết', () => {
     fireEvent.keyDown(pad, { key: 'Enter', ctrlKey: true });
     await screen.findByTestId('frame');
     expect(calls('edit_finish').map((a) => a.body)).toEqual(['# A\n\nchữ cũ thêm\n']);
+  });
+
+  it.each([['Tóm tắt'], ['Nhật ký']])('nút A− và A+ khi sửa %s: đổi cỡ chữ cả bài, tới mức cuối thì mờ đi, bài không tính là đã sửa (US-22)', async (name) => {
+    fakeRust();
+    await read(name);
+    await click('Sửa');
+    const size = () => document.querySelector<HTMLElement>('.w-in')!.style.fontSize;
+    await button('Chữ to hơn');
+    expect(size()).toBe('20px');
+    await click('Chữ to hơn');
+    expect(size()).toBe('24px');
+    expect((await button('Chữ to hơn') as HTMLButtonElement).disabled).toBe(true);
+    for (let i = 0; i < 4; i++) await click('Chữ nhỏ hơn');
+    expect(size()).toBe('14px');
+    expect((await button('Chữ nhỏ hơn') as HTMLButtonElement).disabled).toBe(true);
+    expect(JSON.stringify(calls('settings_update').at(-1))).toContain('"font_size":14');
+    await click('Xong');
+    await screen.findByTestId('frame');
+    expect(calls('edit_finish')[0].body).toBeNull();
   });
 
   it('Ctrl + N khi đọc: viết mới ngay sau Tài liệu đang đọc (US-55)', async () => {

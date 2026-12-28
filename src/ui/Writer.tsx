@@ -5,10 +5,11 @@ import { fromSvg } from '../edit/sketch';
 import { Alert } from './Alert';
 import type { ApiError } from './api';
 import { draftImageUrl } from './bookdoc';
-import { editAddImage, editAddImageFile, type Stroke } from './commands';
+import { editAddImage, editAddImageFile, FONT_SIZES, type Stroke } from './commands';
 import { DiagramDialog } from './DiagramDialog';
 import { Dialog } from './Dialog';
 import { Icon, type IconName } from './icons';
+import type { Resize } from './keys';
 import { PadInk } from './padInk';
 import { usePen } from './Pen';
 import { usePictures } from './Pictures';
@@ -21,13 +22,15 @@ import { useWriting, WritingTop, type WritingProps } from './writing';
 type Props = WritingProps & {
   /** Cỡ chữ của phần đọc (US-22). */
   fontSize: number;
+  /** Đổi cỡ chữ một nấc, cho cả lúc đọc. */
+  onResizeText: (by: Resize) => void;
 };
 
 const NO_STATE: PadState = { active: {}, inTable: false, link: null, canUndo: false, canRedo: false };
 
 /** Màn hình Viết: một tờ giấy ở giữa, thanh công cụ dính trên đầu (US-37, US-38, US-39). */
 export default function Writer(props: Props) {
-  const { session, fontSize, crumb, children } = props;
+  const { session, fontSize, onResizeText, crumb, children } = props;
   const [notice, setNotice] = useState<string | null>(null);
   const [state, setState] = useState(NO_STATE);
   const [rich, setRich] = useState(session.kind === 'md');
@@ -168,6 +171,8 @@ export default function Writer(props: Props) {
 
   const run = (command: Command) => pad.current instanceof RichPad && pad.current.run(command);
 
+  const size = <TextSize fontSize={fontSize} onResize={onResizeText} />;
+
   return (
     <main className="center lib write">
       <WritingTop
@@ -185,13 +190,16 @@ export default function Writer(props: Props) {
         )}
         <div className="sheet-paper" ref={paper}>
           {rich ? (
-            <Toolbar state={state} onRun={run} onLink={() => setLinking(true)} onImage={() => picker.current?.click()} pen={pen.button} picture={pictures.button} penTools={pen.tools} onDiagram={() => setFigure({ diagram: EMPTY, pos: null })} />
+            <Toolbar state={state} onRun={run} onLink={() => setLinking(true)} onImage={() => picker.current?.click()} pen={pen.button} picture={pictures.button} penTools={pen.tools} size={size} onDiagram={() => setFigure({ diagram: EMPTY, pos: null })} />
           ) : (
-            <p className="w-tools plain">
-              {session.kind === 'txt'
-                ? 'File .txt chỉ có chữ thường, không có định dạng.'
-                : 'Bài này có chỗ khung soạn chưa hiểu, nên mở dạng chữ Markdown để không mất gì.'}
-            </p>
+            <div className="w-tools plain" onMouseDown={(e) => e.preventDefault()}>
+              <p>
+                {session.kind === 'txt'
+                  ? 'File .txt chỉ có chữ thường, không có định dạng.'
+                  : 'Bài này có chỗ khung soạn chưa hiểu, nên mở dạng chữ Markdown để không mất gì.'}
+              </p>
+              {size}
+            </div>
           )}
           <div className="w-in" style={{ fontSize }} onFocus={() => setTool(null)}>
             <textarea
@@ -291,9 +299,9 @@ const TABLE_TOOLS: Tool[] = [
   ['deleteTable', 'Xóa bảng', 'Xóa cả bảng'],
 ];
 
-type ToolbarProps = { state: PadState; onRun: (c: Command) => void; onLink: () => void; onImage: () => void; pen: ReactNode; picture: ReactNode; /** Có khi đang cầm bút. */ penTools: ReactNode; onDiagram: () => void };
+type ToolbarProps = { state: PadState; onRun: (c: Command) => void; onLink: () => void; onImage: () => void; pen: ReactNode; picture: ReactNode; /** Có khi đang cầm bút. */ penTools: ReactNode; size: ReactNode; onDiagram: () => void };
 
-function Toolbar({ state, onRun, onLink, onImage, pen, picture, penTools, onDiagram }: ToolbarProps) {
+function Toolbar({ state, onRun, onLink, onImage, pen, picture, penTools, size, onDiagram }: ToolbarProps) {
   const button = ([command, label, hint, icon]: Tool, disabled = false, toggles = true) => (
     <button
       key={command}
@@ -333,10 +341,25 @@ function Toolbar({ state, onRun, onLink, onImage, pen, picture, penTools, onDiag
         {button(['undo', 'Lùi lại', 'Lùi lại, Ctrl Z', 'undo'], !state.canUndo, false)}
         {button(['redo', 'Làm lại', 'Làm lại, Ctrl Y', 'redo'], !state.canRedo, false)}
       </span>
+      {size}
       {state.inTable && <span className="w-group table-tools">{TABLE_TOOLS.map((t) => button(t, false, false))}</span>}
       {/* Đè lên các nút định dạng, nên bật tắt bút thì bài đứng yên. */}
       {penTools && <span className="w-pen themed">{penTools}</span>}
     </div>
+  );
+}
+
+/** Cỡ chữ của cả bài (US-22). Chỉ đổi cách hiện, không ghi vào bài. */
+function TextSize({ fontSize, onResize }: { fontSize: number; onResize: (by: Resize) => void }) {
+  return (
+    <span className="w-group w-size" role="group" aria-label="Cỡ chữ">
+      <button type="button" className="ib" aria-label="Chữ nhỏ hơn" title={`Chữ nhỏ hơn (Ctrl + -). Đang là ${fontSize}`} disabled={fontSize <= FONT_SIZES[0]} onClick={() => onResize(-1)}>
+        A−
+      </button>
+      <button type="button" className="ib" aria-label="Chữ to hơn" title={`Chữ to hơn (Ctrl + =). Đang là ${fontSize}`} disabled={fontSize >= FONT_SIZES[FONT_SIZES.length - 1]} onClick={() => onResize(1)}>
+        A+
+      </button>
+    </span>
   );
 }
 

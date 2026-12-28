@@ -97,6 +97,7 @@ export const SHORTCUTS: { title: string; keys: [keys: string, does: string][] }[
       ['Ctrl + Z và Ctrl + Y', 'Lùi lại, Làm lại'],
       ['Ctrl + B và Ctrl + I', 'Đậm, nghiêng'],
       ['Ctrl + F', 'Tìm trong bài'],
+      ['Shift + Enter', 'Trong ô bảng: xuống dòng. Chỗ khác: như Enter'],
       ['Ctrl + = và Ctrl + -', 'Chữ to hơn, nhỏ hơn'],
     ],
   },

@@ -77,6 +77,25 @@ try {
   await until('khung soạn', () => !!document.querySelector('.ProseMirror'));
   await sleep(200);
   await send('Input.insertText', { text: 'MỚI ' });
+  const size = () => js(() => getComputedStyle(document.querySelector('.ProseMirror')).fontSize);
+  const pressSize = async (name) => {
+    const at = await js((n) => { const r = document.querySelector(`.w-size [aria-label="${n}"]`).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, name);
+    await click(at);
+    await sleep(200);
+  };
+  const sizes = [await size()];
+  await pressSize('Chữ to hơn');
+  sizes.push(await size());
+  check('nút A+ khi viết: chữ to hơn một nấc, con trỏ vẫn ở trong bài', sizes.join() === '18px,20px' && (await js(() => document.activeElement.classList.contains('ProseMirror'))), sizes);
+  await shot('co-chu-khi-viet');
+  await pressSize('Chữ nhỏ hơn');
+  check('nút A−: về 18', (await size()) === '18px', await size());
+  check('thanh công cụ vẫn một hàng', await js(() => document.querySelector('.w-tools').offsetHeight < 60), await js(() => document.querySelector('.w-tools').offsetHeight));
+  const count = () => js(() => document.querySelectorAll('.ProseMirror > p').length);
+  const paragraphs = await count();
+  await key('Enter', 13, 8);
+  check('Shift + Enter: ra đoạn mới như Enter', (await count()) === paragraphs + 1 && !(await js(() => !!document.querySelector('.ProseMirror p > br:not(.ProseMirror-trailingBreak)'))));
+  await key('z', 90, CTRL);
   await key('s', 83, CTRL);
   await until('Đã lưu', () => /^Đã lưu lúc/.test(document.querySelector('.saved').textContent));
   const drafts = await calls('edit_save_draft');

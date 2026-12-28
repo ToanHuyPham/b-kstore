@@ -1,5 +1,5 @@
 /**
- * Phím Tab và dấu cách trong khung soạn. Markdown bỏ dấu cách thường ở đầu dòng và gộp nhiều dấu cách thành một, nên lùi
+ * Phím Tab, dấu cách và Shift + Enter trong khung soạn. Markdown bỏ dấu cách thường ở đầu dòng và gộp nhiều dấu cách thành một, nên lùi
  * đầu dòng và khoảng trống người dùng gõ được ghi bằng các ký tự khoảng trắng mà Markdown giữ lại: lúc đọc thấy đúng như lúc viết.
  */
 import { Extension, type Editor } from '@tiptap/core';
@@ -74,5 +74,25 @@ export const Spacing = Extension.create({
         },
       }),
     ];
+  },
+});
+
+/**
+ * Shift + Enter làm như Enter: gõ chữ hoa hay dấu `:` rồi bấm Enter khi tay chưa nhả Shift thì vẫn ra đoạn mới.
+ * Trong ô bảng thì để Tiptap xuống dòng, vì ô chỉ chứa được một đoạn.
+ */
+export const ShiftEnter = Extension.create({
+  name: 'shiftEnter',
+  // Trước phần xuống dòng của Tiptap.
+  priority: 1000,
+  addKeyboardShortcuts() {
+    return {
+      'Shift-Enter': () => {
+        const { view } = this.editor;
+        if (this.editor.isActive('table')) return false;
+        const enter = new KeyboardEvent('keydown', { key: 'Enter' });
+        return view.someProp('handleKeyDown', (handle) => handle(view, enter)) ?? false;
+      },
+    };
   },
 });

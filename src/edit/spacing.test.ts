@@ -76,6 +76,32 @@ describe('Tab và dấu cách khi viết', () => {
     expect(text.write(text.parse(saved())!)).toBe(saved());
   });
 
+  it.each([
+    ['đoạn văn', 'MAN:WAN:\n', 'MAN:', 'MAN:\n\nWAN:\n'],
+    ['danh sách', '- ab\n', 'a', '- a\n- b\n'],
+    ['khối code', '```\nab\n```\n', 'a', '```\na\nb\n```\n'],
+  ])('Shift + Enter ở %s làm như Enter', (_name, body, at, after) => {
+    for (const shift of [true, false]) {
+      open(body, at);
+      expect(press('Enter', shift)).toBe(true);
+      expect(saved()).toBe(after);
+      if (shift) editor.destroy();
+    }
+  });
+
+  it('Shift + Enter trong ô bảng thì xuống dòng trong ô', () => {
+    open('| A |\n| --- |\n| xy |\n', 'x');
+    expect(press('Enter', true)).toBe(true);
+    expect(saved()).toMatch(/x<br\s*\/?>y/);
+    expect(text.write(text.parse(saved())!)).toBe(saved());
+  });
+
+  it('ngắt dòng có sẵn trong file thì vẫn còn', () => {
+    open('MAN:  \nWAN:\n', 'WAN:');
+    type('x');
+    expect(saved()).toBe('MAN:  \nWAN:x\n');
+  });
+
   it('dòng trống để giữa hai đoạn thì lúc đọc cũng thấy; thừa dòng trống trong file thì không', () => {
     open('một\n', 'một');
     for (let i = 0; i < 3; i++) editor.commands.splitBlock();

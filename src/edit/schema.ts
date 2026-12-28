@@ -15,7 +15,7 @@ import { Paragraph } from '@tiptap/extension-paragraph';
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
 import { Markdown } from '@tiptap/markdown';
 import StarterKit from '@tiptap/starter-kit';
-import { Spacing } from './spacing';
+import { ShiftEnter, Spacing } from './spacing';
 
 const KEPT = 'Khung soạn giữ nguyên phần này';
 const raw = () => ({ raw: { default: '' } });
@@ -189,6 +189,7 @@ export function extensions(image: typeof Image = Image): AnyExtension[] {
     FootnoteDef,
     RawInline,
     Spacing,
+    ShiftEnter,
     Markdown,
   ];
 }

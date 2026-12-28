@@ -63,8 +63,8 @@ const Writer = lazy(() => import('./Writer'));
 const DiagramWriter = lazy(() => import('./DiagramWriter'));
 
 /** Sơ đồ thì mở khung vẽ, còn lại mở khung soạn chữ. */
-function WritingScreen({ fontSize, ...rest }: WritingProps & { fontSize: number }) {
-  return rest.session.kind === 'diagram' ? <DiagramWriter {...rest} /> : <Writer {...rest} fontSize={fontSize} />;
+function WritingScreen({ fontSize, onResizeText, ...rest }: WritingProps & { fontSize: number; onResizeText: (by: Resize) => void }) {
+  return rest.session.kind === 'diagram' ? <DiagramWriter {...rest} /> : <Writer {...rest} fontSize={fontSize} onResizeText={onResizeText} />;
 }
 
 /** Màn hình đang mở ở cột giữa. */
@@ -664,6 +664,7 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
             key={view.session.session_id}
             session={view.session}
             fontSize={settings.font_size}
+            onResizeText={resizeText}
             crumb={crumb}
             onFinished={({ document: d, lost_bookmarks }) => {
               const notice = lostNotice('Đã lưu.', lost_bookmarks);
