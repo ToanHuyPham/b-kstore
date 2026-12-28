@@ -17,9 +17,11 @@ pub struct SessionRow {
     /// `None` là chưa sửa chữ nào.
     pub body: Option<String>,
     pub updated_at: String,
+    /// JSON các Nét bút trên chữ. `None` là chưa vẽ, chưa tẩy gì.
+    pub strokes: Option<String>,
 }
 
-const COLUMNS: &str = "e.id, e.document_id, e.base_revision_id, e.is_new, e.title, e.body, e.updated_at";
+const COLUMNS: &str = "e.id, e.document_id, e.base_revision_id, e.is_new, e.title, e.body, e.updated_at, e.strokes";
 
 fn session_row(r: &Row<'_>) -> rusqlite::Result<SessionRow> {
     Ok(SessionRow {
@@ -30,6 +32,7 @@ fn session_row(r: &Row<'_>) -> rusqlite::Result<SessionRow> {
         title: r.get(4)?,
         body: r.get(5)?,
         updated_at: r.get(6)?,
+        strokes: r.get(7)?,
     })
 }
 
@@ -53,14 +56,14 @@ pub fn open_sessions(c: &Connection) -> rusqlite::Result<Vec<(i64, SessionRow)>>
          WHERE e.kind = 'app' AND d.trash_id IS NULL AND s.trash_id IS NULL AND b.trash_id IS NULL
          ORDER BY e.updated_at DESC, e.id"
     ))?;
-    stmt.query_map([], |r| Ok((r.get(7)?, session_row(r)?)))?.collect()
+    stmt.query_map([], |r| Ok((r.get(8)?, session_row(r)?)))?.collect()
 }
 
-/// Các lần sửa trong app chưa đổi gì: chữ còn nguyên và tên vẫn như của Tài liệu (Bài viết mới thì tên còn trống).
+/// Các lần sửa trong app chưa đổi gì: chữ và nét còn nguyên, tên vẫn như của Tài liệu (Bài viết mới thì tên còn trống).
 pub fn untouched_sessions(c: &Connection) -> rusqlite::Result<Vec<SessionRow>> {
     let mut stmt = c.prepare(&format!(
         "SELECT {COLUMNS} FROM edit_sessions e JOIN documents d ON d.id = e.document_id
-         WHERE e.kind = 'app' AND e.body IS NULL AND e.title = iif(e.is_new, '', d.title)"
+         WHERE e.kind = 'app' AND e.body IS NULL AND e.strokes IS NULL AND e.title = iif(e.is_new, '', d.title)"
     ))?;
     stmt.query_map([], session_row)?.collect()
 }
@@ -91,6 +94,12 @@ pub fn save_draft(c: &Connection, id: &str, title: &str, body: Option<&str>) -> 
         |r| r.get(0),
     )
     .optional()
+}
+
+/// Ghi các nét của bản nháp. Trả về `false` khi lần sửa này đã đóng.
+pub fn save_strokes(c: &Connection, id: &str, strokes: Option<&str>) -> rusqlite::Result<bool> {
+    let sql = "UPDATE edit_sessions SET strokes = ?2 WHERE id = ?1 AND kind = 'app'";
+    Ok(c.execute(sql, params![id, strokes])? > 0)
 }
 
 /// Một lần sửa bằng Office đang mở.

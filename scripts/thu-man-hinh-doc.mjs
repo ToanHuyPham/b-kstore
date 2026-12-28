@@ -124,6 +124,27 @@ check('bảng lồng trong bảng thì xuống dòng, không tràn ngang, bảng
   await sleep(1900);
   const pos = (await calls('reading_save')).at(-1)?.position?.char_offset;
   check('ghi Chỗ đang đọc trong 2 giây', pos > 0, pos);
+  // Ẩn, hiện cột trái: cột giữa rộng ra, vẫn đứng ở đoạn đang đọc
+  const layout = () =>
+    js(() => {
+      const box = (s) => document.querySelector(s).getBoundingClientRect();
+      const [center, toggle, crumb, info] = ['.center', '.side-toggle', '.crumb', '.info'].map(box);
+      return { side: box('.side').width, left: center.left, center: center.width, info: info.width, right: info.right, gap: crumb.left - toggle.right, toggle: toggle.left };
+    });
+  const shown = await layout();
+  await shot('cot-trai-hien');
+  await click(await centerOf('.side-toggle'));
+  await sleep(500);
+  const hidden = await layout();
+  check('ẩn cột trái thì cột giữa rộng ra, cột phải giữ nguyên, nút không đè lên chữ', shown.side === 256 && hidden.side === 0 && hidden.left === 0 && hidden.center === shown.center + 256 && hidden.info === 256 && hidden.right === 1280 && hidden.gap >= 0 && hidden.toggle >= 0, [shown, hidden]);
+  check('ẩn cột trái vẫn đứng ở đoạn đang đọc', near(before, await topBlock()), [before, await topBlock()]);
+  await shot('cot-trai-an');
+  await click({ x: 640, y: 400 });
+  await key('\\', 220, 2);
+  await sleep(500);
+  check('Ctrl + \\ bấm trong Khung đọc thì cột trái hiện lại, chỉ đổi một lần', (await layout()).side === 256 && (await calls('settings_update')).length === 2, await layout());
+  await click(await centerOf('.side-toggle'));
+  await sleep(300);
   await js(() => document.querySelector('[aria-label="Cỡ chữ, sáng tối"]').click());
   await until('hộp Cài đặt', () => !!document.querySelector('[role=dialog]'));
   await js(() => [...document.querySelectorAll('input[name=font]')].at(-1).click());
@@ -137,6 +158,9 @@ check('bảng lồng trong bảng thì xuống dòng, không tràn ngang, bảng
   await send('Page.reload');
   await openFirst();
   check('đóng app, mở lại với cỡ chữ mới thì về đúng đoạn', near(before, await topBlock()), [before, await topBlock()]);
+  check('đóng app, mở lại thì cột trái vẫn ẩn', (await layout()).side === 0, await layout());
+  await click(await centerOf('.side-toggle'));
+  await sleep(300);
   await shot('doc-toi-24');
   const saves = (await calls('reading_save')).length;
   await sleep(1500);

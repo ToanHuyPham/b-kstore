@@ -41,7 +41,7 @@ import { startOcr, stopOcr, useOcrJob } from './ocrJob';
 import { ImageView } from './ImageView';
 import { MediaView } from './MediaView';
 import { OFFICE_NAME, type Taking } from './officeEdits';
-import { isFindKey } from './findKey';
+import { isFindKey, isSideKey } from './keys';
 import { MoreMenu } from './MoreMenu';
 import { dateTime, daysLeft, OldVersions } from './OldVersions';
 import { PdfView } from './PdfView';
@@ -52,7 +52,7 @@ import { findRanges, FindMarks, parseQuery, type Finding } from './read/findWord
 import { Ink } from './read/ink';
 import { areaOf, HighlightPaint, locateIn, passageIn, TextIndex, type Area, type Passage } from './read/passages';
 import { ReadingSession } from './read/session';
-import { TextInk } from './read/textInk';
+import { FrameSheet, TextInk } from './read/textInk';
 import { BLOCKS, TextPositions } from './read/textPositions';
 import { fileSize, lostBookmarksText } from './text';
 
@@ -70,6 +70,8 @@ type Props = {
   onHighlights: () => void;
   /** Mở hộp Tìm. */
   onFind: () => void;
+  /** Ẩn, hiện cột trái. */
+  onSide: () => void;
   settings: Settings;
   crumb: ReactNode;
   /** Mở Tài liệu khác trong cùng Sách. */
@@ -130,7 +132,7 @@ type Content = { kind: 'text'; html: string } | { kind: 'pdf'; url: string } | {
 
 /** Màn hình Đọc: cột giữa và cột phải (US-14, US-16, US-17, US-18, US-19, US-20, US-23, US-42, US-43, US-44, US-45). Mỗi Tài liệu dựng lại từ đầu. */
 export function Reader(props: Props) {
-  const { documentId, revisionId, startNotice, find, highlight, onHighlights, onFind, settings, crumb, onOpen, onBook, onEdit, onNote, onReplace, onDelete, importing, taking, onOfficeDropped, officeClosed, onVersion, onSettings, onSettingsChanged, onChanged, flush, children } = props;
+  const { documentId, revisionId, startNotice, find, highlight, onHighlights, onFind, onSide, settings, crumb, onOpen, onBook, onEdit, onNote, onReplace, onDelete, importing, taking, onOfficeDropped, officeClosed, onVersion, onSettings, onSettingsChanged, onChanged, flush, children } = props;
   const [doc, setDoc] = useState<OpenedDocument | null>(null);
   const [content, setContent] = useState<Content | null>(null);
   const [status, setStatus] = useState<ReadStatus>('unread');
@@ -708,7 +710,12 @@ export function Reader(props: Props) {
               onHeadings={setHeadings}
               onHover={setHovered}
               onLink={openLink}
-              onKeyDown={(e) => go.current(e)}
+              onKeyDown={(e) => {
+                // Library nghe phím này ở cửa sổ, chỉ phím bấm trong Khung đọc mới cần chuyển ra.
+                if (!isSideKey(e)) return go.current(e);
+                e.preventDefault();
+                onSide();
+              }}
             />
           )}
           {doc && content?.kind === 'pdf' && (
@@ -1069,7 +1076,9 @@ function TextContent(p: TextProps) {
       setCanUndo(ink.current.canUndo);
     };
     ink.current = new Ink(p.doc.id, p.doc.revision_id, changed, (message) => alive && latest.current.onNotice(message));
-    textInk.current = new TextInk(paper.current, ink.current);
+    // Nét nằm dưới dòng chữ cuối: tờ giấy dài ra cho đủ chỗ.
+    const sheet = paper.current.parentElement!;
+    textInk.current = new TextInk(paper.current, ink.current, (bottom) => (sheet.style.minHeight = bottom ? `max(60%, ${Math.ceil(bottom)}px)` : ''));
     return () => {
       alive = false;
       textInk.current?.destroy();
@@ -1156,7 +1165,7 @@ function TextContent(p: TextProps) {
             })),
       );
     }
-    textInk.current?.layout({ doc: inner, map: positions.current!.map, index: indexOf, base: viewBase(p.doc.revision_id) }, p.settings.font_size);
+    textInk.current?.layout(new FrameSheet({ doc: inner, map: positions.current!.map, index: indexOf, base: viewBase(p.doc.revision_id) }), p.settings.font_size);
     settle();
     el.style.visibility = 'visible';
     onSettled();

@@ -68,6 +68,8 @@ pub struct Settings {
     pub font_size: u8,
     pub pdf_zoom: PdfZoom,
     pub play_rate: f64,
+    /// Người dùng đã ẩn cột trái (US-14).
+    pub side_hidden: bool,
     /// Thư mục backup (US-33). `None` là chưa chọn.
     pub backup_folder: Option<PathBuf>,
 }
@@ -81,6 +83,7 @@ pub struct SettingsChange {
     pub font_size: Option<u8>,
     pub pdf_zoom: Option<PdfZoom>,
     pub play_rate: Option<f64>,
+    pub side_hidden: Option<bool>,
     pub backup_folder: Option<PathBuf>,
 }
 
@@ -116,6 +119,7 @@ const THEME: &str = "theme";
 const FONT_SIZE: (&str, u8) = ("font_size", 18);
 const PDF_ZOOM: (&str, PdfZoom) = ("pdf_zoom", PdfZoom::Fit(FitPage::FitPage));
 const PLAY_RATE: (&str, f64) = ("play_rate", 1.0);
+const SIDE_HIDDEN: (&str, bool) = ("side_hidden", false);
 
 /// Giá trị của `key`, hoặc `default` khi chưa lưu. Giá trị lưu sai dạng cũng coi như chưa lưu.
 pub(super) fn read<T: DeserializeOwned>(c: &Conn, (key, default): (&str, T)) -> Result<T, Error> {
@@ -140,6 +144,7 @@ impl Library {
             font_size: if FONT_SIZES.contains(&font_size) { font_size } else { FONT_SIZE.1 },
             pdf_zoom: if pdf_zoom.is_valid() { pdf_zoom } else { PDF_ZOOM.1 },
             play_rate: if PLAY_RATES.contains(&play_rate) { play_rate } else { PLAY_RATE.1 },
+            side_hidden: read(c, SIDE_HIDDEN)?,
             backup_folder: read(c, BACKUP_FOLDER)?,
         })
     }
@@ -172,6 +177,9 @@ impl Library {
         }
         if let Some(rate) = change.play_rate {
             write(&tx, PLAY_RATE.0, &rate)?;
+        }
+        if let Some(hidden) = change.side_hidden {
+            write(&tx, SIDE_HIDDEN.0, &hidden)?;
         }
         if let Some(folder) = change.backup_folder {
             write(&tx, BACKUP_FOLDER.0, &folder)?;
@@ -248,6 +256,20 @@ mod tests {
             assert!(matches!(lib.update_settings(change(wrong)), Err(Error::PlayRateInvalid)));
         }
         assert_eq!(lib.settings().unwrap().play_rate, 2.0);
+    }
+
+    #[test]
+    fn cot_trai_mac_dinh_hien_an_roi_thi_nho_qua_lan_mo_sau() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut lib = Library::create_for_test(dir.path());
+        assert!(!lib.settings().unwrap().side_hidden);
+        let change = |hidden| SettingsChange { side_hidden: Some(hidden), ..Default::default() };
+        assert!(lib.update_settings(change(true)).unwrap().side_hidden);
+        drop(lib);
+
+        let mut lib = Library::reopen_for_test(dir.path());
+        assert!(lib.settings().unwrap().side_hidden);
+        assert!(!lib.update_settings(change(false)).unwrap().side_hidden);
     }
 
     #[test]

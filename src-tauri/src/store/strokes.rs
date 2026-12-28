@@ -64,6 +64,12 @@ pub fn set_offset(c: &Connection, id: i64, char_offset: i64) -> rusqlite::Result
     Ok(())
 }
 
+/// Xóa mọi nét trên chữ, vẽ lúc Tài liệu là loại file `kind`. Nét trên Trang thì giữ.
+pub fn delete_on_text(c: &Connection, document_id: i64, kind: &str) -> rusqlite::Result<()> {
+    c.execute("DELETE FROM strokes WHERE document_id = ?1 AND kind = ?2 AND char_offset IS NOT NULL", params![document_id, kind])?;
+    Ok(())
+}
+
 pub fn delete(c: &Connection, id: i64) -> rusqlite::Result<()> {
     c.execute("DELETE FROM strokes WHERE id = ?1", [id])?;
     Ok(())

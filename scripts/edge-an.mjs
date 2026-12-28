@@ -19,7 +19,7 @@ if (!existsSync(join(DIST, 'index.html'))) throw new Error('Chưa có dist/, hã
 /** Chạy trong trang trước mọi script: thay cầu nối của Tauri bằng Rust giả giữ dữ liệu ở sessionStorage. */
 function fakeTauri(docs) {
   if (window !== window.top) return;
-  const load = () => JSON.parse(sessionStorage.st ?? 'null') ?? { settings: { books_sort: 'recent', theme: 'light', font_size: 18, pdf_zoom: 'fit-page', play_rate: 1 }, pos: {}, status: {}, calls: [] };
+  const load = () => JSON.parse(sessionStorage.st ?? 'null') ?? { settings: { books_sort: 'recent', theme: 'light', font_size: 18, pdf_zoom: 'fit-page', play_rate: 1, side_hidden: false }, pos: {}, status: {}, calls: [] };
   const save = (st) => (sessionStorage.st = JSON.stringify(st));
   const book = (st) => ({
     id: 1, title: 'Học Docker', description: '', cover_hash: null, cover_color: '#1F4E79', tags: [], document_count: docs.length, done_count: 0,
@@ -145,11 +145,11 @@ function fakeTauri(docs) {
     // Viết: `body` nằm sẵn trong `docs`, bấm Xong thì chỉ ghi lại lời gọi.
     note_create: (st, a) => {
       docs.push({ id: 900, title: 'Chưa đặt tên', kind: a.diagram ? 'diagram' : 'md', body: '' });
-      return session(docs.at(-1), null, true);
+      return session(st, docs.at(-1), null, true);
     },
     edit_begin: (st, a) => {
       const d = docs.find((x) => x.id === a.document_id);
-      if (!d.office_app) return session(d, st.pos[a.document_id]?.char_offset ?? null, false);
+      if (!d.office_app) return session(st, d, st.pos[a.document_id]?.char_offset ?? null, false);
       (st.office ??= {})[d.id] = 'office';
       return { app: d.office_app, session_id: 'office' };
     },
@@ -158,6 +158,10 @@ function fakeTauri(docs) {
     edit_finish: (st, a) => {
       const d = docs.find((x) => `s${x.id}` === a.session_id);
       if (a.title) d.title = a.title;
+      if (a.strokes) {
+        const others = (st.strokes ?? []).filter((s) => s.document_id !== d.id);
+        st.strokes = [...others, ...a.strokes.map((s) => ({ id: (st.strokeId = (st.strokeId ?? 0) + 1), document_id: d.id, page_no: null, ...s }))];
+      }
       if (a.char_offset !== null) st.pos[d.id] = { char_offset: a.char_offset };
       return { document: { id: d.id, title: d.title, kind: d.kind, status: 'reading' }, old_revision: null, lost_bookmarks: 0 };
     },
@@ -183,9 +187,9 @@ function fakeTauri(docs) {
     return setMarks(st, id, change(marks(st, id)));
   };
   let images = 0;
-  const session = (d, char_offset, is_new) => ({
+  const session = (st, d, char_offset, is_new) => ({
     session_id: `s${d.id}`, document_id: d.id, book_id: 1, book_title: 'Học Docker', section_title: 'Cơ bản', kind: d.kind, is_new, title: is_new ? '' : d.title,
-    body: d.body ?? '', changed: false, saved_at: null, char_offset, draft_save_seconds: 2,
+    body: d.body ?? '', changed: false, strokes: (st.strokes ?? []).filter((s) => s.document_id === d.id), drawn: false, saved_at: null, char_offset, draft_save_seconds: 2,
   });
   /** Hàm nghe event của Tauri. `__emit` giả event từ Rust, ví dụ thả file. */
   const callbacks = [];
@@ -348,7 +352,12 @@ export async function openApp({ docs, bookdoc, shots, fake }) {
     edge.kill();
     server.close();
     await sleep(500);
-    rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+    try {
+      rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    } catch (e) {
+      // Edge chưa buông file: không phải lỗi của app.
+      console.log(`Chưa xóa được thư mục tạm ${profile}: ${e.code}`);
+    }
     console.log(failed ? `\n${failed} chỗ sai.` : '\nĐạt hết.');
     process.exitCode = failed ? 1 : 0;
   };

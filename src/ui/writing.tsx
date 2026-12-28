@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
-import { DraftSession, type Content } from '../edit/draft';
+import { DraftSession, type Read } from '../edit/draft';
 import type { ApiError } from './api';
 import type { EditSession, Finished } from './commands';
 import { ConfirmDialog } from './Dialog';
@@ -22,7 +22,7 @@ export type WritingProps = {
 
 type Options = {
   /** Nội dung đang có trên màn hình. */
-  read: () => Content;
+  read: Read;
   /** Làm trước khi rời đi. Trả về `false` là chưa xong. */
   beforeLeave?: () => Promise<boolean>;
 };
@@ -37,7 +37,7 @@ export function useWriting({ session, onFinished, onDiscarded, leave }: WritingP
   latest.current = options;
 
   useEffect(() => {
-    const d = new DraftSession(session.session_id, session.draft_save_seconds, () => latest.current.read(), {
+    const d = new DraftSession(session.session_id, session.draft_save_seconds, (finishing) => latest.current.read(finishing), {
       onSaving: () => setStatus('Đang lưu…'),
       onSaved: (at) => {
         setStatus(savedAt(at));

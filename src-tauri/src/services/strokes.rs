@@ -90,6 +90,20 @@ pub struct Stroke {
     pub points: Vec<i64>,
 }
 
+/// Một nét trên chữ trong bản nháp của màn hình Viết.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DraftStroke {
+    pub anchor: Anchor,
+    pub color: Pen,
+    pub points: Vec<i64>,
+}
+
+impl From<DraftStroke> for Stroke {
+    fn from(s: DraftStroke) -> Self {
+        Stroke { id: 0, place: StrokePlace { page_no: None, anchor: Some(s.anchor) }, color: s.color, points: s.points }
+    }
+}
+
 impl From<StrokeRow> for Stroke {
     fn from(s: StrokeRow) -> Self {
         let points = s.points.split(' ').filter_map(|n| n.parse().ok()).collect();
@@ -125,34 +139,12 @@ impl Library {
         color: Pen,
         points: &[i64],
     ) -> Result<i64, Error> {
-        let (xs, ys) = match place.page_no {
-            Some(_) => (0..=PAGE_WIDTH, 0..=MAX_HEIGHT),
-            None => (-MAX_AWAY..=MAX_AWAY, -MAX_AWAY..=MAX_AWAY),
-        };
-        let inside = |p: &[i64]| p.len() == 2 && xs.contains(&p[0]) && ys.contains(&p[1]);
-        if points.is_empty() || points.len() > MAX_POINTS * 2 || !points.chunks(2).all(inside) {
-            return Err(Error::PositionInvalid);
-        }
         let tx = self.db.transaction()?;
         let doc = live_document(&tx, document_id)?;
         if doc.revision_id != revision_id {
             return Err(Error::RevisionNotFound(revision_id));
         }
-        let fits = match (place.page_no, &place.anchor) {
-            (Some(n), None) => has_pages(&doc) && n >= 1 && doc.page_count.is_none_or(|max| n <= max),
-            (None, Some(a)) => {
-                marks(&doc).text
-                    && a.char_offset >= 0
-                    && text::char_count(&a.quote) <= MAX_QUOTE
-                    && a.image_width.is_none_or(|w| (1..=MAX_IMAGE_WIDTH).contains(&w))
-            }
-            _ => false,
-        };
-        if !fits {
-            return Err(Error::PositionInvalid);
-        }
-        let points = points.iter().map(i64::to_string).collect::<Vec<_>>().join(" ");
-        let id = sql::insert(&tx, document_id, &doc.kind, &place.into(), color.name(), &points)?;
+        let id = insert(&tx, &doc, document_id, place, color, points)?;
         tx.commit()?;
         Ok(id)
     }
@@ -166,6 +158,51 @@ impl Library {
         tx.commit()?;
         Ok(())
     }
+}
+
+/// Kiểm rồi ghi một nét của bản đang dùng `doc`.
+fn insert(tx: &Tx<'_>, doc: &OpenRow, document_id: i64, place: StrokePlace, color: Pen, points: &[i64]) -> Result<i64, Error> {
+    check(doc, &place, points)?;
+    let points = points.iter().map(i64::to_string).collect::<Vec<_>>().join(" ");
+    Ok(sql::insert(tx, document_id, &doc.kind, &place.into(), color.name(), &points)?)
+}
+
+/// Nét có vẽ được lên Tài liệu này không.
+fn check(doc: &OpenRow, place: &StrokePlace, points: &[i64]) -> Result<(), Error> {
+    let (xs, ys) = match place.page_no {
+        Some(_) => (0..=PAGE_WIDTH, 0..=MAX_HEIGHT),
+        None => (-MAX_AWAY..=MAX_AWAY, -MAX_AWAY..=MAX_AWAY),
+    };
+    let inside = |p: &[i64]| p.len() == 2 && xs.contains(&p[0]) && ys.contains(&p[1]);
+    let drawn = !points.is_empty() && points.len() <= MAX_POINTS * 2 && points.chunks(2).all(inside);
+    let fits = match (place.page_no, &place.anchor) {
+        (Some(n), None) => has_pages(doc) && n >= 1 && doc.page_count.is_none_or(|max| n <= max),
+        (None, Some(a)) => {
+            marks(doc).text
+                && a.char_offset >= 0
+                && text::char_count(&a.quote) <= MAX_QUOTE
+                && a.image_width.is_none_or(|w| (1..=MAX_IMAGE_WIDTH).contains(&w))
+        }
+        _ => false,
+    };
+    if drawn && fits { Ok(()) } else { Err(Error::PositionInvalid) }
+}
+
+/// Kiểm các nét của bản nháp trước khi cất.
+pub(super) fn check_draft(doc: &OpenRow, strokes: &[DraftStroke]) -> Result<(), Error> {
+    strokes.iter().try_for_each(|s| {
+        check(doc, &StrokePlace { page_no: None, anchor: Some(s.anchor.clone()) }, &s.points)
+    })
+}
+
+/// Thay mọi nét trên chữ của Tài liệu bằng các nét của bản nháp vừa Xong.
+pub(super) fn replace_on_text(tx: &Tx<'_>, document_id: i64, strokes: Vec<DraftStroke>) -> Result<(), Error> {
+    let doc = live_document(tx, document_id)?;
+    sql::delete_on_text(tx, document_id, &doc.kind)?;
+    for s in strokes {
+        insert(tx, &doc, document_id, StrokePlace { page_no: None, anchor: Some(s.anchor) }, s.color, &s.points)?;
+    }
+    Ok(())
 }
 
 impl From<StrokePlace> for sql::StrokePlace {

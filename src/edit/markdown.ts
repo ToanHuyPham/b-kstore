@@ -33,7 +33,9 @@ export class MarkdownText {
     const content = [...(doc.content ?? [])];
     // Đoạn trống cuối bài chỉ là chỗ đặt con trỏ.
     while (content.length && isEmptyParagraph(content[content.length - 1])) content.pop();
-    const text = this.manager.serialize({ type: 'doc', content }).trim();
+    const kept = content.map((n) => (isEmptyParagraph(n) ? BLANK : n));
+    // Không bỏ khoảng trắng đầu bài: đó có thể là chỗ lùi đầu dòng.
+    const text = this.manager.serialize({ type: 'doc', content: kept }).replace(/^[ \t\n]+|\s+$/g, '');
     return text && `${text}\n`;
   }
 
@@ -62,12 +64,19 @@ export class MarkdownText {
       if (total - this.count(body.slice(starts[mid])) < index) lo = mid + 1;
       else hi = mid;
     }
-    return [...body.slice(0, starts[lo])].length;
+    // Dòng trống đứng trước khối là một token riêng.
+    const at = starts[lo] + /^\n*/.exec(body.slice(starts[lo]))![0].length;
+    return [...body.slice(0, at)].length;
   }
 
   /** Số khối ngoài cùng. Luôn đếm phần cuối bài: cắt ngay sau dòng trống thì Tiptap tưởng còn một đoạn trống nữa. */
   private count(text: string): number {
-    return this.manager.parse(text).content?.length ?? 0;
+    return this.blocks(text).length;
+  }
+
+  /** Các khối ngoài cùng của `text`. Thừa dòng trống giữa hai đoạn thì bỏ, vì lúc đọc cũng không thấy. */
+  private blocks(text: string): JSONContent[] {
+    return (this.manager.parse(text).content ?? []).filter((n) => !isEmptyParagraph(n) || n.attrs?.blank);
   }
 
   /** Vị trí ký tự (đếm theo code point) của khối ngoài cùng thứ `index` trong chữ `write` viết ra. */
@@ -80,12 +89,15 @@ export class MarkdownText {
 
   /** Qua schema, để thuộc tính mặc định có đủ và hai nội dung so với nhau được. */
   private read(body: string): JSONContent {
-    const parsed = this.manager.parse(body);
-    const node = this.schema.nodeFromJSON({ type: 'doc', content: parsed.content?.length ? parsed.content : [{ type: 'paragraph' }] });
+    const content = this.blocks(body);
+    const node = this.schema.nodeFromJSON({ type: 'doc', content: content.length ? content : [{ type: 'paragraph' }] });
     node.check();
     return node.toJSON() as JSONContent;
   }
 }
+
+/** Dòng trống ghi ra Markdown. */
+const BLANK: JSONContent = { type: 'paragraph', content: [{ type: 'rawInline', attrs: { raw: '&nbsp;' } }] };
 
 function isEmptyParagraph(n: JSONContent): boolean {
   return n.type === 'paragraph' && !n.content?.length;

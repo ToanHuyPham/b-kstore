@@ -28,7 +28,7 @@ use crate::services::import::{self as import, Committed, ConvertFailure, Convert
 use crate::services::layout::{Layout, ViewMode};
 use crate::services::office_edit::{self, Change, Watcher};
 use crate::services::restore::{self, RestoreReport, Snapshot};
-use crate::services::strokes::{Anchor, Pen, Stroke, StrokePlace};
+use crate::services::strokes::{Anchor, DraftStroke, Pen, Stroke, StrokePlace};
 use crate::services::revisions::{OldVersion, Restored};
 use crate::services::trash::{Purged, TrashLine};
 use crate::services::reader::{self, OpenedDocument, Position};
@@ -941,7 +941,7 @@ pub fn note_create(ctx: State<'_, AppContext>, target: NoteTarget, diagram: Opti
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn edit_begin(ctx: State<'_, AppContext>, document_id: i64) -> Result<EditBegun, ApiError> {
     let Some(app) = ctx.with_library(|lib| lib.office_app(document_id))? else {
-        return Ok(EditBegun::App(ctx.with_library(|lib| lib.begin_edit(document_id))?));
+        return Ok(EditBegun::App(Box::new(ctx.with_library(|lib| lib.begin_edit(document_id))?)));
     };
     if !ctx.editor.is_installed(app) {
         return Err(services::Error::OfficeMissing(app).into());
@@ -960,7 +960,7 @@ pub fn edit_begin(ctx: State<'_, AppContext>, document_id: i64) -> Result<EditBe
 #[derive(Debug, Serialize)]
 #[serde(untagged)]
 pub enum EditBegun {
-    App(EditSession),
+    App(Box<EditSession>),
     Office { app: OfficeApp, session_id: String },
 }
 
@@ -1015,8 +1015,12 @@ pub fn edit_save_draft(
     session_id: String,
     title: String,
     body: Option<String>,
+    strokes: Option<Vec<DraftStroke>>,
 ) -> Result<SavedDraft, ApiError> {
-    let saved_at = ctx.with_library(|lib| lib.save_draft(&session_id, &title, body.as_deref()))?;
+    let saved_at = ctx.with_library(|lib| {
+        lib.save_draft_strokes(&session_id, strokes.as_deref())?;
+        lib.save_draft(&session_id, &title, body.as_deref())
+    })?;
     Ok(SavedDraft { saved_at })
 }
 
@@ -1066,8 +1070,12 @@ pub fn edit_finish(
     title: String,
     body: Option<String>,
     char_offset: Option<u64>,
+    strokes: Option<Vec<DraftStroke>>,
 ) -> Result<Finished, ApiError> {
-    ctx.with_library(|lib| lib.finish_edit(&session_id, &title, body.as_deref(), char_offset))
+    ctx.with_library(|lib| {
+        lib.save_draft_strokes(&session_id, strokes.as_deref())?;
+        lib.finish_edit(&session_id, &title, body.as_deref(), char_offset)
+    })
 }
 
 /// Bỏ thay đổi của lần sửa. Bài viết chưa bấm Xong lần nào thì mất hẳn.

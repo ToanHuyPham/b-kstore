@@ -5,6 +5,8 @@
 //! `drafts/{session_id}/`. File gốc không bị đụng tới. Bấm Xong thì tạo bản file mới, bản trước thành Bản cũ;
 //! không đổi gì thì không tạo bản mới. Bài viết có ảnh được lưu thành .zip gồm file .md và ảnh.
 //!
+//! Nét vẽ thẳng lên bài (US-53) cũng nằm trong dòng đó, bấm Xong mới thay cho các nét của Tài liệu.
+//!
 //! Chữ đưa cho khung soạn luôn xuống dòng bằng `\n`. File dùng `\r\n` thì lúc lưu đổi lại như cũ.
 
 use std::collections::{HashMap, HashSet};
@@ -24,6 +26,7 @@ use super::reader::live_document;
 use super::revisions::{self, Reason};
 use super::settings::{self, DRAFT_SAVE_SECONDS, MAX_FILE_MB, MIN_FREE_GB, TRASH_DAYS};
 use super::view::{self, Attached};
+use super::strokes::{self, DraftStroke, Stroke};
 use super::{Error, Library, bookmarks, diagram, office_edit, text};
 use crate::files;
 use crate::store::edit::{self as sql, SessionRow};
@@ -60,6 +63,10 @@ pub struct EditSession {
     pub body: String,
     /// Đang mở lại bản nháp của lần viết dở: đã khác bản trước.
     pub changed: bool,
+    /// Nét bút trên chữ, theo thứ tự vẽ.
+    pub strokes: Vec<Stroke>,
+    /// Bản nháp đã vẽ hay tẩy gì đó so với Tài liệu.
+    pub drawn: bool,
     pub saved_at: Option<String>,
     /// Chỗ đang đọc, đếm theo ký tự trong `body`.
     pub char_offset: Option<u64>,
@@ -183,6 +190,11 @@ impl Base {
     }
 }
 
+/// Các nét trong bản nháp. `None` là chưa vẽ, chưa tẩy gì.
+fn draft_strokes(s: &SessionRow) -> Result<Option<Vec<DraftStroke>>, Error> {
+    s.strokes.as_deref().map(|json| serde_json::from_str(json).map_err(|_| Error::EditSessionInvalid)).transpose()
+}
+
 impl Library {
     /// Viết mới: tạo Bài viết trống và mở lần sửa đầu tiên của nó. Rời đi mà chưa gõ gì thì `finish_edit` xóa nó.
     pub fn create_note(&mut self, target: NoteTarget) -> Result<EditSession, Error> {
@@ -254,6 +266,7 @@ impl Library {
         let s = sql::session_of(c, document_id)?.ok_or(Error::EditSessionInvalid)?;
         let base = self.base(&row)?;
         let changed = s.body.is_some() || (!s.is_new && s.title != row.title);
+        let drawn = draft_strokes(&s)?;
         Ok(EditSession {
             document_id,
             book_id: row.book_id,
@@ -263,7 +276,12 @@ impl Library {
             is_new: s.is_new,
             title: s.title,
             changed,
-            saved_at: changed.then_some(s.updated_at),
+            saved_at: (changed || drawn.is_some()).then_some(s.updated_at),
+            drawn: drawn.is_some(),
+            strokes: match drawn {
+                Some(list) => list.into_iter().map(Into::into).collect(),
+                None => self.strokes(document_id)?.into_iter().filter(|s| s.place.anchor.is_some()).collect(),
+            },
             char_offset: row.position.char_offset.map(|n| from_file_offset(&base, n)),
             body: s.body.unwrap_or(base.text),
             draft_save_seconds: settings::read(c, DRAFT_SAVE_SECONDS)?,
@@ -278,6 +296,19 @@ impl Library {
         let saved = sql::save_draft(&tx, session_id, &title, body)?.ok_or(Error::EditSessionInvalid)?;
         tx.commit()?;
         Ok(saved)
+    }
+
+    /// Cất mọi Nét bút của bài đang viết vào bản nháp. `None` là đang giống hệt Tài liệu.
+    pub fn save_draft_strokes(&mut self, session_id: &str, strokes: Option<&[DraftStroke]>) -> Result<(), Error> {
+        let (_, row) = self.session(session_id)?;
+        strokes::check_draft(&row, strokes.unwrap_or_default())?;
+        let json = strokes.map(|s| serde_json::to_string(s).expect("nét luôn đổi được ra JSON"));
+        let tx = self.db.transaction()?;
+        if !sql::save_strokes(&tx, session_id, json.as_deref())? {
+            return Err(Error::EditSessionInvalid);
+        }
+        tx.commit()?;
+        Ok(())
     }
 
     /// Ảnh chèn vào bài nặng tối đa bấy nhiêu byte, như lúc Thêm file (US-10).
@@ -352,6 +383,7 @@ impl Library {
 
     /// Bấm Xong. `body` là `None` khi chữ giống hệt bản trước, lúc đó không tạo bản mới.
     /// `char_offset` là chỗ đang xem trong `body`, để mở ra đọc đúng chỗ vừa viết.
+    /// Các nét lấy từ bản nháp, nên gọi `save_draft_strokes` trước.
     pub fn finish_edit(
         &mut self,
         session_id: &str,
@@ -373,8 +405,10 @@ impl Library {
         if kind == Kind::Diagram && body.as_deref().is_some_and(|b| diagram::texts(b).is_none()) {
             return Err(Error::ConvertedInvalid("không phải Sơ đồ"));
         }
+        let drawn = draft_strokes(&s)?;
+        let blank = body.as_deref().unwrap_or_default().trim().is_empty() && drawn.as_ref().is_none_or(Vec::is_empty);
         // Sơ đồ chưa có hình nào thì không có file để lưu, dù đã đặt tên.
-        if s.is_new && (title.is_empty() || kind == Kind::Diagram) && body.as_deref().unwrap_or_default().trim().is_empty() {
+        if s.is_new && (title.is_empty() || kind == Kind::Diagram) && blank {
             self.close_session(&s, true)?;
             return Ok(Finished { document: None, old_revision: None, lost_bookmarks: 0 });
         }
@@ -408,7 +442,15 @@ impl Library {
                     old_revision = Some(OldRevision { id: s.base_revision_id, expires_at });
                 }
                 import::insert_revision(&tx, s.document_id, file, if s.is_new { "written" } else { "edited" }, content)?;
+            }
+            let redrawn = drawn.is_some();
+            if let Some(list) = drawn {
+                strokes::replace_on_text(&tx, s.document_id, list)?;
+            }
+            if made.is_some() {
                 lost = bookmarks::refit(&tx, s.document_id)?;
+            } else if redrawn {
+                strokes::refit(&tx, s.document_id)?;
             }
             if made.is_some() || title != row.title {
                 sql::set_title(&tx, s.document_id, &title, &text::fold(&title))?;

@@ -284,6 +284,61 @@ describe('Thư viện đang mở', () => {
   });
   afterEach(() => cleanup());
 
+  describe('Ẩn, hiện cột trái (US-14)', () => {
+    const settings = { books_sort: 'recent', theme: 'system', font_size: 18, pdf_zoom: 'fit-page', play_rate: 1 };
+    const side = () => screen.queryByRole('navigation', { name: 'Thư viện' });
+    const ctrlBackslash = (more = {}) => fireEvent.keyDown(window, { key: '\\', ctrlKey: true, ...more });
+
+    it('bấm nút thì ẩn, bấm lại thì hiện, mỗi lần đều lưu, nút vẫn giữ focus', async () => {
+      const { handlers } = fakeRust();
+      handlers.settings_update = (a) => ({ ...settings, ...(a.changes as object) });
+      render(<App />);
+      const toggle = await button('Ẩn cột trái');
+      toggle.focus();
+      fireEvent.click(toggle);
+      expect(side()).toBeNull();
+      expect(document.activeElement).toBe(await button('Hiện cột trái'));
+      await click('Hiện cột trái');
+      expect(side()).toBeTruthy();
+      expect(calls('settings_update')).toEqual([{ changes: { side_hidden: true } }, { changes: { side_hidden: false } }]);
+    });
+
+    it('lần trước đã ẩn thì mở app lên vẫn ẩn', async () => {
+      const { handlers } = fakeRust();
+      handlers.settings_get = () => ({ ...settings, side_hidden: true });
+      render(<App />);
+      await button('Hiện cột trái');
+      expect(side()).toBeNull();
+    });
+
+    it('Ctrl + \\ cũng ẩn, hiện; giữ phím hay đang mở hộp thoại thì không', async () => {
+      const { handlers } = fakeRust();
+      handlers.settings_update = (a) => ({ ...settings, ...(a.changes as object) });
+      render(<App />);
+      await button('Ẩn cột trái');
+      ctrlBackslash();
+      expect(side()).toBeNull();
+      ctrlBackslash({ repeat: true });
+      expect(side()).toBeNull();
+      ctrlBackslash();
+      expect(side()).toBeTruthy();
+
+      await click('Cài đặt');
+      await dialog();
+      ctrlBackslash();
+      expect(side()).toBeTruthy();
+    });
+
+    it('không lưu được thì vẫn ẩn và báo lý do', async () => {
+      const { st } = fakeRust();
+      st.fail.settings_update = { code: 'INTERNAL_ERROR', message: 'Không ghi được.', details: null };
+      render(<App />);
+      await click('Ẩn cột trái');
+      expect(await screen.findByText('Không ghi được.')).toBeTruthy();
+      expect(side()).toBeNull();
+    });
+  });
+
   describe('Xem danh sách Sách (US-04)', () => {
     it('mỗi Sách hiện bìa, tên và số đã đọc', async () => {
       const { addBook } = fakeRust();

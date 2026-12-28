@@ -470,3 +470,83 @@ fn so_do_ve_do_thi_man_hinh_chinh_nhac_bang_ten_khoi_dau() {
     let f = f.reopen();
     assert_eq!(f.lib.drafts().unwrap()[0].title, "Router");
 }
+
+// US-53: vẽ thẳng lên bài đang viết.
+
+fn drawn(at: i64, quote: &str) -> DraftStroke {
+    let anchor = strokes::Anchor { char_offset: at, quote: quote.into(), image_width: None };
+    DraftStroke { anchor, color: strokes::Pen::Red, points: vec![0, 0, 300, 40] }
+}
+
+/// Chữ mà các nét của Tài liệu đang bám vào, và chỗ của chúng.
+fn drawn_on(f: &Fixture, id: i64) -> Vec<(String, i64)> {
+    let anchors = f.lib.strokes(id).unwrap().into_iter().map(|s| s.place.anchor.unwrap());
+    anchors.map(|a| (a.quote, a.char_offset)).collect()
+}
+
+#[test]
+fn net_ve_nam_trong_ban_nhap_xong_moi_vao_tai_lieu() {
+    let mut f = Fixture::new();
+    let id = f.add("a.md", "Một.\n\nHai con mèo.\n".as_bytes());
+    let s = f.lib.begin_edit(id).unwrap();
+    f.lib.save_draft_strokes(&s.session_id, Some(&[drawn(0, "Hai con mèo.")])).unwrap();
+    assert!(drawn_on(&f, id).is_empty());
+
+    let mut f = f.reopen();
+    let s = f.lib.begin_edit(id).unwrap();
+    assert!((s.drawn, s.changed, s.strokes.len()) == (true, false, 1), "tắt ngang thì còn nét, chữ vẫn là chưa sửa");
+    let done = f.lib.finish_edit(&s.session_id, "a", None, None).unwrap();
+    assert_eq!(done.old_revision, None, "chỉ vẽ thì không tạo bản mới");
+    assert_eq!(drawn_on(&f, id), [("Hai con mèo.".to_string(), 6)]);
+
+    // Sửa chữ phía trước: chỗ bám đi theo chữ. Tẩy hết thì Tài liệu cũng hết nét.
+    let s = f.lib.begin_edit(id).unwrap();
+    assert_eq!((s.drawn, s.strokes.len()), (false, 1));
+    f.lib.save_draft_strokes(&s.session_id, Some(&[drawn(0, "Hai con mèo."), drawn(0, "Mới")])).unwrap();
+    f.lib.finish_edit(&s.session_id, "a", Some("Mới thêm.\n\nMột.\n\nHai con mèo.\n"), None).unwrap();
+    assert_eq!(drawn_on(&f, id), [("Hai con mèo.".to_string(), 17), ("Mới".to_string(), 0)]);
+    let s = f.lib.begin_edit(id).unwrap();
+    f.lib.save_draft_strokes(&s.session_id, Some(&[])).unwrap();
+    f.lib.finish_edit(&s.session_id, "a", None, None).unwrap();
+    assert!(drawn_on(&f, id).is_empty());
+}
+
+#[test]
+fn bo_thay_doi_thi_net_nhu_truoc_net_sai_thi_khong_cat() {
+    let mut f = Fixture::new();
+    let id = f.add("a.md", "Một.\n".as_bytes());
+    let revision = f.row(id).revision_id;
+    let place = strokes::StrokePlace { page_no: None, anchor: Some(drawn(0, "Một.").anchor) };
+    f.lib.add_stroke(id, revision, place, strokes::Pen::Blue, &[1, 2]).unwrap();
+    let s = f.lib.begin_edit(id).unwrap();
+    f.lib.save_draft_strokes(&s.session_id, Some(&[])).unwrap();
+    let wrong = DraftStroke { points: vec![1], ..drawn(0, "Một.") };
+    assert!(matches!(f.lib.save_draft_strokes(&s.session_id, Some(&[wrong])), Err(Error::PositionInvalid)));
+    f.lib.discard_edit(&s.session_id).unwrap();
+    assert_eq!(drawn_on(&f, id), [("Một.".to_string(), 0)]);
+}
+
+#[test]
+fn bai_moi_chi_co_net_ve_thi_van_la_mot_tai_lieu() {
+    let mut f = Fixture::new();
+    let s = f.note();
+    f.lib.save_draft_strokes(&s.session_id, Some(&[drawn(0, "")])).unwrap();
+    let id = f.lib.finish_edit(&s.session_id, "", None, None).unwrap().document.unwrap().id;
+    assert_eq!((f.titles(), f.lib.strokes(id).unwrap().len()), (vec!["Chưa đặt tên".to_string()], 1));
+    // Vẽ rồi tẩy hết thì như chưa làm gì.
+    let s = f.note();
+    f.lib.save_draft_strokes(&s.session_id, Some(&[])).unwrap();
+    assert!(f.lib.finish_edit(&s.session_id, "", None, None).unwrap().document.is_none());
+}
+
+#[test]
+fn lui_dau_dong_va_dong_trong_con_nguyen_luc_doc() {
+    let mut f = Fixture::new();
+    let s = f.note();
+    let body = "\u{2003}\u{2003}Lùi vào.\n\n&nbsp;\n\na \u{a0}\u{a0}b\n";
+    let id = f.lib.finish_edit(&s.session_id, "A", Some(body), None).unwrap().document.unwrap().id;
+    let html = f.html(id);
+    assert!(html.contains(">\u{2003}\u{2003}Lùi vào.</p>"), "{html}");
+    assert!(html.contains("a \u{a0}\u{a0}b") || html.contains("a &nbsp;&nbsp;b"), "{html}");
+    assert_eq!(html.matches("<p").count(), 3, "{html}");
+}

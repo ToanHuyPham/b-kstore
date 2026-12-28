@@ -87,7 +87,15 @@ export type PdfZoom = 'fit-page' | number;
 export type Theme = 'light' | 'dark' | 'system';
 /** 5 mức cỡ chữ khi đọc (US-22). */
 export const FONT_SIZES = [14, 16, 18, 20, 24] as const;
-export type Settings = { books_sort: BooksSort; theme: Theme; font_size: number; pdf_zoom: PdfZoom; play_rate: number };
+export type Settings = {
+  books_sort: BooksSort;
+  theme: Theme;
+  font_size: number;
+  pdf_zoom: PdfZoom;
+  play_rate: number;
+  /** Người dùng đã ẩn cột trái (US-14). */
+  side_hidden: boolean;
+};
 /** Các tốc độ phát âm thanh, video (US-45). */
 export const PLAY_RATES = [0.75, 1, 1.25, 1.5, 2] as const;
 /** Tên, mô tả, Nhãn như trong hộp Tạo Sách hay Sửa Sách. */
@@ -329,6 +337,8 @@ export type Anchor = { char_offset: number; quote: string; image_width: number |
  * nghìn bề ngang Trang, trên chữ thì tính từ chỗ bám, xem `read/textInk.ts`.
  */
 export type Stroke = { id: number; page_no: number | null; anchor: Anchor | null; color: Pen; points: number[] };
+/** Nét trên chữ trong bản nháp của màn hình Viết. */
+export type DraftStroke = { anchor: Anchor; color: Pen; points: number[] };
 export const strokesList = (documentId: number) => call<Stroke[]>('strokes_list', { document_id: documentId });
 /** Trả về mã của nét. */
 export const strokeAdd = (documentId: number, revisionId: number, { page_no, anchor, color, points }: Omit<Stroke, 'id'>) =>
@@ -393,6 +403,10 @@ export type EditSession = {
   body: string;
   /** Đang mở lại bản nháp: `body` hay `title` đã khác bản trước. */
   changed: boolean;
+  /** Các nét bút trên chữ. */
+  strokes: Stroke[];
+  /** Đang mở lại bản nháp: các nét đã khác của Tài liệu. */
+  drawn: boolean;
   saved_at: string | null;
   /** Chỗ đang đọc, đếm theo code point trong `body`. */
   char_offset: number | null;
@@ -411,9 +425,9 @@ export const noteCreate = (target: NoteTarget) => call<EditSession>('note_create
 export const diagramCreate = (target: NoteTarget) => call<EditSession>('note_create', { target, diagram: true });
 /** Bắt đầu sửa trong app, hoặc mở lại lần sửa còn dở. */
 export const editBegin = (documentId: number) => call<EditSession>('edit_begin', { document_id: documentId });
-/** `body` là `null` khi chữ giống hệt bản trước. */
-export const editSaveDraft = (sessionId: string, title: string, body: string | null) =>
-  call<{ saved_at: string }>('edit_save_draft', { session_id: sessionId, title, body });
+/** `body` là `null` khi chữ giống hệt bản trước, `strokes` là `null` khi các nét giống hệt của Tài liệu. */
+export const editSaveDraft = (sessionId: string, title: string, body: string | null, strokes: DraftStroke[] | null) =>
+  call<{ saved_at: string }>('edit_save_draft', { session_id: sessionId, title, body, strokes: strokes ?? undefined });
 /** Chèn ảnh dán hay chọn bằng nút. Trả về địa chỉ để viết trong bài. */
 export const editAddImage = async (sessionId: string, file: File) =>
   (await call<{ src: string }>('edit_add_image', new Uint8Array(await file.arrayBuffer()), { 'x-session-id': sessionId })).src;
@@ -421,8 +435,8 @@ export const editAddImage = async (sessionId: string, file: File) =>
 export const editAddImageFile = async (sessionId: string, path: string) =>
   (await call<{ src: string }>('edit_add_image', { session_id: sessionId, path })).src;
 /** `charOffset` là chỗ đang xem trong `body`, để màn hình Đọc mở đúng chỗ đó. */
-export const editFinish = (sessionId: string, title: string, body: string | null, charOffset: number | null) =>
-  call<Finished>('edit_finish', { session_id: sessionId, title, body, char_offset: charOffset });
+export const editFinish = (sessionId: string, title: string, body: string | null, charOffset: number | null, strokes: DraftStroke[] | null) =>
+  call<Finished>('edit_finish', { session_id: sessionId, title, body, char_offset: charOffset, strokes: strokes ?? undefined });
 export const editDiscard = (sessionId: string) => call<null>('edit_discard', { session_id: sessionId });
 
 // Sửa bằng Word, Excel, PowerPoint (US-40)

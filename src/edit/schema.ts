@@ -15,6 +15,7 @@ import { Paragraph } from '@tiptap/extension-paragraph';
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
 import { Markdown } from '@tiptap/markdown';
 import StarterKit from '@tiptap/starter-kit';
+import { Spacing } from './spacing';
 
 const KEPT = 'Khung soạn giữ nguyên phần này';
 const raw = () => ({ raw: { default: '' } });
@@ -98,7 +99,7 @@ const RawInline = Node.create({
 /** Đầu dòng trông giống danh sách, tiêu đề hay đường kẻ thì thêm `\`, vì người dùng gõ nó như chữ thường. */
 function escapeLineStart(line: string): string {
   return line
-    .trimStart()
+    .replace(/^[ \t]+/, '')
     .replace(/^([-+])(?=\s|$)/, '\\$1')
     .replace(/^(\d{1,9})([.)])(?=\s|$)/, '$1\\$2')
     .replace(/^(#{1,6})(?=\s|$)/, '\\$1')
@@ -112,7 +113,9 @@ const Para = Paragraph.extend({
     if (tokens.length === 1 && tokens[0].type === 'image') {
       return helpers.createNode('paragraph', undefined, helpers.parseInline(tokens));
     }
-    return this.parent?.(token, helpers) ?? [];
+    const made = this.parent?.(token, helpers) ?? [];
+    // `&nbsp;` đứng một mình là dòng trống người dùng cố ý để, khác với chỗ thừa dòng trống trong file.
+    return !Array.isArray(made) && 'type' in made && !made.content?.length ? { ...made, attrs: { blank: true } } : made;
   },
   renderMarkdown(node, h, ctx) {
     const text = this.parent?.(node, h, ctx) ?? '';
@@ -164,7 +167,7 @@ export function extensions(image: typeof Image = Image): AnyExtension[] {
     }),
     LinkMark.configure({ openOnClick: false, defaultProtocol: 'https', HTMLAttributes: { rel: null, target: null } }),
     Para,
-    Fenced,
+    Fenced.configure({ enableTabIndentation: true, tabSize: 4 }),
     // Chữ vừa đậm vừa là code: Markdown viết được, bản gốc của Tiptap thì cấm.
     Code.extend({ excludes: '' }),
     image.extend({ renderMarkdown: imageMarkdown }).configure({ inline: true, allowBase64: true }),
@@ -185,6 +188,7 @@ export function extensions(image: typeof Image = Image): AnyExtension[] {
     LinkDef,
     FootnoteDef,
     RawInline,
+    Spacing,
     Markdown,
   ];
 }

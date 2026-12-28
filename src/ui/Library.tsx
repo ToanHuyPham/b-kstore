@@ -23,6 +23,7 @@ import {
   sectionRename,
   tagsList,
   settingsGet,
+  settingsUpdate,
   trashRestore,
   type BookDetail,
   type BookSummary,
@@ -38,13 +39,13 @@ import {
 import { ConfirmDialog, Dialog } from './Dialog';
 import logo from '../../src-tauri/icons/nguon.svg';
 import { FolderDialog } from './FolderDialog';
-import { isFindKey } from './findKey';
 import { HighlightsPage } from './Highlights';
 import { Home } from './Home';
 import { Icon, StatusIcon } from './icons';
 import { ImportRun, type DupChoice, type ImportGroup, type ImportState } from './importer';
 import { useOfficeEdits } from './officeEdits';
 import { ImportTray } from './ImportTray';
+import { isFindKey, isSideKey } from './keys';
 import { Reader, type FoundAt } from './Reader';
 import { RestoreDialog } from './RestoreDialog';
 import { Search } from './Search';
@@ -94,7 +95,10 @@ type Open =
 type Toast = { message: string; trashId?: number; open?: View };
 
 /** Dùng khi chưa đọc được cài đặt, giống mặc định của Rust. */
-const DEFAULT_SETTINGS: Settings = { books_sort: 'recent', theme: 'system', font_size: 18, pdf_zoom: 'fit-page', play_rate: 1 };
+const DEFAULT_SETTINGS: Settings = { books_sort: 'recent', theme: 'system', font_size: 18, pdf_zoom: 'fit-page', play_rate: 1, side_hidden: false };
+
+/** Hẹp hơn mức này thì `styles.css` luôn ẩn cột trái. */
+const SIDE_MIN_WIDTH = 820;
 
 /** Thư viện đang mở: cột trái có danh sách Sách, cột giữa là màn hình chính, Sách, Sắp xếp Mục lục, Đọc hoặc Viết. */
 export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => void }) {
@@ -269,15 +273,25 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
   const find = useCallback(() => {
     if (!document.querySelector('[role="dialog"]')) setFinding(true);
   }, []);
+  const sideHidden = settings.side_hidden;
+  /** Ẩn, hiện cột trái và nhớ cho lần mở sau (US-14). Đổi ngay, không chờ ghi xong. */
+  const toggleSide = useCallback(() => {
+    // Cửa sổ hẹp thì cột trái luôn ẩn, bấm phím không thấy gì nên cũng không đổi.
+    if (window.innerWidth < SIDE_MIN_WIDTH || document.querySelector('[role="dialog"]')) return;
+    const side_hidden = !sideHidden;
+    setSettings((s) => ({ ...s, side_hidden }));
+    settingsUpdate({ side_hidden }).catch((e: ApiError) => setToast({ message: e.message }));
+  }, [sideHidden]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!isFindKey(e)) return;
+      const run = isFindKey(e) ? find : isSideKey(e) ? toggleSide : null;
+      if (!run) return;
       e.preventDefault();
-      find();
+      run();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [find]);
+  }, [find, toggleSide]);
   /** Mở một kết quả tìm kiếm, đúng chỗ khớp. */
   const openFound = (f: Found, q: string) => {
     setFinding(false);
@@ -506,7 +520,17 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
 
   return (
     <div className="app">
-      <nav className="side" aria-label="Thư viện">
+      {/* Một nút cho cả hai trạng thái, CSS dời chỗ, nên bấm xong vẫn giữ focus. */}
+      <button
+        type="button"
+        className="ib side-toggle"
+        aria-label={sideHidden ? 'Hiện cột trái' : 'Ẩn cột trái'}
+        title={sideHidden ? 'Hiện cột trái (Ctrl + \\)' : 'Ẩn cột trái (Ctrl + \\)'}
+        onClick={toggleSide}
+      >
+        <Icon name="side" />
+      </button>
+      <nav className="side" aria-label="Thư viện" hidden={sideHidden}>
         <div className="brand">
           <img className="logo" src={logo} alt="" />
           BokStorage
@@ -569,6 +593,7 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
           highlight={view.highlight}
           onHighlights={() => go({ screen: 'highlights', bookId: view.bookId })}
           onFind={find}
+          onSide={toggleSide}
           settings={settings}
           crumb={crumb}
           onOpen={(documentId) => go({ screen: 'read', bookId: view.bookId, documentId })}

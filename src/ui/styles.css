@@ -1414,6 +1414,43 @@ input.inline.h {
   font-size: 13.5px;
 }
 
+/* Người dùng ẩn cột trái: nút dời sang đầu thanh trên cùng. */
+.side-toggle {
+  position: absolute;
+  top: 15px;
+  left: 208px;
+  z-index: 1;
+}
+.side[hidden] {
+  display: none;
+}
+.app:has(> .side[hidden]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.app:has(> .side[hidden]) .side-toggle {
+  top: 17px;
+  left: 8px;
+}
+.app:has(> .side[hidden]) > .center.lib {
+  border-left: 0;
+  border-radius: 0;
+}
+@media (min-width: 1180px) {
+  .app:has(> .side[hidden]):has(> .info) {
+    grid-template-columns: minmax(0, 1fr) 256px;
+  }
+}
+@media (max-width: 819px) {
+  .side-toggle {
+    display: none;
+  }
+}
+@media (min-width: 820px) {
+  .app:has(> .side[hidden]) .top {
+    padding-left: 48px;
+  }
+}
+
 /* Hẹp hơn 1180 px thì ẩn cột phải; hẹp hơn 820 px thì ẩn luôn cột trái. */
 @media (max-width: 1179px) {
   .app:has(> .info) {
@@ -2041,6 +2078,7 @@ input.inline.h {
   margin: 0 auto 12px;
 }
 .sheet-paper {
+  position: relative;
   max-width: 920px;
   min-height: 100%;
   margin: 0 auto;
@@ -2077,14 +2115,36 @@ input.inline.h {
   padding-left: 6px;
   border-left: 1px solid var(--line);
 }
+/* Treo dưới thanh công cụ, không chiếm chỗ: bấm vào bảng thì bài đứng yên. */
 .w-group.table-tools {
-  width: 100%;
-  margin: 4px 0 0;
-  padding: 4px 0 0;
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  margin: 0;
+  padding: 4px 10px;
   border: 0;
-  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
 }
-.w-tools button {
+/* Đang cầm bút: các nút định dạng vẫn giữ chỗ, thanh bút đè lên. */
+.w-tools.pen > .w-group {
+  visibility: hidden;
+}
+.w-pen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+}
+.w-pen > button:last-child {
+  margin-left: 4px;
+  padding: 0 12px;
+  font-weight: 600;
+}
+.w-tools button:not(.pen-dot) {
   height: 34px;
   border: 0;
   border-radius: 8px;
@@ -2103,10 +2163,10 @@ input.inline.h {
   font-weight: 600;
   white-space: nowrap;
 }
-.w-tools button:hover:enabled {
+.w-tools button:not(.pen-dot):hover:enabled {
   background: var(--hover);
 }
-.w-tools button[aria-pressed='true'] {
+.w-tools button:not(.pen-dot)[aria-pressed='true'] {
   background: var(--ink);
   color: var(--paper);
 }
@@ -2157,6 +2217,7 @@ input.inline.h {
   font: inherit;
   white-space: pre-wrap;
   overflow-wrap: break-word;
+  tab-size: 4;
 }
 /* Bản soi để đo độ cao của chữ trong khung chữ thường. */
 .plain-pad.mirror {
@@ -2176,8 +2237,7 @@ input.inline.h {
 .ProseMirror [contenteditable='false'] {
   white-space: normal;
 }
-.ProseMirror [contenteditable='false'] [contenteditable='true'],
-.ProseMirror pre {
+.ProseMirror [contenteditable='false'] [contenteditable='true'] {
   white-space: pre-wrap;
 }
 img.ProseMirror-separator {
@@ -2240,8 +2300,15 @@ img.ProseMirror-separator {
 .ProseMirror :is(p, ul, ol, blockquote, pre, table) {
   margin: 0 0 1em;
 }
-.ProseMirror :is(li, th, td) p {
+.ProseMirror :is(th, td) p {
   margin-bottom: 0.4em;
+}
+/* Thụt một mục vào trong thì các dòng dưới đứng yên. */
+.ProseMirror li > :is(p, ul, ol) {
+  margin-bottom: 0;
+}
+.ProseMirror li > p + p {
+  margin-top: 0.4em;
 }
 .ProseMirror :is(th, td) p:last-child {
   margin-bottom: 0;
@@ -2275,7 +2342,10 @@ img.ProseMirror-separator {
   white-space: pre-wrap;
 }
 .ProseMirror pre {
+  overflow-x: auto;
   padding: 0.8em 1em;
+  white-space: pre;
+  tab-size: 4;
   border-radius: 8px;
   background: var(--soft);
 }
@@ -2296,8 +2366,9 @@ img.ProseMirror-separator {
   text-align: left;
   vertical-align: top;
 }
+/* Ô đánh dấu nằm trong lề như lúc đọc, chữ thẳng hàng với chữ của danh sách thường. */
 .ProseMirror ul[data-type='taskList'] {
-  padding-left: 0.2em;
+  padding-left: calc(40px - 1.4em);
   list-style: none;
 }
 .ProseMirror ul[data-type='taskList'] li {
@@ -2822,16 +2893,16 @@ i.hl-dot {
 .text-ink.erasing {
   cursor: cell;
 }
-.paper:not(.own) .text-ink .black {
+:is(.paper:not(.own), .sheet-paper) .text-ink .black {
   stroke: var(--ink);
 }
-.paper:not(.own) .text-ink .red {
+:is(.paper:not(.own), .sheet-paper) .text-ink .red {
   stroke: light-dark(#d12c1f, #ff7d6e);
 }
-.paper:not(.own) .text-ink .blue {
+:is(.paper:not(.own), .sheet-paper) .text-ink .blue {
   stroke: light-dark(#1d5fd0, #82b1ff);
 }
-.paper:not(.own) .text-ink .green {
+:is(.paper:not(.own), .sheet-paper) .text-ink .green {
   stroke: light-dark(#1c8a3a, #70d18b);
 }
 /* Không chiếm chỗ, nên bật tắt bút thì Trang đứng yên. */
@@ -2872,16 +2943,16 @@ i.hl-dot {
   transform: scale(1.1);
 }
 /* Cùng màu với nét trên chữ khi nền tối. */
-.ink-bar.themed .pen-dot.black {
+.themed .pen-dot.black {
   background: var(--ink);
 }
-.ink-bar.themed .pen-dot.red {
+.themed .pen-dot.red {
   background: light-dark(#d12c1f, #ff7d6e);
 }
-.ink-bar.themed .pen-dot.blue {
+.themed .pen-dot.blue {
   background: light-dark(#1d5fd0, #82b1ff);
 }
-.ink-bar.themed .pen-dot.green {
+.themed .pen-dot.green {
   background: light-dark(#1c8a3a, #70d18b);
 }
 .pen-dot[aria-pressed='true'] {

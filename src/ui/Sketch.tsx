@@ -5,8 +5,8 @@ import { DrawingDialog, type DrawingProps } from './DrawingDialog';
 import { InkTools } from './InkTools';
 import { clampPoint, ERASER_PX, Gesture, PAGE_UNITS, pathOf, PEN_COLOR, PEN_WIDTH, Strokes, type Tool } from './read/ink';
 
-/** Vẽ tay một hình cho Bài viết (US-51). `start` là các nét của hình đang sửa, hình mới thì trống. */
-export function Sketch({ start, ...rest }: DrawingProps & { start: Stroke[] }) {
+/** Vẽ tiếp một Hình vẽ tay đã có trong Bài viết (US-51). `start` là các nét của hình. */
+export function Sketch({ start, ...rest }: Omit<DrawingProps, 'isNew'> & { start: Stroke[] }) {
   const [, redraw] = useState(0);
   const [strokes] = useState(() => new Strokes(start, () => redraw((n) => n + 1)));
   const [tool, setTool] = useState<Tool>('black');
@@ -57,7 +57,7 @@ export function Sketch({ start, ...rest }: DrawingProps & { start: Stroke[] }) {
     <path key={key} className={color} stroke={PEN_COLOR[color]} strokeWidth={PEN_WIDTH[color]} d={pathOf(points)} />
   );
   return (
-    <DrawingDialog {...rest} title={rest.isNew ? 'Vẽ tay' : 'Vẽ tiếp'} size="sketch" changed={strokes.canUndo} empty={drawn.length === 0} svg={() => toSvg(drawn)}>
+    <DrawingDialog {...rest} isNew={false} title="Vẽ tiếp" size="sketch" changed={strokes.canUndo} empty={drawn.length === 0} svg={() => toSvg(drawn)}>
       <div className="sketch-tools" role="toolbar" aria-label="Bút" onMouseDown={(e) => e.preventDefault()}>
         <InkTools tool={tool} canUndo={strokes.canUndo} onTool={setTool} onUndo={() => strokes.undo()} />
       </div>

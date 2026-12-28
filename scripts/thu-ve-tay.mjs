@@ -1,17 +1,23 @@
 /**
- * Kiểm Hình vẽ tay trong Bài viết trên Edge chạy ẩn (US-51): vẽ, tẩy, Hoàn tác, chèn, vẽ tiếp, lỗi, rời giữa chừng, cửa sổ hẹp.
+ * Kiểm vẽ tiếp Hình vẽ tay đã có trong Bài viết trên Edge chạy ẩn (US-51): vẽ, tẩy, Hoàn tác, lỗi, rời giữa chừng, cửa sổ hẹp.
+ * Vẽ mới thì vẽ thẳng lên bài, xem thu-ve-khi-viet.mjs.
  * Chạy: npm run build, rồi node scripts/thu-ve-tay.mjs [thư mục lưu ảnh chụp]
  */
 import { openApp } from './edge-an.mjs';
 
 const OTHER = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="80"><rect width="300" height="80" fill="#1f5c4a"/></svg>';
+/** Một Hình vẽ tay có sẵn trong bài, đúng dạng `src/edit/sketch.ts` ghi ra. */
+const DRAWN = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="120" viewBox="0 0 10000 1500" data-bookstore="ve-tay">
+<rect width="10000" height="1500" fill="#fff"/>
+<path data-pen="black" data-points="1000 500 2000 700" d="M1000 500L2000 700" fill="none" stroke="#1f1b16" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>`;
 /** File .svg app gửi xuống, theo thứ tự như `images/N.svg` của command giả. */
 const saved = [];
 const app = await openApp({
-  docs: [{ id: 1, title: 'Bài', kind: 'md', body: 'Trước\n\n![khác](co-san.svg)\n\nSau\n' }],
+  docs: [{ id: 1, title: 'Bài', kind: 'md', body: 'Trước\n\n![khác](co-san.svg)\n\n![Hình vẽ tay](ve.svg)\n\nSau\n' }],
   bookdoc: (url) => {
     const n = /images%2F(\d+)\.svg$/.exec(url.pathname)?.[1];
-    if (url.pathname.startsWith('/draft/')) return { type: 'image/svg+xml', body: n ? saved[n - 1] : OTHER };
+    if (url.pathname.startsWith('/draft/')) return { type: 'image/svg+xml', body: n ? saved[n - 1] : url.pathname.endsWith('ve.svg') ? DRAWN : OTHER };
     return { type: 'text/html; charset=utf-8', body: '<p data-sourcepos="0-5">Trước</p>' };
   },
   shots: process.argv[2],
@@ -33,7 +39,7 @@ const draw = async (points) => {
   await sleep(60);
 };
 const openSketch = async () => {
-  await press('Vẽ tay');
+  await dblclick(1);
   await until('khung vẽ', () => !!document.querySelector('.sketch'));
 };
 const dblclick = (n) => js((i) => document.querySelectorAll('.ProseMirror .pad-img img')[i].dispatchEvent(new MouseEvent('dblclick', { bubbles: true })), n);
@@ -66,11 +72,15 @@ try {
   await js(() => document.querySelector('.doc-row').click());
   await until('Khung đọc', () => document.querySelector('iframe')?.style.visibility === 'visible');
   await press('Sửa');
-  await until('khung soạn', () => !!document.querySelector('.ProseMirror .pad-img img')?.naturalWidth);
+  await until('khung soạn', () => [...document.querySelectorAll('.ProseMirror .pad-img img')].filter((i) => i.naturalWidth).length === 2);
 
   check('thanh công cụ nằm một hàng', await js(() => document.querySelector('.w-tools').offsetHeight < 60));
   await openSketch();
-  check('chưa vẽ thì chưa chèn được', await js(() => [...document.querySelectorAll('.dlg button')].find((b) => b.textContent === 'Chèn vào bài').disabled));
+  check('mở ra có nét cũ', (await count()) === 1);
+  await press('Tẩy');
+  await draw([[0.15, 0.02], [0.15, 0.12]]);
+  check('tẩy hết thì chưa Xong được', (await count()) === 0 && await js(() => [...document.querySelectorAll('.dlg button')].find((b) => b.textContent === 'Xong').disabled));
+  await press('Bút đen');
   await draw(circle);
   await press('Bút đỏ');
   await draw([[0.45, 0.16], [0.7, 0.16], [0.66, 0.13]]);
@@ -80,7 +90,7 @@ try {
   check('vẽ được bốn nét', (await count()) === 4, await count());
   await shot('ve-tay');
   await key('z', 90, 2);
-  check('Ctrl Z bỏ nét cuối, bài không đổi', (await count()) === 3 && (await images()).length === 1);
+  check('Ctrl Z bỏ nét cuối, bài không đổi', (await count()) === 3 && (await images()).length === 2);
   await press('Tẩy');
   await draw([[0.35, 0.25], [0.35, 0.4]]);
   check('tẩy cả nét', (await count()) === 1 || (await count()) === 2, await count());
@@ -91,14 +101,14 @@ try {
   await press('Vẽ tiếp');
 
   await js(() => (window.__fail = true));
-  await press('Chèn vào bài');
+  await press('Xong');
   await until('câu lỗi', () => document.querySelector('.dlg [role=alert]')?.textContent.includes('Ổ đĩa sắp đầy'));
   check('lỗi thì hộp vẽ ở lại, còn đủ nét', (await count()) === 3);
   await js(() => (window.__fail = false));
-  await press('Chèn vào bài');
+  await press('Xong');
   const first = await take(1);
   const put = (await images()).find((i) => i.src.includes('images/1.svg'));
-  check('chèn vào bài, cắt bớt phần trống ở dưới', !(await isOpen()) && put?.alt === 'Hình vẽ tay' && put.w === 800 && put.h > 220 && put.h < 320, put);
+  check('thay hình tại chỗ, cắt bớt phần trống ở dưới', !(await isOpen()) && put?.alt === 'Hình vẽ tay' && put.w === 800 && put.h > 220 && put.h < 320, put);
   await shot('ve-tay-trong-bai');
 
   const other = (await images()).findIndex((i) => i.src.includes('co-san'));
@@ -127,7 +137,7 @@ try {
   await take(3).catch(() => {});
   await until('Xong', () => JSON.parse(sessionStorage.st).calls.some((c) => c[0] === 'edit_finish'));
   const done = (await calls('edit_finish')).at(-1);
-  check('rời giữa chừng thì hình đang vẽ vẫn vào bài', saved.length === 3 && done.body.includes('![Hình vẽ tay](images/3.svg)') && done.body.includes('images/1.svg'), done.body);
+  check('rời giữa chừng thì hình đang vẽ vẫn vào bài', saved.length === 3 && done.body.includes('![Hình vẽ tay](images/3.svg)') && done.body.includes('![khác](co-san.svg)'), done.body);
   check('không xin gì ngoài app', outside.length === 0, outside);
   check('CSP không chặn gì, không có lỗi script', (await js(() => window.__blocked.length)) === 0 && problems.length === 0, problems);
 } catch (e) {

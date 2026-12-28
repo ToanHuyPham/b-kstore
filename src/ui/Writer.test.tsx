@@ -58,7 +58,7 @@ function fakeRust(body = '# A\n\nchữ cũ\n') {
   const begin = (d: Doc, more: Partial<EditSession>): EditSession =>
     (st.session = {
       session_id: `s${d.id}`, document_id: d.id, book_id: 1, book_title: 'Học Docker', section_title: 'Cơ bản', kind: d.kind as 'md' | 'txt', is_new: false,
-      title: d.title, body: d.body, changed: false, saved_at: null, char_offset: 0, draft_save_seconds: 2, ...more,
+      title: d.title, body: d.body, changed: false, strokes: [], drawn: false, saved_at: null, char_offset: 0, draft_save_seconds: 2, ...more,
     });
   const handlers: Record<string, (a: Args) => unknown> = {
     app_state: () => ({ screen: 'home', library_path: 'C:\\BokStorage' }),

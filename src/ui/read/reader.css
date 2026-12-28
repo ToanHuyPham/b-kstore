@@ -79,8 +79,11 @@ pre,
 table {
   margin: 0 0 1em;
 }
-li > p {
-  margin-bottom: 0.4em;
+li > :is(p, ul, ol) {
+  margin-bottom: 0;
+}
+li > p + p {
+  margin-top: 0.4em;
 }
 li:has(> input[type='checkbox']) {
   list-style: none;
@@ -109,6 +112,7 @@ code {
 }
 pre {
   overflow-x: auto;
+  tab-size: 4;
   background: var(--code);
   border-radius: 8px;
   padding: 0.8em 1em;

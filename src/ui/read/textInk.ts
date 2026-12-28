@@ -1,10 +1,11 @@
 /**
  * Nét bút trên Tài liệu đọc theo chữ (US-53). Mỗi nét bám vào đoạn chữ, hoặc ảnh, nằm ngay dưới nó: điểm của nét tính từ
  * góc trên bên trái chỗ bám, theo cỡ chữ. Đổi cỡ chữ hay bề rộng cửa sổ thì tìm lại chỗ bám rồi đặt nét vào đó.
- * Vẽ trên một lớp SVG nằm đè lên Khung đọc, nên không đụng tới nội dung của Tài liệu.
+ * Vẽ trên một lớp SVG nằm đè lên Khung đọc, nên không đụng tới nội dung của Tài liệu. Màn hình Viết dùng chung lớp này,
+ * chỉ khác cách tìm chỗ bám (`Sheet`), xem `padInk.ts`.
  */
 import type { Anchor, Pen, Stroke } from '../commands';
-import { ERASER_PX, follow, Gesture, pathOf, PEN_COLOR, PEN_WIDTH, type Canvas, type Ink, type Tool } from './ink';
+import { ERASER_PX, follow, Gesture, pathOf, PEN_COLOR, PEN_WIDTH, type Canvas, type Strokes, type Tool } from './ink';
 import { locateIn, nearest, passageIn, sourceOf, squeeze, type TextIndex } from './passages';
 import type { TextPositions } from './textPositions';
 
@@ -14,9 +15,25 @@ export const TEXT_UNITS = 220;
 /** Nét đi xa chỗ bám nhất. Bằng `MAX_AWAY` trong `services/strokes.rs`. */
 const MAX_AWAY = 100_000;
 /** Số chữ để nhận ra chỗ bám. Chưa đủ để phân biệt với đoạn giống nó thì lấy dài hơn. */
-const QUOTES = [40, 160, 640];
+export const QUOTES = [40, 160, 640];
 /** Đoạn ngắn nhất còn dùng để tìm lại. Bằng `SHORTEST` trong `services/strokes.rs`. */
 const SHORTEST = 8;
+/** Chừa thêm bấy nhiêu px dưới nét thấp nhất. */
+const BELOW = 24;
+
+/** Chỗ bám cho một nét vừa vẽ. `imageWidth` là bề ngang ảnh theo px, `null` khi bám vào chữ. */
+export type Near<Spot> = { spot: Spot; anchor: Anchor; imageWidth: number | null };
+
+/** Tờ giấy đang vẽ lên. `Spot` là chỗ bám đã tìm thấy. Mọi tọa độ tính bằng px từ góc của lớp SVG. */
+export interface Sheet<Spot> {
+  /** Đổi thì tìm lại mọi chỗ bám. */
+  readonly key: object;
+  size(): [width: number, height: number];
+  find(a: Anchor): Spot | null;
+  /** Góc trên bên trái chỗ bám. `null` khi nó đang bị ẩn. */
+  box(spot: Spot): { x: number; y: number; width: number } | null;
+  nearest(x: number, y: number): Near<Spot>;
+}
 
 /** Nội dung đang hiện trong Khung đọc. */
 export type Shown = {
@@ -28,11 +45,9 @@ export type Shown = {
   base: string;
 };
 
-/** Chỗ bám đã tìm thấy: đoạn chữ, ảnh, hoặc đầu trang khi Tài liệu không có chữ. */
-type Spot = Range | Element;
 /** Góc trên bên trái chỗ bám, và một đơn vị của nét dài mấy px. */
 type Fit = { x: number; y: number; scale: number };
-type Drawn = { path: SVGPathElement; spot: Spot | null; fit: Fit | null };
+type Drawn<Spot> = { path: SVGPathElement; spot: Spot | null; fit: Fit | null; /** Điểm thấp nhất, theo đơn vị của nét. */ low: number };
 
 /** Địa chỉ ảnh không phụ thuộc bản file. Ảnh nằm sẵn trong file thì địa chỉ rất dài, chỉ giữ đoạn cuối. */
 function imageKey(img: Element, base: string): string {
@@ -41,24 +56,98 @@ function imageKey(img: Element, base: string): string {
   return src.length > 200 ? `${src.length}:${src.slice(-100)}` : src;
 }
 
+/** Như `imageKey`, nhưng bỏ mã `%20`: nét vẽ lúc viết ghi địa chỉ như trong bài. */
+function plainKey(img: Element, base: string): string {
+  const key = imageKey(img, base);
+  try {
+    return decodeURIComponent(key);
+  } catch {
+    return key;
+  }
+}
+
 /** Cả đoạn, nửa đầu, một phần tư đầu: chữ ở cuối đoạn bị sửa thì vẫn tìm ra. */
-function starts(quote: string): string[] {
+export function starts(quote: string): string[] {
   const all = squeeze(quote);
   return [1, 2, 4].map((n) => all.slice(0, Math.ceil(all.length / n))).filter((s, i) => i === 0 || s.length >= SHORTEST);
 }
 
-export class TextInk {
+/** Khung đọc: bám vào đoạn chữ, ảnh, hoặc đầu trang khi Tài liệu không có chữ. */
+export class FrameSheet implements Sheet<Range | Element> {
+  private readonly shown: Shown;
+
+  constructor(shown: Shown) {
+    this.shown = shown;
+  }
+
+  get key() {
+    return this.shown.doc;
+  }
+
+  size(): [number, number] {
+    const frame = this.shown.doc.defaultView?.frameElement as HTMLElement | null;
+    // Tài liệu ngắn thì phần giấy trống bên dưới cũng vẽ được.
+    return [frame?.offsetWidth ?? 0, Math.max(frame?.offsetHeight ?? 0, frame?.parentElement?.clientHeight ?? 0)];
+  }
+
+  find(a: Anchor): Range | Element | null {
+    const { doc, map, index, base } = this.shown;
+    if (a.image_width !== null) {
+      const same = [...doc.images].filter((img) => imageKey(img, base) === a.quote || plainKey(img, base) === a.quote);
+      return same.length ? nearest(same, (img) => Math.abs(blockStart(img) - a.char_offset)) : null;
+    }
+    if (!a.quote) return doc.body;
+    for (const quote of starts(a.quote)) {
+      const range = locateIn(index(), map, { position: { char_offset: a.char_offset }, quote });
+      if (range) return range;
+    }
+    return null;
+  }
+
+  box(spot: Range | Element) {
+    if (spot === this.shown.doc.body) return { x: 0, y: 0, width: 0 };
+    const r = [...spot.getClientRects()].find((b) => b.width > 0);
+    return r ? { x: r.left, y: r.top, width: r.width } : null;
+  }
+
+  nearest(x: number, y: number): Near<Range | Element> {
+    const { doc, map, index, base } = this.shown;
+    for (const img of doc.images) {
+      const r = img.getBoundingClientRect();
+      if (r.width < 1 || x < r.left || x > r.right || y < r.top || y > r.bottom) continue;
+      return { spot: img, anchor: { char_offset: blockStart(img), quote: imageKey(img, base), image_width: null }, imageWidth: r.width };
+    }
+    const words = index();
+    const at = words.wordNear(x, y);
+    if (at === null) return { spot: doc.body, anchor: { char_offset: 0, quote: '', image_width: null }, imageWidth: null };
+    let found: Near<Range> | null = null;
+    for (const size of QUOTES) {
+      const range = words.range(at, words.text.slice(at, at + size));
+      const passage = passageIn(doc.body, words, range)!;
+      found = { spot: range, anchor: { char_offset: passage.position.char_offset ?? 0, quote: passage.quote, image_width: null }, imageWidth: null };
+      // Mở lại mà tìm ra đúng chỗ này thì đủ.
+      const again = locateIn(words, map, passage);
+      if (again?.startContainer === range.startContainer && again.startOffset === range.startOffset) break;
+    }
+    return found!;
+  }
+}
+
+export class TextInk<Spot extends object = Range | Element> {
   private readonly svg: SVGSVGElement;
-  private readonly ink: Ink;
-  private shown: Shown | null = null;
+  private readonly ink: Strokes;
+  private readonly onBottom: (bottom: number) => void;
+  private sheet: Sheet<Spot> | null = null;
   private fontSize = 18;
   private tool: Tool | null = null;
-  private readonly drawn = new Map<Stroke, Drawn>();
+  private readonly drawn = new Map<Stroke, Drawn<Spot>>();
   private live: SVGPathElement | null = null;
 
-  constructor(svg: SVGSVGElement, ink: Ink) {
+  /** `onBottom` nhận chỗ thấp nhất cần có để thấy đủ các nét, 0 khi không có nét nào. */
+  constructor(svg: SVGSVGElement, ink: Strokes, onBottom: (bottom: number) => void) {
     this.svg = svg;
     this.ink = ink;
+    this.onBottom = onBottom;
     svg.addEventListener('pointerdown', this.onPointerDown);
   }
 
@@ -73,31 +162,31 @@ export class TextInk {
     this.svg.classList.toggle('erasing', tool === 'eraser');
   }
 
-  /** Khung đọc vừa nạp xong, đổi cỡ, hay đổi cỡ chữ. */
-  layout(shown: Shown, fontSize: number) {
-    if (this.shown?.doc !== shown.doc) this.drawn.clear();
-    this.shown = shown;
+  /** Nội dung vừa nạp xong, đổi cỡ, hay đổi cỡ chữ. */
+  layout(sheet: Sheet<Spot>, fontSize: number) {
+    if (this.sheet?.key !== sheet.key) this.drawn.clear();
+    this.sheet = sheet;
     this.fontSize = fontSize;
-    const frame = shown.doc.defaultView?.frameElement as HTMLElement | null;
-    this.svg.setAttribute('width', String(frame?.offsetWidth ?? 0));
-    this.svg.setAttribute('height', String(frame?.offsetHeight ?? 0));
+    this.fitLayer();
     this.drawn.forEach((d) => (d.fit = null));
     this.paint();
   }
 
   /** Vẽ lại sau khi các nét hay bố cục đổi. */
   paint() {
-    if (!this.shown) return;
+    if (!this.sheet) return;
     const strokes = this.ink.onText();
     const keep = new Set(strokes);
     for (const s of [...this.drawn.keys()]) if (!keep.has(s)) this.drawn.delete(s);
     for (const s of strokes) {
       let d = this.drawn.get(s);
-      if (!d) this.drawn.set(s, (d = { path: this.pathFor(s.color, s.points), spot: this.find(s.anchor!), fit: null }));
+      if (!d) this.drawn.set(s, (d = this.make(s.color, s.points, this.sheet.find(s.anchor!), null)));
       if (!d.fit && d.spot && (d.fit = this.fit(d.spot, s.anchor!))) place(d.path, d.fit);
     }
-    const paths = [...this.drawn.values()].flatMap((d) => (d.fit ? [d.path] : []));
-    this.svg.replaceChildren(...paths, ...(this.live ? [this.live] : []));
+    const shown = [...this.drawn.values()].filter((d) => d.fit);
+    this.svg.replaceChildren(...shown.map((d) => d.path), ...(this.live ? [this.live] : []));
+    this.onBottom(shown.reduce((low, { fit, low: y }) => Math.max(low, fit!.y + y * fit!.scale + BELOW), 0));
+    this.fitLayer();
   }
 
   /** Số nét không còn tìm được chỗ bám trong bản này. */
@@ -110,25 +199,20 @@ export class TextInk {
     return this.fontSize / TEXT_UNITS;
   }
 
-  private find(a: Anchor): Spot | null {
-    const { doc, map, index, base } = this.shown!;
-    if (a.image_width !== null) {
-      const same = [...doc.images].filter((img) => imageKey(img, base) === a.quote);
-      return same.length ? nearest(same, (img) => Math.abs(blockStart(img) - a.char_offset)) : null;
-    }
-    if (!a.quote) return doc.body;
-    for (const quote of starts(a.quote)) {
-      const range = locateIn(index(), map, { position: { char_offset: a.char_offset }, quote });
-      if (range) return range;
-    }
-    return null;
+  private fitLayer() {
+    const [width, height] = this.sheet!.size();
+    this.svg.setAttribute('width', String(width));
+    this.svg.setAttribute('height', String(height));
   }
 
-  /** `null` khi chỗ bám đang bị ẩn. */
   private fit(spot: Spot, a: Pick<Anchor, 'image_width'>): Fit | null {
-    if (spot === this.shown!.doc.body) return { x: 0, y: 0, scale: this.unit };
-    const r = [...spot.getClientRects()].find((b) => b.width > 0);
-    return r ? { x: r.left, y: r.top, scale: a.image_width === null ? this.unit : r.width / a.image_width } : null;
+    const b = this.sheet!.box(spot);
+    return b && { x: b.x, y: b.y, scale: a.image_width !== null && b.width ? b.width / a.image_width : this.unit };
+  }
+
+  private make(color: Pen, points: number[], spot: Spot | null, fit: Fit | null): Drawn<Spot> {
+    const low = -least(points.filter((_, i) => i % 2).map((v) => -v)) + PEN_WIDTH[color] / 2;
+    return { path: this.pathFor(color, points), spot, fit, low };
   }
 
   private pathFor(color: Pen, points: number[]): SVGPathElement {
@@ -142,32 +226,15 @@ export class TextInk {
 
   /** Chỗ bám cho một nét vừa vẽ, `points` tính từ góc trang. */
   private anchorFor(points: number[]): { spot: Spot; anchor: Anchor } {
-    const { doc, map, index, base } = this.shown!;
     const { unit, fontSize } = this;
     const [xs, ys] = [0, 1].map((k) => points.filter((_, i) => i % 2 === k).map((v) => v * unit));
     const [left, right, top, bottom] = [least(xs), -least(xs.map((v) => -v)), least(ys), -least(ys.map((v) => -v))];
     const x = (left + right) / 2;
     // Nét gạch chân nằm dưới chữ, có khi gần dòng sau hơn: tính nó thuộc dòng ở trên.
     const y = (top + bottom) / 2 - (bottom - top < fontSize * 0.6 ? fontSize * 0.4 : 0);
-
-    for (const img of doc.images) {
-      const r = img.getBoundingClientRect();
-      if (r.width < 1 || x < r.left || x > r.right || y < r.top || y > r.bottom) continue;
-      return { spot: img, anchor: { char_offset: blockStart(img), quote: imageKey(img, base), image_width: Math.max(1, Math.round(r.width / unit)) } };
-    }
-    const words = index();
-    const at = words.wordNear(x, y);
-    if (at === null) return { spot: doc.body, anchor: { char_offset: 0, quote: '', image_width: null } };
-    let found: { spot: Range; anchor: Anchor } | null = null;
-    for (const size of QUOTES) {
-      const range = words.range(at, words.text.slice(at, at + size));
-      const passage = passageIn(doc.body, words, range)!;
-      found = { spot: range, anchor: { char_offset: passage.position.char_offset ?? 0, quote: passage.quote, image_width: null } };
-      // Mở lại mà tìm ra đúng chỗ này thì đủ.
-      const again = locateIn(words, map, passage);
-      if (again?.startContainer === range.startContainer && again.startOffset === range.startOffset) break;
-    }
-    return found!;
+    const { spot, anchor, imageWidth } = this.sheet!.nearest(x, y);
+    if (imageWidth !== null) anchor.image_width = Math.max(1, Math.round(imageWidth / unit));
+    return { spot, anchor };
   }
 
   private add(color: Pen, points: number[]) {
@@ -177,15 +244,15 @@ export class TextInk {
     const away = (v: number) => Math.round(Math.max(-MAX_AWAY, Math.min(MAX_AWAY, v)));
     const near = points.map((v, i) => away(v - (i % 2 ? y : x)));
     const stroke: Stroke = { id: 0, page_no: null, anchor, color, points: near };
-    const path = this.pathFor(color, near);
-    place(path, fit);
-    this.drawn.set(stroke, { path, spot, fit });
+    const made = this.make(color, near, spot, fit);
+    place(made.path, fit);
+    this.drawn.set(stroke, made);
     this.ink.draw(stroke);
   }
 
   private readonly onPointerDown = (e: PointerEvent) => {
-    const { tool, shown, svg, unit } = this;
-    if (!tool || !shown || e.button !== 0 || this.live) return;
+    const { tool, sheet, svg, unit } = this;
+    if (!tool || !sheet || e.button !== 0 || this.live) return;
     e.preventDefault();
     // Các nét đang hiện, tính từ góc trang, để dò xem tẩy chạm nét nào.
     const flat = new Map<Stroke, Stroke>();

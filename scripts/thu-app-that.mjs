@@ -267,31 +267,31 @@ try {
   await w.until('đọc bài vừa viết', () => document.querySelector('iframe')?.contentDocument?.querySelector('img')?.naturalWidth === 40);
   check('viết tiếp rồi Xong: đọc được chữ và ảnh', await w.js(() => document.querySelector('iframe').contentDocument.body.textContent.includes('Chữ mới viết')));
 
-  // Hình vẽ tay (US-51): vẽ bằng chuột, đọc ra hình, mở lại vẽ tiếp được.
+  // Bút khi đang viết (US-53): vẽ thẳng lên bài, đọc ra đúng chỗ, sửa lại vẫn còn.
+  const inkFrom = (base) => w.js((b) => { const [p, f] = ['.text-ink path', b].map((s) => document.querySelector(s)?.getBoundingClientRect()); return p && f && [Math.round(p.left - f.left), Math.round(p.top - f.top)]; }, base);
   await press('Sửa');
   await w.until('sửa lại', () => document.querySelector('.pad-img img')?.naturalWidth === 40);
-  await w.js(() => document.querySelector('.w-tools [aria-label="Vẽ tay"]').click());
-  await w.until('khung vẽ', () => !!document.querySelector('.sketch'));
+  await w.js(() => document.querySelector('.w-tools [aria-label="Bút"]').click());
+  await w.until('thanh bút khi viết', () => !!document.querySelector('.text-ink.inking'));
   const board = await w.js(() => {
-    const r = document.querySelector('.sketch').getBoundingClientRect();
-    return { x: Math.round(r.left + r.width / 4), y: Math.round(r.top + r.height / 4) };
+    const r = document.querySelector('.ProseMirror p').getBoundingClientRect();
+    return { x: Math.round(r.left + 10), y: Math.round(r.top + 14) };
   });
   await mouse('mouseMoved', board);
   await mouse('mousePressed', board, 1);
-  for (const [x, y] of [[40, 30], [90, -20], [150, 10]]) await mouse('mouseMoved', { x: board.x + x, y: board.y + y }, 1);
-  await mouse('mouseReleased', { x: board.x + 150, y: board.y + 10 }, 0);
-  await w.js(() => [...document.querySelectorAll('.dlg button')].find((b) => b.textContent === 'Chèn vào bài').click());
-  await w.until('hình trong bài', () => [...document.querySelectorAll('.pad-img img')].some((i) => i.naturalWidth === 800));
-  await press('Xong');
-  await w.until('đọc hình vẽ tay', () => [...(document.querySelector('iframe')?.contentDocument?.querySelectorAll('img') ?? [])].some((i) => i.naturalWidth === 800));
+  for (const [x, y] of [[20, 6], [50, -4], [80, 3]]) await mouse('mouseMoved', { x: board.x + x, y: board.y + y }, 1);
+  await mouse('mouseReleased', { x: board.x + 80, y: board.y + 3 }, 0);
+  await w.until('nét trên bài', () => document.querySelectorAll('.text-ink path').length === 1);
+  const written = await inkFrom('.ProseMirror');
+  await w.js(() => document.querySelector('.write .top button.primary').click());
+  await w.until('nét khi đọc', () => document.querySelector('iframe')?.style.visibility === 'visible' && document.querySelectorAll('.text-ink path').length === 1);
   await press('Sửa');
-  await w.until('hình khi sửa lại', () => [...document.querySelectorAll('.pad-img img')].some((i) => i.naturalWidth === 800));
-  await w.js(() => [...document.querySelectorAll('.pad-img img')].find((i) => i.naturalWidth === 800).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
-  await w.until('vẽ tiếp', () => document.querySelectorAll('.sketch path').length === 1);
-  check('vẽ tay vào bài, đọc ra hình, mở lại vẽ tiếp được', true);
-  await w.js(() => [...document.querySelectorAll('.dlg button')].find((b) => b.textContent === 'Hủy').click());
+  await w.until('nét khi sửa lại', () => !!document.querySelector('.ProseMirror') && document.querySelectorAll('.text-ink path').length === 1);
+  await sleep(300);
+  const rewritten = await inkFrom('.ProseMirror');
+  check('vẽ thẳng lên bài đang viết, sửa lại vẫn đúng chỗ', written?.every((v, i) => Math.abs(v - rewritten[i]) <= 1), [written, rewritten]);
   await press('Xong');
-  await w.until('về màn hình Đọc', () => !!document.querySelector('iframe'));
+  await w.until('về màn hình Đọc', () => document.querySelector('iframe')?.style.visibility === 'visible' && document.querySelectorAll('.text-ink path').length === 1);
 
   // Bút trên chữ (US-53): vẽ bằng chuột lên Bài viết, sửa bài rồi đọc lại thì nét vẫn còn.
   await w.until('nút Bút', () => !!document.querySelector('.top [aria-label="Bút"]') && document.querySelector('iframe').style.visibility === 'visible');
@@ -306,12 +306,12 @@ try {
   for (const [x, y] of [[30, 12], [60, -8], [90, 6]]) await mouse('mouseMoved', { x: paper.x + x, y: paper.y + y }, 1);
   await mouse('mouseReleased', { x: paper.x + 90, y: paper.y + 6 }, 0);
   await sleep(300);
-  const inkBox = () => w.js(() => { const [p, f] = ['.text-ink path', 'iframe'].map((s) => document.querySelector(s)?.getBoundingClientRect()); return p && [Math.round(p.left - f.left), Math.round(p.top - f.top)]; });
+  const inkBox = () => w.js(() => { const [p, f] = [[...document.querySelectorAll('.text-ink path')].at(-1), document.querySelector('iframe')].map((e) => e?.getBoundingClientRect()); return p && [Math.round(p.left - f.left), Math.round(p.top - f.top)]; });
   const drawnAt = await inkBox();
   await press('Sửa');
   await w.until('khung soạn lại', () => !!document.querySelector('.ProseMirror'));
   await press('Xong');
-  await w.until('nét trên chữ còn đó', () => document.querySelectorAll('.text-ink path').length === 1);
+  await w.until('nét trên chữ còn đó', () => document.querySelectorAll('.text-ink path').length === 2);
   const drawnAgain = await inkBox();
   check('vẽ thẳng lên chữ của Bài viết, mở lại vẫn đúng chỗ', drawnAt !== undefined && drawnAt.every((v, i) => Math.abs(v - drawnAgain[i]) <= 1), [drawnAt, drawnAgain]);
 

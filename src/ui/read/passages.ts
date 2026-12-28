@@ -22,13 +22,14 @@ export class TextIndex {
   private readonly starts: number[] = [];
   readonly text: string;
 
-  constructor(root: Element) {
+  /** `skip` là những phần không phải chữ của bài. */
+  constructor(root: Element, skip = 'style, script') {
     const walker = root.ownerDocument.createTreeWalker(root, 4 /* NodeFilter.SHOW_TEXT */);
     const parts: string[] = [];
     let at = 0;
     for (let n = walker.nextNode() as Text | null; n; n = walker.nextNode() as Text | null) {
       const s = squeeze(n.data);
-      if (!s || n.parentElement?.closest('style, script')) continue;
+      if (!s || n.parentElement?.closest(skip)) continue;
       this.nodes.push(n);
       this.starts.push(at);
       parts.push(s);
@@ -47,8 +48,8 @@ export class TextIndex {
 
   range(at: number, quote: string): Range {
     const range = this.nodes[0].ownerDocument.createRange();
-    const [from, a] = this.locate(at);
-    const [to, b] = this.locate(at + squeeze(quote).length - 1);
+    const [from, a] = this.place(at);
+    const [to, b] = this.place(at + squeeze(quote).length - 1);
     range.setStart(from, a);
     range.setEnd(to, b + 1);
     return range;
@@ -123,7 +124,7 @@ export class TextIndex {
   }
 
   /** Nút chữ và chỗ trong nút của ký tự thứ `at`. */
-  private locate(at: number): [Text, number] {
+  place(at: number): [Text, number] {
     let i = this.starts.length - 1;
     while (this.starts[i] > at) i--;
     const { data } = this.nodes[i];
@@ -134,7 +135,7 @@ export class TextIndex {
 
   /** Nút chữ chứa ký tự thứ `at`. */
   nodeAt(at: number): Text {
-    return this.locate(at)[0];
+    return this.place(at)[0];
   }
 }
 

@@ -9,7 +9,7 @@ import { extensions } from './schema';
 export type PadContent = {
   /** Chữ của bài. `null` khi đang giống hệt lúc mở, tức là chưa sửa gì. */
   body: string | null;
-  /** Ký tự ở đầu vùng đang thấy, đếm theo code point trong chữ `body`. */
+  /** Ký tự ở đầu vùng đang thấy, đếm theo code point trong chữ `body`. Không hỏi thì là 0. */
   offset: number;
 };
 
@@ -26,7 +26,8 @@ export type PadHooks = {
 };
 
 export interface Pad {
-  content(): PadContent;
+  /** `withOffset` là có tính chỗ đang xem không: bài dài thì tốn thời gian. */
+  content(withOffset: boolean): PadContent;
   focus(): void;
   destroy(): void;
 }
@@ -79,6 +80,8 @@ export class RichPad implements Pad {
   /** Chữ lúc mở, không gồm front matter. */
   private readonly source: string;
   private readonly initial: DocNode;
+  /** Chữ lần ghi gần nhất và nội dung của nó, để không viết ra Markdown hai lần. */
+  private written: { doc: DocNode; body: string } | null = null;
   private readonly scroller: HTMLElement;
   private readonly restored: boolean;
   private state = '';
@@ -106,10 +109,10 @@ export class RichPad implements Pad {
       // CSS của ProseMirror nằm trong styles.css, vì CSP không cho thêm thẻ <style>.
       injectCSS: false,
       editorProps: {
-        // Con trỏ không chui xuống dưới thanh công cụ dính trên đầu.
-        scrollMargin: { top: 110, bottom: 24, left: 0, right: 0 },
-        scrollThreshold: { top: 100, bottom: 16, left: 0, right: 0 },
-        attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Nội dung', class: 'pad' },
+        // Con trỏ không chui xuống dưới thanh công cụ dính trên đầu. Thanh này cao thấp tùy bề rộng cửa sổ, nên đo mỗi lần cuộn.
+        scrollMargin: sides(() => heightOf(scroller, '.w-tools') + heightOf(scroller, '.table-tools') + 50, 24),
+        scrollThreshold: sides(() => heightOf(scroller, '.w-tools') + heightOf(scroller, '.table-tools') + 40, 16),
+        attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Nội dung', class: 'pad', ...NO_HINTS },
         transformPastedHTML: cleanPaste,
         handlePaste: (_view, event) => {
           const files = [...(event.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'));
@@ -138,17 +141,49 @@ export class RichPad implements Pad {
     this.initial = withoutTail(editor.state.doc);
   }
 
-  content(): PadContent {
-    const { doc } = this.editor.state;
-    const changed = this.restored || !withoutTail(doc).eq(this.initial);
+  content(withOffset: boolean): PadContent {
+    const changed = this.changed;
+    const body = changed ? this.front + this.write() : null;
+    if (!withOffset) return { body, offset: 0 };
     const json = this.editor.getJSON();
     const index = this.topBlock();
     // Không sửa gì thì vị trí tính theo chữ của file, vì chữ khung soạn viết ra có thể khác chút ít.
     const start = changed ? this.text.offsetOf(json, index) : this.text.startOf(this.source, index);
     return {
-      body: changed ? this.front + this.text.write(json) : null,
+      body,
       offset: index > 0 ? [...this.front].length + start : 0,
     };
+  }
+
+  /** Khối ngoài cùng chứa ký tự `offset` của file lúc mở. */
+  blockAt(offset: number): number {
+    return this.text.blockAt(this.source, Math.max(0, offset - [...this.front].length));
+  }
+
+  /** Ký tự đầu của khối ngoài cùng thứ `index`, trong chữ sẽ ghi. */
+  blockStart(index: number): number {
+    const start = this.changed ? this.text.offsetOf(this.editor.getJSON(), index) : this.text.startOf(this.source, index);
+    return [...this.front].length + start;
+  }
+
+  /** Số ký tự của bài sẽ ghi. */
+  get length(): number {
+    return this.changed ? this.front.length + this.write().length : this.front.length + this.source.length;
+  }
+
+  private get changed(): boolean {
+    return this.restored || !withoutTail(this.editor.state.doc).eq(this.initial);
+  }
+
+  private write(): string {
+    const { doc } = this.editor.state;
+    if (this.written?.doc !== doc) this.written = { doc, body: this.text.write(this.editor.getJSON()) };
+    return this.written.body;
+  }
+
+  /** Thanh công cụ vừa có thêm hàng nút cho bảng: đừng để nó che con trỏ. */
+  uncover() {
+    this.editor.view.dispatch(this.editor.state.tr.scrollIntoView());
   }
 
   run(command: Command) {
@@ -232,10 +267,27 @@ export class RichPad implements Pad {
   }
 }
 
+/**
+ * Tắt soát chính tả và gợi ý chữ của Edge: máy không có từ điển tiếng Việt thì chữ nào cũng bị gạch đỏ, và mỗi phím gõ phải
+ * chờ thêm.
+ */
+const NO_HINTS = { spellcheck: 'false', autocorrect: 'off', writingsuggestions: 'false' };
+
 /** Chỗ bắt đầu thấy chữ: mép dưới thanh công cụ khi nó dính trên đầu. Cửa sổ hẹp thì thanh này có hai hàng. */
 function topOfText(scroller: HTMLElement): number {
-  return scroller.getBoundingClientRect().top + (scroller.querySelector('.w-tools')?.getBoundingClientRect().height ?? 0);
+  return scroller.getBoundingClientRect().top + heightOf(scroller, '.w-tools');
 }
+
+const heightOf = (box: HTMLElement, selector: string) => box.querySelector(selector)?.getBoundingClientRect().height ?? 0;
+
+const sides = (top: () => number, bottom: number) => ({
+  get top() {
+    return top();
+  },
+  bottom,
+  left: 0,
+  right: 0,
+});
 
 /** Khung chữ thường: .txt, và Markdown mà khung soạn không giữ được đủ. */
 export class PlainPad implements Pad {
@@ -249,10 +301,15 @@ export class PlainPad implements Pad {
     el.className = 'pad plain-pad';
     el.setAttribute('aria-label', 'Nội dung');
     el.placeholder = 'Viết ở đây.';
-    el.spellcheck = false;
+    for (const [name, value] of Object.entries(NO_HINTS)) el.setAttribute(name, value);
     el.value = body;
     box.append(el);
     el.addEventListener('input', hooks.onChange);
+    el.addEventListener('keydown', (e) => {
+      if (e.key !== 'Tab' || e.ctrlKey || e.altKey || e.metaKey) return;
+      e.preventDefault();
+      tabIn(el, e.shiftKey);
+    });
     this.el = el;
     this.scroller = scroller;
     this.initial = el.value;
@@ -267,10 +324,12 @@ export class PlainPad implements Pad {
     }
   }
 
-  content(): PadContent {
+  content(withOffset: boolean): PadContent {
     const { value } = this.el;
+    const body = this.restored || value !== this.initial ? value : null;
+    if (!withOffset) return { body, offset: 0 };
     const above = topOfText(this.scroller) - this.el.getBoundingClientRect().top;
-    return { body: this.restored || value !== this.initial ? value : null, offset: [...value.slice(0, this.charAt(above))].length };
+    return { body, offset: [...value.slice(0, this.charAt(above))].length };
   }
 
   focus() {
@@ -306,6 +365,19 @@ export class PlainPad implements Pad {
     mirror.remove();
     return height;
   }
+}
+
+/** Tab trong khung chữ thường. `execCommand` là cách duy nhất để Ctrl + Z vẫn lùi được. */
+function tabIn(el: HTMLTextAreaElement, back: boolean) {
+  if (!back) return void document.execCommand('insertText', false, '\t');
+  const at = el.selectionStart;
+  const line = el.value.lastIndexOf('\n', at - 1) + 1;
+  const lead = /^(?:\t| {1,4})/.exec(el.value.slice(line))?.[0].length;
+  if (!lead) return;
+  el.setSelectionRange(line, line + lead);
+  document.execCommand('delete');
+  const next = Math.max(line, at - lead);
+  el.setSelectionRange(next, next);
 }
 
 /** Đoạn trống cuối bài do khung soạn tự thêm để có chỗ đặt con trỏ, không tính là sửa. */

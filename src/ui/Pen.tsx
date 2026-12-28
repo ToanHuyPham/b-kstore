@@ -21,6 +21,8 @@ export function usePen({ ink, title, themed }: Options): {
   setTool: (t: Tool | null) => void;
   setCanUndo: (can: boolean) => void;
   button: ReactNode;
+  /** Các bút và nút Xong, chưa có khung ngoài. */
+  tools: ReactNode;
   bar: ReactNode;
 } {
   const [tool, setTool] = useState<Tool | null>(null);
@@ -32,7 +34,7 @@ export function usePen({ ink, title, themed }: Options): {
   useEffect(() => {
     if (!holding) return;
     const key = (e: KeyboardEvent) => {
-      if ((e.target as Element).closest?.('input, textarea, [role=dialog]')) return;
+      if ((e.target as Element).closest?.('input, textarea, [contenteditable=true], [role=dialog]')) return;
       if (e.key === 'Escape') setTool(null);
       else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') strokes.current.current?.undo();
       else return;
@@ -42,8 +44,25 @@ export function usePen({ ink, title, themed }: Options): {
     return () => window.removeEventListener('keydown', key);
   }, [holding]);
 
+  const tools = tool && (
+    <>
+      <InkTools
+        tool={tool}
+        canUndo={canUndo}
+        onTool={(t) => {
+          if (t !== 'eraser') lastPen = t;
+          setTool(t);
+        }}
+        onUndo={() => ink.current?.undo()}
+      />
+      <button type="button" title="Cất bút (Esc)" onClick={() => setTool(null)}>
+        Xong
+      </button>
+    </>
+  );
   return {
     tool,
+    tools,
     setTool,
     setCanUndo,
     button: (
@@ -54,18 +73,7 @@ export function usePen({ ink, title, themed }: Options): {
     bar: tool && (
       <div className="ink-dock">
         <div className={themed ? 'ink-bar themed' : 'ink-bar'} role="toolbar" aria-label="Bút" onMouseDown={(e) => e.preventDefault()}>
-          <InkTools
-            tool={tool}
-            canUndo={canUndo}
-            onTool={(t) => {
-              if (t !== 'eraser') lastPen = t;
-              setTool(t);
-            }}
-            onUndo={() => ink.current?.undo()}
-          />
-          <button type="button" title="Cất bút (Esc)" onClick={() => setTool(null)}>
-            Xong
-          </button>
+          {tools}
         </div>
       </div>
     ),
