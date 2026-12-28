@@ -17,6 +17,7 @@ import {
   folderPick,
   folderScan,
   importPick,
+  FONT_SIZES,
   MAX_FILES_PER_IMPORT,
   noteCreate,
   sectionCreate,
@@ -45,11 +46,12 @@ import { Icon, StatusIcon } from './icons';
 import { ImportRun, type DupChoice, type ImportGroup, type ImportState } from './importer';
 import { useOfficeEdits } from './officeEdits';
 import { ImportTray } from './ImportTray';
-import { isFindKey, isSideKey } from './keys';
+import { RESIZE, shortcutOf, type Resize, type Shortcut } from './keys';
 import { Reader, type FoundAt } from './Reader';
 import { RestoreDialog } from './RestoreDialog';
 import { Search } from './Search';
 import { SettingsDialog } from './SettingsDialog';
+import { ShortcutsDialog } from './ShortcutsDialog';
 import { TagsDialog } from './TagsDialog';
 import { backupAt, exportedText, lostBookmarksText, restoredText } from './text';
 import { TrashPage } from './TrashPage';
@@ -86,6 +88,7 @@ type Open =
   | { kind: 'edit'; tags: TagSummary[] }
   | { kind: 'tags' }
   | { kind: 'settings' }
+  | { kind: 'shortcuts' }
   /** `book` là Sách nhận thư mục, `null` là tạo Sách mới. */
   | { kind: 'folder'; plan: FolderPlan; book: BookDetail | null; requestId: string }
   | { kind: 'restore' }
@@ -282,16 +285,14 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
     setSettings((s) => ({ ...s, side_hidden }));
     settingsUpdate({ side_hidden }).catch((e: ApiError) => setToast({ message: e.message }));
   }, [sideHidden]);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const run = isFindKey(e) ? find : isSideKey(e) ? toggleSide : null;
-      if (!run) return;
-      e.preventDefault();
-      run();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [find, toggleSide]);
+  /** Đổi cỡ chữ khi đọc và khi viết một nấc (US-22). Đổi ngay, không chờ ghi xong. */
+  const resizeText = (by: Resize) => {
+    const sizes: readonly number[] = FONT_SIZES;
+    const font_size = by === 0 ? DEFAULT_SETTINGS.font_size : sizes[sizes.indexOf(settings.font_size) + by];
+    if (font_size === undefined || font_size === settings.font_size) return;
+    setSettings((s) => ({ ...s, font_size }));
+    settingsUpdate({ font_size }).catch((e: ApiError) => setToast({ message: e.message }));
+  };
   /** Mở một kết quả tìm kiếm, đúng chỗ khớp. */
   const openFound = (f: Found, q: string) => {
     setFinding(false);
@@ -379,6 +380,46 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
     setBook(b);
     refresh();
   };
+
+  /** Phím tắt chung (US-55). Phím riêng của màn hình Đọc và Viết thì Reader và `useWriting` tự nghe. */
+  const appKey = useRef<(e: KeyboardEvent) => void>(() => {});
+  appKey.current = (e) => {
+    const key = shortcutOf(e);
+    if (!key) return;
+    const text = view.screen === 'write' && view.session.kind !== 'diagram';
+    // Đang viết chữ thì thanh tìm có sẵn của WebView2 tìm được trong bài. Đang đọc thì Reader quyết định.
+    if (key === 'find-here' && (text || view.screen === 'read')) return;
+    const first = view.screen === 'book' ? current?.sections[0] : undefined;
+    const nothing = () => {};
+    const resize = () => text && resizeText(RESIZE[key]!);
+    const runs: Partial<Record<Shortcut, () => unknown>> = {
+      find,
+      'find-here': find,
+      side: toggleSide,
+      settings: () => setOpen({ kind: 'settings' }),
+      help: () => setOpen({ kind: 'shortcuts' }),
+      new: () => {
+        if (view.screen === 'home') void openDialog('create');
+        else if (first) void write(noteCreate({ section_id: first.id })).catch(setError);
+      },
+      add: () => first && !files.running && void files.pick(current!, first.id),
+      bigger: resize,
+      smaller: resize,
+      normal: resize,
+      browser: nothing,
+    };
+    const run = runs[key];
+    if (!run) return;
+    e.preventDefault();
+    // Giữ phím thì chỉ tính một lần, trừ đổi cỡ chữ.
+    if ((e.repeat && !(key in RESIZE)) || document.querySelector('[role="dialog"]')) return;
+    run();
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => appKey.current(e);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   let crumb: ReactNode = <b>Tất cả Sách</b>;
   let content: ReactNode = (
@@ -563,7 +604,7 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
           ))}
         </div>
         <div className="side-foot">
-          <button type="button" className="row" onClick={() => openDialog('create')}>
+          <button type="button" className="row" title="Ở màn hình chính: Ctrl + N" onClick={() => openDialog('create')}>
             <Icon name="plus" />
             <span>Tạo Sách</span>
           </button>
@@ -576,7 +617,7 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
             <Icon name="trash" />
             <span>Thùng rác</span>
           </button>
-          <button type="button" className="row" onClick={() => setOpen({ kind: 'settings' })}>
+          <button type="button" className="row" title="Ctrl + ," onClick={() => setOpen({ kind: 'settings' })}>
             <Icon name="gear" />
             <span>Cài đặt</span>
           </button>
@@ -593,7 +634,8 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
           highlight={view.highlight}
           onHighlights={() => go({ screen: 'highlights', bookId: view.bookId })}
           onFind={find}
-          onSide={toggleSide}
+          onResizeText={resizeText}
+          onAppKey={(e) => appKey.current(e)}
           settings={settings}
           crumb={crumb}
           onOpen={(documentId) => go({ screen: 'read', bookId: view.bookId, documentId })}
@@ -717,9 +759,11 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
           onChanged={setSettings}
           backup={backup}
           onRestore={files.running || exporting ? null : () => void openRestore()}
+          onShortcuts={() => setOpen({ kind: 'shortcuts' })}
           onClose={() => setOpen(null)}
         />
       )}
+      {open?.kind === 'shortcuts' && <ShortcutsDialog onClose={() => setOpen(null)} />}
       {open?.kind === 'folder' && (
         <FolderDialog
           plan={open.plan}

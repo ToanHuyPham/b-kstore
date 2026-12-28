@@ -95,7 +95,7 @@ export function BookPage({ book, section, onOpen, onEdit, onArrange, onHighlight
             <button
               type="button"
               disabled={importing}
-              title={busy ?? `Thêm vào Mục ${book.sections[0]?.title ?? ''}`}
+              title={busy ?? `Thêm vào Mục ${book.sections[0]?.title ?? ''} (Ctrl + O)`}
               onClick={() => book.sections[0] && onAddFiles(book.sections[0].id)}
             >
               <Icon name="plus" />

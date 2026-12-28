@@ -41,7 +41,7 @@ import { startOcr, stopOcr, useOcrJob } from './ocrJob';
 import { ImageView } from './ImageView';
 import { MediaView } from './MediaView';
 import { OFFICE_NAME, type Taking } from './officeEdits';
-import { isFindKey, isSideKey } from './keys';
+import { RESIZE, shortcutOf, type Resize } from './keys';
 import { MoreMenu } from './MoreMenu';
 import { dateTime, daysLeft, OldVersions } from './OldVersions';
 import { PdfView } from './PdfView';
@@ -71,8 +71,10 @@ type Props = {
   onHighlights: () => void;
   /** Mở hộp Tìm. */
   onFind: () => void;
-  /** Ẩn, hiện cột trái. */
-  onSide: () => void;
+  /** Đổi cỡ chữ một nấc. */
+  onResizeText: (by: Resize) => void;
+  /** Phím tắt chung của app, để chuyển phím bấm trong Khung đọc ra. */
+  onAppKey: (e: KeyboardEvent) => void;
   settings: Settings;
   crumb: ReactNode;
   /** Mở Tài liệu khác trong cùng Sách. */
@@ -118,6 +120,8 @@ export type Place = {
   go: (to: Position) => boolean;
   /** Chữ đang bôi đen. Âm thanh và video thì không có. */
   selected?: () => Passage[];
+  /** Phóng Trang một nấc. Chỉ PDF và slide có. */
+  zoom?: (by: Resize) => void;
 };
 
 /** Chữ vừa bôi đen, hoặc Đoạn tô vừa bấm vào. `null` là bấm ra chỗ khác. */
@@ -133,7 +137,7 @@ type Content = { kind: 'text'; html: string } | { kind: 'pdf'; url: string } | {
 
 /** Màn hình Đọc: cột giữa và cột phải (US-14, US-16, US-17, US-18, US-19, US-20, US-23, US-42, US-43, US-44, US-45). Mỗi Tài liệu dựng lại từ đầu. */
 export function Reader(props: Props) {
-  const { documentId, revisionId, startNotice, find, highlight, onHighlights, onFind, onSide, settings, crumb, onOpen, onBook, onEdit, onNote, onReplace, onDelete, importing, taking, onOfficeDropped, officeClosed, onVersion, onSettings, onSettingsChanged, onChanged, flush, children } = props;
+  const { documentId, revisionId, startNotice, find, highlight, onHighlights, onFind, onResizeText, onAppKey, settings, crumb, onOpen, onBook, onEdit, onNote, onReplace, onDelete, importing, taking, onOfficeDropped, officeClosed, onVersion, onSettings, onSettingsChanged, onChanged, flush, children } = props;
   const [doc, setDoc] = useState<OpenedDocument | null>(null);
   const [content, setContent] = useState<Content | null>(null);
   const [status, setStatus] = useState<ReadStatus>('unread');
@@ -267,22 +271,26 @@ export function Reader(props: Props) {
 
   const go = useRef<(e: KeyboardEvent) => void>(() => {});
   go.current = (e) => {
-    // Phím bấm trong Khung đọc không tới được cửa sổ của app.
-    if (isFindKey(e)) {
+    const key = shortcutOf(e);
+    if (!key) return;
+    if (key === 'find-here') {
+      // Bài chữ nằm đủ trên màn hình nên thanh tìm có sẵn của WebView2 tìm được. PDF, bảng tính chỉ dựng phần đang xem.
+      if (content?.kind === 'text') return;
       e.preventDefault();
       return onFind();
     }
-    if (!e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return;
-    const isMark = e.key === 'b' || e.key === 'B';
-    const isPaint = e.key === 'h' || e.key === 'H';
-    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && !isMark && !isPaint) return;
+    const by = RESIZE[key];
+    if (by === undefined && !['next', 'previous', 'mark', 'paint', 'edit', 'new'].includes(key)) return;
     // Đang gõ chữ hay đang mở hộp thoại thì phím này là của chỗ đó.
     if (document.querySelector('[role="dialog"]') || (e.target as Element | null)?.closest?.('input, textarea')) return;
     e.preventDefault();
+    if (by !== undefined) return content?.kind === 'text' ? onResizeText(by) : place.current?.zoom?.(by);
     if (!doc || doc.old_version) return;
-    if (isMark) return void (canMark && mark());
-    if (isPaint) return void (canPaint && paint(place.current?.selected?.() ?? [], lastColor));
-    if (e.key === 'ArrowLeft') doc.previous && onOpen(doc.previous.id);
+    if (key === 'mark') return void (canMark && mark());
+    if (key === 'paint') return void (canPaint && paint(place.current?.selected?.() ?? [], lastColor));
+    if (key === 'edit') return void (!e.repeat && edit?.());
+    if (key === 'new') return void (!e.repeat && write(onNote));
+    if (key === 'previous') doc.previous && onOpen(doc.previous.id);
     else if (doc.next) onOpen(doc.next.id);
     else onBook();
   };
@@ -463,6 +471,15 @@ export function Reader(props: Props) {
       onOfficeDropped();
       setDoc((d) => d && { ...d, office_session: null });
     });
+  /** Việc của nút Sửa. `null` khi Tài liệu này không sửa được trong app hay bằng Office. */
+  const edit =
+    !doc || old || doc.damaged
+      ? null
+      : ['md', 'txt', 'diagram'].includes(doc.kind)
+        ? () => void write(onEdit)
+        : office && !missing
+          ? () => void editInOffice()
+          : null;
   const replace = () => {
     setListing(false);
     if (doc) void onReplace(doc.title).catch((e: ApiError) => setNotice(e.message));
@@ -511,7 +528,7 @@ export function Reader(props: Props) {
   const writeButtons = doc && !old && (
     <div className="write-acts">
       {!doc.damaged && ['md', 'txt', 'diagram'].includes(doc.kind) && (
-        <button type="button" title="Sửa Tài liệu này" onClick={() => void write(onEdit)}>
+        <button type="button" title="Sửa Tài liệu này (Ctrl + E)" onClick={() => void write(onEdit)}>
           <Icon name="pen" />
           <span>Sửa</span>
         </button>
@@ -520,14 +537,14 @@ export function Reader(props: Props) {
         <button
           type="button"
           disabled={missing}
-          title={missing ? noOffice(office) : `Mở bằng ${office}. Lưu trong ${office} thì bản mới tự về đây.`}
+          title={missing ? noOffice(office) : `Mở bằng ${office} (Ctrl + E). Lưu trong ${office} thì bản mới tự về đây.`}
           onClick={() => void editInOffice()}
         >
           <Icon name="pen" />
           <span>Sửa bằng {office}</span>
         </button>
       )}
-      <button type="button" className="note-new" title="Viết một bài mới, đặt ngay sau Tài liệu này" onClick={() => void write(onNote)}>
+      <button type="button" className="note-new" title="Viết một bài mới, đặt ngay sau Tài liệu này (Ctrl + N)" onClick={() => void write(onNote)}>
         <Icon name="plus" />
         <span>Viết mới</span>
       </button>
@@ -712,10 +729,9 @@ export function Reader(props: Props) {
               onHover={setHovered}
               onLink={openLink}
               onKeyDown={(e) => {
-                // Library nghe phím này ở cửa sổ, chỉ phím bấm trong Khung đọc mới cần chuyển ra.
-                if (!isSideKey(e)) return go.current(e);
-                e.preventDefault();
-                onSide();
+                // Phím bấm trong Khung đọc không tới được cửa sổ của app.
+                go.current(e);
+                onAppKey(e);
               }}
             />
           )}

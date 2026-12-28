@@ -27,7 +27,7 @@ type Options = {
   beforeLeave?: () => Promise<boolean>;
 };
 
-/** Tự lưu bản nháp, Ctrl + S, Xong, Bỏ thay đổi, và rời màn hình (US-39). */
+/** Tự lưu bản nháp, Ctrl + S, Xong (Ctrl + Enter), Bỏ thay đổi, và rời màn hình (US-39). */
 export function useWriting({ session, onFinished, onDiscarded, leave }: WritingProps, options: Options) {
   const [status, setStatus] = useState(session.saved_at ? savedAt(session.saved_at) : '');
   const [error, setError] = useState<string | null>(null);
@@ -35,6 +35,16 @@ export function useWriting({ session, onFinished, onDiscarded, leave }: WritingP
   const draft = useRef<DraftSession | null>(null);
   const latest = useRef(options);
   latest.current = options;
+  const finish = async () => {
+    setBusy(true);
+    try {
+      onFinished(await draft.current!.finish());
+    } catch {
+      setBusy(false); // DraftSession đã báo lý do.
+    }
+  };
+  const finishNow = useRef(finish);
+  finishNow.current = finish;
 
   useEffect(() => {
     const d = new DraftSession(session.session_id, session.draft_save_seconds, (finishing) => latest.current.read(finishing), {
@@ -62,14 +72,21 @@ export function useWriting({ session, onFinished, onDiscarded, leave }: WritingP
       }
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') {
+      if (!e.ctrlKey || e.shiftKey || e.altKey || e.metaKey || e.isComposing) return;
+      if (e.key.toLowerCase() === 's') {
         e.preventDefault();
-        void d.save();
+        // Không có gì mới để ghi thì vẫn phải thấy là đã lưu.
+        void d.save().then((ok) => ok && setStatus((s) => s || 'Đã lưu'));
+      } else if (e.key === 'Enter' && !document.querySelector('[role="dialog"]')) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!e.repeat) void finishNow.current();
       }
     };
-    window.addEventListener('keydown', onKey);
+    // Nghe trước khung soạn, vì với nó Ctrl + Enter là xuống dòng.
+    window.addEventListener('keydown', onKey, true);
     return () => {
-      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keydown', onKey, true);
       leave.current = () => Promise.resolve(true);
       d.close();
     };
@@ -82,14 +99,7 @@ export function useWriting({ session, onFinished, onDiscarded, leave }: WritingP
     busy,
     /** Người dùng vừa đổi gì đó. */
     changed: () => draft.current?.changed(),
-    async finish() {
-      setBusy(true);
-      try {
-        onFinished(await draft.current!.finish());
-      } catch {
-        setBusy(false); // DraftSession đã báo lý do.
-      }
-    },
+    finish,
     async discard() {
       setBusy(true);
       try {
@@ -130,7 +140,7 @@ export function WritingTop({ crumb, writing, isChanged, loss }: TopProps) {
         <button type="button" disabled={writing.busy} onClick={() => (isChanged() ? setAsking(true) : void writing.discard())}>
           Bỏ thay đổi
         </button>
-        <button type="button" className="primary" disabled={writing.busy} onClick={() => void writing.finish()}>
+        <button type="button" className="primary" title="Ctrl + Enter" disabled={writing.busy} onClick={() => void writing.finish()}>
           Xong
         </button>
       </div>

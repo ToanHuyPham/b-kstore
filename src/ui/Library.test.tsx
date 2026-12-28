@@ -339,6 +339,63 @@ describe('Thư viện đang mở', () => {
     });
   });
 
+  describe('Phím tắt (US-55)', () => {
+    /** Trả về `true` khi app đã nhận phím, trình duyệt không làm gì nữa. */
+    const ctrl = (key: string, more = {}) => !fireEvent.keyDown(window, { key, ctrlKey: true, ...more });
+
+    it('Ctrl + N ở màn hình chính thì mở hộp Tạo Sách; đang mở hộp thì phím khác không làm gì', async () => {
+      fakeRust();
+      render(<App />);
+      await button('Tạo Sách');
+      expect(ctrl('n')).toBe(true);
+      const box = await dialog();
+      expect(within(box).getByRole('heading', { level: 2 }).textContent).toBe('Tạo Sách');
+      expect(ctrl(',')).toBe(true);
+      expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    });
+
+    it('trong Sách: Ctrl + O thêm file, Ctrl + N viết mới, đều vào Mục đầu', async () => {
+      const { addBook, handlers } = fakeRust();
+      const b = addBook('Học Docker', { sections: ['Một', 'Hai'] });
+      handlers.import_pick = () => [];
+      handlers.note_create = () => {
+        throw { code: 'INTERNAL_ERROR', message: 'Không tạo được.', details: null };
+      };
+      render(<App />);
+      await openBook('Học Docker');
+      await act(async () => void ctrl('o', { repeat: true }));
+      expect(calls('import_pick')).toHaveLength(0);
+      await act(async () => void ctrl('o'));
+      expect(calls('import_pick')).toHaveLength(1);
+      ctrl('n');
+      expect(await screen.findByText('Không tạo được.')).toBeTruthy();
+      expect(calls('note_create')).toEqual([{ target: { section_id: b.sections[0].id } }]);
+    });
+
+    it('Ctrl + , mở Cài đặt, từ đó xem được bảng Phím tắt; Ctrl + / mở thẳng', async () => {
+      fakeRust();
+      render(<App />);
+      await button('Tạo Sách');
+      ctrl(',');
+      await click('Phím tắt', await dialog());
+      expect(within(await screen.findByRole('dialog', { name: 'Phím tắt' })).getByText('Ctrl + S')).toBeTruthy();
+      await click('Đóng', await dialog());
+      expect(screen.queryByRole('dialog')).toBeNull();
+      ctrl('/');
+      expect(await screen.findByRole('dialog', { name: 'Phím tắt' })).toBeTruthy();
+    });
+
+    it('Ctrl + F ở ngoài bài thì mở ô Tìm; F5, Ctrl + P bị chặn', async () => {
+      fakeRust();
+      render(<App />);
+      await button('Tạo Sách');
+      expect([ctrl('F5', { ctrlKey: false }), ctrl('p'), ctrl('s')]).toEqual([true, true, true]);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(ctrl('f')).toBe(true);
+      expect(await dialog()).toBeTruthy();
+    });
+  });
+
   describe('Xem danh sách Sách (US-04)', () => {
     it('mỗi Sách hiện bìa, tên và số đã đọc', async () => {
       const { addBook } = fakeRust();

@@ -30,7 +30,7 @@ vi.mock('./windowEvents', () => ({
 }));
 
 // Khung đọc thật cần trình duyệt thật: scripts/thu-man-hinh-doc.mjs kiểm trên Edge. Ở đây chỉ giữ lại các sự kiện.
-type FrameProps = { html: string; title: string; fontSize: number; theme: string; onLink: (h: string) => void; onHover: (h: string | null) => void };
+type FrameProps = { html: string; title: string; fontSize: number; theme: string; onLink: (h: string) => void; onHover: (h: string | null) => void; onKeyDown: (e: KeyboardEvent) => void };
 const frame = vi.hoisted(() => ({ props: null as unknown }));
 vi.mock('./ReadingFrame', () => ({
   ReadingFrame: (p: FrameProps) => {
@@ -383,6 +383,49 @@ describe('Đọc', () => {
     expect(await screen.findByRole('region', { name: 'Mục Cơ bản' })).toBeTruthy();
   });
 
+  it('phím tắt khi đọc chữ: Ctrl + = và - đổi cỡ chữ, Ctrl + 0 về 18, Ctrl + F để thanh tìm của WebView2 (US-55)', async () => {
+    const { st } = fakeRust();
+    await read('Tóm tắt');
+    await key('=');
+    await key('=');
+    expect(frameProps().fontSize).toBe(24);
+    await key('=');
+    expect(calls('settings_update')).toHaveLength(2);
+    await key('0');
+    await key('-');
+    expect(frameProps().fontSize).toBe(16);
+    expect(st.settings.font_size).toBe(16);
+    expect(fireEvent.keyDown(document.body, { key: 'f', ctrlKey: true })).toBe(true);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('phím bấm trong Khung đọc cũng tới app: Ctrl + / mở bảng Phím tắt, F5 bị chặn (US-55)', async () => {
+    fakeRust();
+    await read('Tóm tắt');
+    const inFrame = (init: KeyboardEventInit) => {
+      const e = new KeyboardEvent('keydown', { cancelable: true, ...init });
+      Object.defineProperty(e, 'target', { value: document.createElement('p') });
+      act(() => frameProps().onKeyDown(e));
+      return e.defaultPrevented;
+    };
+    expect(inFrame({ key: 'F5' })).toBe(true);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(inFrame({ key: '/', ctrlKey: true })).toBe(true);
+    expect(screen.getByRole('dialog', { name: 'Phím tắt' })).toBeTruthy();
+  });
+
+  it('Ctrl + E: có app Office thì Sửa bằng Office; loại không sửa được thì không làm gì (US-55)', async () => {
+    const { find } = fakeRust();
+    Object.assign(find(1), { kind: 'sheet', office_app: 'excel', sheets: [{ name: 'Tổng', rows: 3, widths: [60, 60, 60], cut: false }] });
+    await read('Tóm tắt');
+    await key('e');
+    expect(calls('edit_begin')).toEqual([{ document_id: 1 }]);
+    await key('ArrowRight');
+    await vi.waitFor(() => expect(crumb()).toContain('Sơ đồ'));
+    await key('e');
+    expect(calls('edit_begin')).toHaveLength(1);
+  });
+
   it('đang mở hộp Cài đặt thì Ctrl + → không đổi Tài liệu', async () => {
     fakeRust();
     await read('Tóm tắt');
@@ -660,6 +703,12 @@ describe('Đọc', () => {
       act(() => hooks.onShown(1, 300));
       expect((screen.getByRole('button', { name: 'Phóng to' }) as HTMLButtonElement).disabled).toBe(true);
       fireEvent.click(screen.getByRole('button', { name: 'Vừa khung' }));
+      await vi.waitFor(() => expect(pdf.zooms.at(-1)).toBe('fit-page'));
+      // Phím tắt làm cùng việc với nút (US-55).
+      act(() => hooks.onShown(1, 88));
+      await key('=');
+      await vi.waitFor(() => expect(pdf.zooms.at(-1)).toBe(100));
+      await key('0');
       await vi.waitFor(() => expect(pdf.zooms.at(-1)).toBe('fit-page'));
     });
 

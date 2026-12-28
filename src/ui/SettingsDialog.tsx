@@ -19,11 +19,13 @@ type Props = {
   backup: Backup;
   /** `null` là chưa khôi phục được, ví dụ đang thêm file. */
   onRestore: (() => void) | null;
+  /** Mở bảng Phím tắt. */
+  onShortcuts: () => void;
   onClose: () => void;
 };
 
 /** Sáng tối và cỡ chữ (US-22), cỡ hiện PDF (US-15), backup (US-33). Chọn là đổi ngay và được nhớ. */
-export function SettingsDialog({ settings, onChanged, backup, onRestore, onClose }: Props) {
+export function SettingsDialog({ settings, onChanged, backup, onRestore, onShortcuts, onClose }: Props) {
   const [error, setError] = useState<ApiError | null>(null);
 
   async function change(changes: Partial<Settings>) {
@@ -54,6 +56,9 @@ export function SettingsDialog({ settings, onChanged, backup, onRestore, onClose
       noX
       footer={
         <>
+          <button type="button" title="Ctrl + /" onClick={onShortcuts}>
+            Phím tắt
+          </button>
           <span className="gap" />
           <button type="button" onClick={onClose}>
             Đóng

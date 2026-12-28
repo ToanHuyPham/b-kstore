@@ -512,6 +512,14 @@ const E=[
  'Cỡ chữ có 5 mức: 14, 16, 18 (mặc định), 20, 24. Áp dụng cho Word ở chế độ Dễ đọc, EPUB, .md, .txt và Bài viết. File HTML có cỡ chữ riêng thì phóng theo cùng tỉ lệ.',
  'Giao diện Tối không đổi màu của PDF, slide, ảnh và HTML, để nội dung đúng như bản gốc.',
  'Lựa chọn được nhớ cho lần sau.']},
+{id:'55',t:'Phím tắt',w:ME,pr:2,as:'chủ thư viện',want:'làm các việc hay dùng bằng bàn phím',so:'không phải rời tay đi tìm nút',ac:[
+ 'Ctrl + / hoặc F1 mở bảng Phím tắt, liệt kê theo từng màn hình. Trong Cài đặt cũng có nút mở bảng này.',
+ 'Ở mọi màn hình: Ctrl + K tìm, Ctrl + \\ ẩn hiện cột trái, Ctrl + , mở Cài đặt.',
+ 'Ctrl + N: ở màn hình chính là Tạo Sách, trong Sách là Viết mới vào Mục đầu, khi đọc là Viết mới ngay sau Tài liệu này. Ctrl + O trong Sách là Thêm file vào Mục đầu.',
+ 'Khi đọc: Ctrl + E là nút Sửa hoặc Sửa bằng Word, Excel, PowerPoint. Ctrl + = và Ctrl + - đổi cỡ chữ (US-22), với PDF và slide thì phóng Trang (US-15). Ctrl + 0 về cỡ 18 hoặc Vừa khung. Các phím Ctrl + ←, →, B, H như US-14, US-21, US-48.',
+ 'Khi viết: Ctrl + S lưu ngay và vẫn viết tiếp, không có gì mới thì vẫn báo "Đã lưu". Ctrl + Enter là Xong. Ctrl + = và Ctrl + - đổi cỡ chữ.',
+ 'Ctrl + F khi đọc bài chữ hoặc khi viết thì mở thanh tìm có sẵn của WebView2, tìm trong bài đó. PDF, slide, bảng tính và các màn hình khác thì mở ô Tìm như Ctrl + K.',
+ 'Đang mở hộp thoại thì các phím mở màn hình hay hộp khác không có tác dụng. Phím in trang, lưu trang, nạp lại trang của trình duyệt bị chặn.']},
 {id:'23',t:'Link và ảnh trỏ ra mạng',w:ME,pr:1,as:'chủ thư viện',want:'app không tự tải gì từ internet',so:'đọc được khi không có mạng và không lộ mình đang đọc gì',ac:[
  'Ảnh nằm trên mạng hiện thành khung trống kèm địa chỉ của ảnh. App không tải ảnh đó.',
  'Bấm link http, https hoặc mailto thì mở bằng trình duyệt hoặc app mail của Windows. Rê chuột vào thì thấy địa chỉ thật ở góc dưới.',
@@ -882,7 +890,7 @@ F('f-arch',[
 
 /* ---------- modules ---------- */
 const MO=[
-['library','Tạo, mở, kiểm, nâng cấp Thư viện; một cửa sổ','settings','US-01, US-02, US-03, US-36'],
+['library','Tạo, mở, kiểm, nâng cấp Thư viện; một cửa sổ, phím tắt','settings','US-01, US-02, US-03, US-36, US-55'],
 ['books','Sách, Mục, Nhãn, thứ tự, chuyển chỗ','books, sections, tags, book_tags, documents','US-04, US-05, US-06, US-07, US-08, US-25, US-26'],
 ['import','Kiểm file, trùng, .zip, Thay file, dọn tmp/','revisions, blobs, doc_texts','US-09, US-10, US-11, US-12, US-13, US-27'],
 ['reader','Bản đọc, khung cách ly, link, Chỗ đang đọc, Bookmark, Đoạn tô, Nét bút','reading_states, bookmarks, highlights, strokes, pictures, ocr_pages','US-14, US-15, US-16, US-17, US-18, US-19, US-20, US-21, US-22, US-23, US-42, US-43, US-44, US-45, US-48, US-49, US-50, US-53, US-54'],

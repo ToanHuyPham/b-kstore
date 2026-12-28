@@ -146,6 +146,10 @@ export function PdfView(props: Props) {
       pages.current?.goTo(to.page, to.ratio);
       return true;
     },
+    zoom: (by) => {
+      const next = by === 0 ? 'fit-page' : nextZoom(shown.percent, by);
+      if (next) onZoom(next);
+    },
   }));
 
   function goTo(page: number) {
@@ -166,7 +170,7 @@ export function PdfView(props: Props) {
               type="button"
               className="ib"
               aria-label="Thu nhỏ"
-              title="Thu nhỏ"
+              title="Thu nhỏ (Ctrl + -)"
               disabled={!smaller}
               onClick={() => smaller && onZoom(smaller)}
             >
@@ -177,13 +181,13 @@ export function PdfView(props: Props) {
               type="button"
               className="ib"
               aria-label="Phóng to"
-              title="Phóng to"
+              title="Phóng to (Ctrl + =)"
               disabled={!bigger}
               onClick={() => bigger && onZoom(bigger)}
             >
               <Icon name="plus" />
             </button>
-            <button type="button" className="fit" aria-pressed={zoom === 'fit-page'} onClick={() => onZoom('fit-page')}>
+            <button type="button" className="fit" title="Ctrl + 0" aria-pressed={zoom === 'fit-page'} onClick={() => onZoom('fit-page')}>
               Vừa khung
             </button>
             {canInk && button}

@@ -175,6 +175,34 @@ describe('Viết', () => {
     expect(calls('note_create')).toEqual([{ target: { after_document_id: 3 } }]);
   });
 
+  it('phím tắt: Ctrl + E mở sửa, Ctrl + S báo đã lưu cả khi không có gì mới, Ctrl + Enter là Xong và không thêm dòng (US-55)', async () => {
+    fakeRust();
+    await read('Tóm tắt');
+    fireEvent.keyDown(document.body, { key: 'e', ctrlKey: true });
+    await screen.findByRole('toolbar', { name: 'Định dạng' });
+    const pad = document.querySelector('.ProseMirror')!;
+    expect(fireEvent.keyDown(pad, { key: 's', ctrlKey: true })).toBe(false);
+    await screen.findByText('Đã lưu');
+    expect(calls('edit_save_draft')).toHaveLength(0);
+    await type(' thêm');
+    fireEvent.keyDown(pad, { key: 's', ctrlKey: true });
+    await screen.findByText(/^Đã lưu lúc/);
+    expect(calls('edit_save_draft')).toHaveLength(1);
+    // Ctrl + F để thanh tìm của WebView2 tìm trong bài.
+    expect(fireEvent.keyDown(pad, { key: 'f', ctrlKey: true })).toBe(true);
+    fireEvent.keyDown(pad, { key: 'Enter', ctrlKey: true });
+    await screen.findByTestId('frame');
+    expect(calls('edit_finish').map((a) => a.body)).toEqual(['# A\n\nchữ cũ thêm\n']);
+  });
+
+  it('Ctrl + N khi đọc: viết mới ngay sau Tài liệu đang đọc (US-55)', async () => {
+    fakeRust();
+    await read('Tóm tắt');
+    fireEvent.keyDown(document.body, { key: 'n', ctrlKey: true });
+    await titleBox();
+    expect(calls('note_create')).toEqual([{ target: { after_document_id: 1 } }]);
+  });
+
   it('chưa gõ gì mà rời đi thì không còn Bài viết nào (US-37)', async () => {
     const { st } = fakeRust();
     await openBook();
