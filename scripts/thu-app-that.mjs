@@ -70,6 +70,10 @@ try {
   w = await open();
   const created = await w.invoke('library_create', { path: library });
   check('tạo Thư viện trong thư mục tạm', !created.error, created.error);
+  // Rời màn hình Bắt đầu ngay: ai lỡ bấm nút ở đó thì app chuyển sang Thư viện khác giữa lúc kiểm.
+  await w.send('Page.reload');
+  await sleep(300);
+  await w.until('màn hình chính', () => !!window.__TAURI_INTERNALS__?.invoke && !!document.querySelector('.side'));
   const book = (
     await w.invoke('book_create', { request_id: crypto.randomUUID(), title: 'Kiểm app thật', description: '', tags: [] })
   );
@@ -311,7 +315,7 @@ try {
   await press('Sửa');
   await w.until('khung soạn lại', () => !!document.querySelector('.ProseMirror'));
   await press('Xong');
-  await w.until('nét trên chữ còn đó', () => document.querySelectorAll('.text-ink path').length === 2);
+  await w.until('nét trên chữ còn đó', () => document.querySelector('iframe')?.style.visibility === 'visible' && document.querySelectorAll('.text-ink path').length === 2);
   const drawnAgain = await inkBox();
   check('vẽ thẳng lên chữ của Bài viết, mở lại vẫn đúng chỗ', drawnAt !== undefined && drawnAt.every((v, i) => Math.abs(v - drawnAgain[i]) <= 1), [drawnAt, drawnAgain]);
 

@@ -21,4 +21,8 @@ Story: US-53, US-51. Người dùng yêu cầu 28/12/2026: vẽ trực tiếp v�
 - File .txt và bài mở ở dạng chữ Markdown chỉ vẽ được khi đọc.
 - Vẽ dưới dòng cuối thì tờ giấy dài thêm, cả khi đọc.
 
-Kiểm bằng `scripts/thu-ve-khi-viet.mjs` trên Edge chạy ẩn và test Rust. Đã viết thêm bước này vào `scripts/thu-app-that.mjs` nhưng chưa chạy, vì BokStorage đang mở. Chưa thử bút cảm ứng.
+Chạy trên app thật thì lộ một lỗi, đã sửa: bài ngắn có ảnh, sửa lại thì ảnh nạp xong đẩy chữ xuống mà nét đứng yên. Giờ ảnh hay font nạp xong thì nét được đặt lại.
+
+`scripts/thu-app-that.mjs` rời màn hình Bắt đầu ngay sau khi tạo Thư viện tạm. Trước đó, bấm nhầm nút ở màn hình đó trong lúc kiểm thì app chuyển sang Thư viện khác.
+
+Kiểm bằng `scripts/thu-ve-khi-viet.mjs`, `scripts/thu-app-that.mjs` và test Rust. Chưa thử bút cảm ứng.

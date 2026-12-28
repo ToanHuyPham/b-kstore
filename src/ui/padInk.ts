@@ -351,7 +351,17 @@ export class PadInk {
     this.observer = new ResizeObserver(() => this.layout());
     this.observer.observe(dom);
     this.observer.observe(paper);
-    this.stop = () => pad.editor.off('transaction', moved);
+    // Bài ngắn hơn khung soạn thì ảnh hay font nạp xong đẩy chữ đi mà khung không đổi cỡ.
+    const loaded = () => this.later();
+    dom.addEventListener('load', loaded, true);
+    dom.addEventListener('error', loaded, true);
+    document.fonts?.addEventListener('loadingdone', loaded);
+    this.stop = () => {
+      pad.editor.off('transaction', moved);
+      dom.removeEventListener('load', loaded, true);
+      dom.removeEventListener('error', loaded, true);
+      document.fonts?.removeEventListener('loadingdone', loaded);
+    };
   }
 
   destroy() {

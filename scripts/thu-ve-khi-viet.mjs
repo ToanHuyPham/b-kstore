@@ -26,8 +26,9 @@ const app = await openApp({
   docs: [
     { id: 1, title: 'Ghi chú', kind: 'md', body: BODY },
     { id: 2, title: 'Nhật ký', kind: 'txt', body: 'dòng một\ndòng hai\n' },
+    { id: 3, title: 'Bài ngắn', kind: 'md', body: 'Chữ mới viết ![](cham.svg)\n' },
   ],
-  bookdoc: (url) => (url.pathname.endsWith('.svg') ? { type: 'image/svg+xml', body: SVG } : { type: 'text/html; charset=utf-8', body: url.pathname.includes('/view/2') ? '<p>dòng một</p>' : view(body) }),
+  bookdoc: (url) => (url.pathname.endsWith('cham.svg') ? { type: 'image/svg+xml', headers: { 'Cache-Control': 'no-store' }, body: SVG, delay: 700 } : url.pathname.endsWith('.svg') ? { type: 'image/svg+xml', body: SVG } : { type: 'text/html; charset=utf-8', body: url.pathname.includes('/view/2') ? '<p>dòng một</p>' : view(body) }),
   shots: process.argv[2],
 });
 const { outside, problems, send, js, sleep, until, check, shot, key, mouse, click, calls } = app;
@@ -242,6 +243,27 @@ try {
   await sleep(60);
   check('bấm vào ô tên thì cất bút, con trỏ ở ô tên', await js(() => !document.querySelector('.w-pen') && document.activeElement.classList.contains('w-title')));
   await finish(4);
+
+  // Bài ngắn có ảnh nạp chậm: ảnh hiện ra đẩy chữ xuống thì nét cũng xuống theo
+  await open(2);
+  await edit();
+  const loaded = () => until('ảnh chậm', () => document.querySelector('.ProseMirror .pad-img img')?.naturalWidth === 300);
+  await loaded();
+  await press('Bút');
+  await press('Bút đỏ');
+  await draw(circle(await boxOf('mới')));
+  const early = await away('mới', 'red');
+  await finish(5);
+  // Nạp lại trang để ảnh không còn sẵn trong bộ nhớ, như app thật: mỗi lần sửa là một địa chỉ ảnh mới.
+  await send('Page.reload');
+  await sleep(500);
+  await open(2);
+  await edit();
+  const low = (await boxOf('mới')).y;
+  await loaded();
+  await sleep(150);
+  check('ảnh nạp chậm đẩy chữ xuống thì nét đi theo', (await boxOf('mới')).y > low + 20 && near(await away('mới', 'red'), early), { early, now: await away('mới', 'red'), low });
+  await finish(6);
 
   // .txt: không có bút, Tab chèn dấu tab
   await open(1);

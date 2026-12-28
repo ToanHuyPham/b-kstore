@@ -217,7 +217,7 @@ function fakeTauri(docs) {
 }
 
 /**
- * Mở app. `docs` là các Tài liệu trong Sách giả; `bookdoc(url, req)` trả `{status, type, headers, body}`;
+ * Mở app. `docs` là các Tài liệu trong Sách giả; `bookdoc(url, req)` trả `{status, type, headers, body, delay}`, `delay` là chậm mấy ms;
  * `shots` là thư mục lưu ảnh chụp, không có thì không chụp. `fake` là hàm chạy trong trang, trả về các command giả riêng
  * của script, thay cho command giả có sẵn cùng tên.
  */
@@ -232,8 +232,8 @@ export async function openApp({ docs, bookdoc, shots, fake }) {
     if (req.headers.host === 'bookdoc.localhost') {
       const cors = { 'Access-Control-Allow-Origin': APP, 'Access-Control-Allow-Headers': 'Range' };
       if (req.method === 'OPTIONS') return void res.writeHead(204, cors).end();
-      const { status = 200, type = 'text/plain', headers = {}, body = '' } = bookdoc(new URL(req.url, 'http://bookdoc.localhost'), req);
-      return void res.writeHead(status, { 'Content-Type': type, ...cors, ...headers }).end(body);
+      const { status = 200, type = 'text/plain', headers = {}, body = '', delay = 0 } = bookdoc(new URL(req.url, 'http://bookdoc.localhost'), req);
+      return void setTimeout(() => res.writeHead(status, { 'Content-Type': type, ...cors, ...headers }).end(body), delay);
     }
     const path = normalize(new URL(req.url, 'http://x').pathname);
     served.push(path.replaceAll('\\', '/'));
