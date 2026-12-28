@@ -231,6 +231,7 @@ pub fn trashed_copy(c: &Connection, hash: &str) -> rusqlite::Result<Option<Trash
 
 /// Mọi thứ mất khi xóa hẳn các dòng `t` (mảng JSON ở `?1`): Sách kéo theo Mục, Mục kéo theo Tài liệu, kể cả Tài liệu
 /// đang nằm riêng ở dòng khác. Bản cũ mà một lần sửa đang mở còn trỏ tới thì chưa xóa.
+/// Ảnh dán thì để `clean_pictures` dọn.
 const DOOMED: &str = "WITH
   t (id) AS (SELECT value FROM json_each(?1)),
   b (id) AS (SELECT id FROM books WHERE trash_id IN (SELECT id FROM t)),
@@ -246,7 +247,8 @@ const DOOMED: &str = "WITH
     WHERE (hash IN (SELECT blob_hash FROM revisions WHERE id IN (SELECT id FROM r))
            OR hash IN (SELECT cover_hash FROM books WHERE id IN (SELECT id FROM b)))
       AND NOT EXISTS (SELECT 1 FROM revisions v WHERE v.blob_hash = hash AND v.id NOT IN (SELECT id FROM r))
-      AND NOT EXISTS (SELECT 1 FROM books k WHERE k.cover_hash = hash AND k.id NOT IN (SELECT id FROM b)))";
+      AND NOT EXISTS (SELECT 1 FROM books k WHERE k.cover_hash = hash AND k.id NOT IN (SELECT id FROM b))
+      AND hash NOT IN (SELECT hash FROM pictures))";
 
 /// Những gì mất khi xóa hẳn.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

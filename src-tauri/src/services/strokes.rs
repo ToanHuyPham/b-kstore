@@ -6,6 +6,8 @@
 //!
 //! Đọc theo chữ (.md, .txt, .html, .epub, Word ở Dễ đọc): nét bám vào đoạn chữ hay ảnh nằm dưới nó, xem `Anchor`. Giao diện
 //! tìm lại đoạn chữ đó để đặt nét. Đổi bản file thì dò lại chỗ của đoạn chữ, chữ không còn thì nét không hiện nhưng vẫn còn.
+//!
+//! Ảnh dán (US-54) là một nét có `picture`: bám và dò lại y như nét, `points` là hai góc của ảnh.
 
 use serde::{Deserialize, Serialize};
 
@@ -14,17 +16,15 @@ use super::highlights::{Words, shown_texts};
 use super::layout::{ViewMode, view_modes};
 use super::reader::live_document;
 use super::{Error, Library, text};
-use crate::store::Tx;
+use crate::store::{Conn, Tx};
 use crate::store::reader::OpenRow;
+use crate::store::pictures;
 use crate::store::strokes::{self as sql, StrokeRow};
 
 /// Số điểm nhiều nhất của một nét. Giao diện đã bỏ bớt điểm thừa trước khi gửi.
 const MAX_POINTS: usize = 2000;
-/// Bề ngang Trang, theo đơn vị của `points`.
-const PAGE_WIDTH: i64 = 10_000;
-/// Trang cao nhất, gấp mười bề ngang.
-const MAX_HEIGHT: i64 = 100_000;
-/// Nét trên chữ đi xa chỗ bám nhất, tính cả bốn phía.
+/// Nét đi xa góc Trang, hay xa chỗ bám trong chữ, nhất, tính cả bốn phía. Nét vẽ được ra ngoài lề Trang.
+/// Bằng `MAX_AWAY` trong `read/ink.ts`.
 const MAX_AWAY: i64 = 100_000;
 /// Đoạn chữ, hay địa chỉ ảnh, dài nhất để bám vào.
 const MAX_QUOTE: usize = 1000;
@@ -85,9 +85,12 @@ pub struct Stroke {
     #[serde(flatten)]
     pub place: StrokePlace,
     pub color: Pen,
-    /// `[x, y, x, y, …]`. Trên Trang: đơn vị là một phần mười nghìn bề ngang Trang. Trên chữ: tính từ chỗ bám, 220 đơn vị là
-    /// một cỡ chữ.
+    /// `[x, y, x, y, …]`. Trên Trang: đơn vị là một phần mười nghìn bề ngang Trang, ngoài Trang thì âm hay lớn hơn. Trên chữ: tính từ chỗ bám, 220 đơn vị là
+    /// một cỡ chữ. Ảnh dán: `[trái, trên, phải, dưới]`.
     pub points: Vec<i64>,
+    /// Mã băm của ảnh khi đây là Ảnh dán.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub picture: Option<String>,
 }
 
 /// Một nét trên chữ trong bản nháp của màn hình Viết.
@@ -96,11 +99,14 @@ pub struct DraftStroke {
     pub anchor: Anchor,
     pub color: Pen,
     pub points: Vec<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<String>,
 }
 
 impl From<DraftStroke> for Stroke {
     fn from(s: DraftStroke) -> Self {
-        Stroke { id: 0, place: StrokePlace { page_no: None, anchor: Some(s.anchor) }, color: s.color, points: s.points }
+        let place = StrokePlace { page_no: None, anchor: Some(s.anchor) };
+        Stroke { id: 0, place, color: s.color, points: s.points, picture: s.picture }
     }
 }
 
@@ -113,7 +119,8 @@ impl From<StrokeRow> for Stroke {
             quote: p.quote.unwrap_or_default(),
             image_width: p.image_width,
         });
-        Stroke { id: s.id, place: StrokePlace { page_no: p.page_no, anchor }, color: Pen::of(&s.color), points }
+        let place = StrokePlace { page_no: p.page_no, anchor };
+        Stroke { id: s.id, place, color: Pen::of(&s.color), points, picture: s.picture }
     }
 }
 
@@ -130,7 +137,7 @@ impl Library {
         Ok(sql::of_document(c, document_id, &doc.kind)?.into_iter().filter(shown).map(Into::into).collect())
     }
 
-    /// Thêm một nét lên bản `revision_id`. Trả về mã của nét.
+    /// Thêm một nét, hay một Ảnh dán khi có `picture`, lên bản `revision_id`. Trả về mã của nó.
     pub fn add_stroke(
         &mut self,
         document_id: i64,
@@ -138,13 +145,14 @@ impl Library {
         place: StrokePlace,
         color: Pen,
         points: &[i64],
+        picture: Option<&str>,
     ) -> Result<i64, Error> {
         let tx = self.db.transaction()?;
         let doc = live_document(&tx, document_id)?;
         if doc.revision_id != revision_id {
             return Err(Error::RevisionNotFound(revision_id));
         }
-        let id = insert(&tx, &doc, document_id, place, color, points)?;
+        let id = insert(&tx, &doc, document_id, place, color, points, picture)?;
         tx.commit()?;
         Ok(id)
     }
@@ -161,19 +169,23 @@ impl Library {
 }
 
 /// Kiểm rồi ghi một nét của bản đang dùng `doc`.
-fn insert(tx: &Tx<'_>, doc: &OpenRow, document_id: i64, place: StrokePlace, color: Pen, points: &[i64]) -> Result<i64, Error> {
-    check(doc, &place, points)?;
+fn insert(
+    tx: &Tx<'_>,
+    doc: &OpenRow,
+    document_id: i64,
+    place: StrokePlace,
+    color: Pen,
+    points: &[i64],
+    picture: Option<&str>,
+) -> Result<i64, Error> {
+    check(tx, doc, &place, points, picture)?;
     let points = points.iter().map(i64::to_string).collect::<Vec<_>>().join(" ");
-    Ok(sql::insert(tx, document_id, &doc.kind, &place.into(), color.name(), &points)?)
+    Ok(sql::insert(tx, document_id, &doc.kind, &place.into(), color.name(), &points, picture)?)
 }
 
-/// Nét có vẽ được lên Tài liệu này không.
-fn check(doc: &OpenRow, place: &StrokePlace, points: &[i64]) -> Result<(), Error> {
-    let (xs, ys) = match place.page_no {
-        Some(_) => (0..=PAGE_WIDTH, 0..=MAX_HEIGHT),
-        None => (-MAX_AWAY..=MAX_AWAY, -MAX_AWAY..=MAX_AWAY),
-    };
-    let inside = |p: &[i64]| p.len() == 2 && xs.contains(&p[0]) && ys.contains(&p[1]);
+/// Nét có vẽ được, ảnh có dán được lên Tài liệu này không.
+fn check(c: &Conn, doc: &OpenRow, place: &StrokePlace, points: &[i64], picture: Option<&str>) -> Result<(), Error> {
+    let inside = |p: &[i64]| p.len() == 2 && p.iter().all(|v| (-MAX_AWAY..=MAX_AWAY).contains(v));
     let drawn = !points.is_empty() && points.len() <= MAX_POINTS * 2 && points.chunks(2).all(inside);
     let fits = match (place.page_no, &place.anchor) {
         (Some(n), None) => has_pages(doc) && n >= 1 && doc.page_count.is_none_or(|max| n <= max),
@@ -185,13 +197,19 @@ fn check(doc: &OpenRow, place: &StrokePlace, points: &[i64]) -> Result<(), Error
         }
         _ => false,
     };
-    if drawn && fits { Ok(()) } else { Err(Error::PositionInvalid) }
+    let framed = match (picture, points) {
+        (None, _) => true,
+        (Some(hash), &[left, top, right, bottom]) => left < right && top < bottom && pictures::exists(c, hash)?,
+        _ => false,
+    };
+    if drawn && fits && framed { Ok(()) } else { Err(Error::PositionInvalid) }
 }
 
 /// Kiểm các nét của bản nháp trước khi cất.
-pub(super) fn check_draft(doc: &OpenRow, strokes: &[DraftStroke]) -> Result<(), Error> {
+pub(super) fn check_draft(c: &Conn, doc: &OpenRow, strokes: &[DraftStroke]) -> Result<(), Error> {
     strokes.iter().try_for_each(|s| {
-        check(doc, &StrokePlace { page_no: None, anchor: Some(s.anchor.clone()) }, &s.points)
+        let place = StrokePlace { page_no: None, anchor: Some(s.anchor.clone()) };
+        check(c, doc, &place, &s.points, s.picture.as_deref())
     })
 }
 
@@ -200,7 +218,8 @@ pub(super) fn replace_on_text(tx: &Tx<'_>, document_id: i64, strokes: Vec<DraftS
     let doc = live_document(tx, document_id)?;
     sql::delete_on_text(tx, document_id, &doc.kind)?;
     for s in strokes {
-        insert(tx, &doc, document_id, StrokePlace { page_no: None, anchor: Some(s.anchor) }, s.color, &s.points)?;
+        let place = StrokePlace { page_no: None, anchor: Some(s.anchor) };
+        insert(tx, &doc, document_id, place, s.color, &s.points, s.picture.as_deref())?;
     }
     Ok(())
 }

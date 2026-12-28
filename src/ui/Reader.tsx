@@ -46,6 +46,7 @@ import { MoreMenu } from './MoreMenu';
 import { dateTime, daysLeft, OldVersions } from './OldVersions';
 import { PdfView } from './PdfView';
 import { usePen } from './Pen';
+import { usePictures } from './Pictures';
 import { ReadingFrame } from './ReadingFrame';
 import { SheetView } from './SheetView';
 import { findRanges, FindMarks, parseQuery, type Finding } from './read/findWords';
@@ -1066,7 +1067,8 @@ function TextContent(p: TextProps) {
   const ink = useRef<Ink | null>(null);
   const textInk = useRef<TextInk | null>(null);
   const own = p.doc.kind === 'html';
-  const { tool, setCanUndo, button, bar: penBar } = usePen({ ink, title: 'Bút: vẽ thẳng lên chữ. File gốc không đổi', themed: !own });
+  const pictures = usePictures({ target: textInk, scroller, enabled: canInk, drops: true, onStart: () => setTool(null), onNotice: p.onNotice });
+  const { tool, setTool, setCanUndo, button, bar: penBar, onKey } = usePen({ ink, title: 'Bút: vẽ thẳng lên chữ. File gốc không đổi', themed: !own, extra: pictures.button });
   useEffect(() => {
     if (!paper.current) return;
     let alive = true;
@@ -1153,6 +1155,7 @@ function TextContent(p: TextProps) {
       painting.current = { paint: new HighlightPaint(inner.defaultView!), index: null };
       repaint();
       listen(inner);
+      if (canInk) pictures.listen(inner);
       if (p.target !== undefined) sought.current = painting.current.paint.get(p.target) ?? sought.current;
       const chapters = JSON.parse(inner.body.dataset.toc ?? '[]') as { text: string; level: number; href: string }[];
       onHeadings(
@@ -1214,7 +1217,15 @@ function TextContent(p: TextProps) {
 
   return (
     <>
-      {canInk && p.bar && createPortal(button, p.bar)}
+      {canInk &&
+        p.bar &&
+        createPortal(
+          <>
+            {button}
+            {pictures.button}
+          </>,
+          p.bar,
+        )}
       {penBar}
       <div className={own ? 'paper own' : 'paper'}>
         <ReadingFrame
@@ -1227,7 +1238,10 @@ function TextContent(p: TextProps) {
           onLayout={layout}
           onLink={link}
           onHover={p.onHover}
-          onKeyDown={p.onKeyDown}
+          onKeyDown={(e) => {
+            onKey(e);
+            if (!e.defaultPrevented) p.onKeyDown(e);
+          }}
         />
         {canInk && <svg ref={paper} className="text-ink ink" aria-hidden="true" />}
       </div>

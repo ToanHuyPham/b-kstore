@@ -16,6 +16,8 @@ pub enum Resource {
     Original(i64),
     /// `/cover/{book_id}`: ảnh bìa của một Sách.
     Cover(i64),
+    /// `/picture/{hash}`: ảnh dán lên Tài liệu.
+    Picture(String),
     /// `/import/{item_id}`: file đang thêm, nằm trong `tmp/`, để giao diện tạo Bản đọc.
     Import(uuid::Uuid),
     /// `/import/{item_id}/layout`: bản PDF Office vừa tạo cho file đang thêm.
@@ -147,7 +149,7 @@ fn serve<F: Into<Found>>(
 }
 
 /// Thứ được xin, từ đường dẫn `/original/{revision_id}`, `/view/{revision_id}/index.html`,
-/// `/view/{revision_id}/{path}`, `/cover/{book_id}`,
+/// `/view/{revision_id}/{path}`, `/cover/{book_id}`, `/picture/{hash}`,
 /// `/draft/{session_id}/{địa chỉ}`, `/layout/{revision_id}`, `/import/{item_id}` hoặc `/import/{item_id}/layout`.
 fn resource(path: &str) -> Option<Resource> {
     let id = |rest: &str| digits(rest).and_then(|n| i64::try_from(n).ok());
@@ -171,6 +173,9 @@ fn resource(path: &str) -> Option<Resource> {
         Some(if layout { Resource::ImportLayout(id) } else { Resource::Import(id) })
     } else if let Some(rest) = path.strip_prefix("/layout/") {
         id(rest).map(Resource::Layout)
+    } else if let Some(hash) = path.strip_prefix("/picture/") {
+        let hex = |b: u8| matches!(b, b'0'..=b'9' | b'a'..=b'f');
+        (hash.len() == 64 && hash.bytes().all(hex)).then(|| Resource::Picture(hash.to_owned()))
     } else {
         id(path.strip_prefix("/cover/")?).map(Resource::Cover)
     }
@@ -208,6 +213,7 @@ impl Failure {
                 Resource::Original(revision_id) => ApiError::original_missing(revision_id),
                 Resource::Cover(book_id) => ApiError::cover_missing(book_id),
                 Resource::Layout(revision_id) => ApiError::original_missing(revision_id),
+                Resource::Picture(_) => ApiError::bookdoc_not_found("/picture/"),
                 Resource::Draft(..) => ApiError::bookdoc_not_found("/draft/"),
                 Resource::Import(_) | Resource::ImportLayout(_) => ApiError::bookdoc_not_found("/import/"),
                 Resource::View(revision_id) | Resource::Attached(revision_id, _) => ApiError::original_missing(revision_id),
@@ -440,6 +446,19 @@ mod tests {
         let e = error_of(&res);
         assert_eq!(e["code"], "ORIGINAL_DAMAGED");
         assert_eq!(e["details"]["revision_id"], 7);
+    }
+
+    #[test]
+    fn anh_dan_tim_theo_ma_bam_va_chi_nhan_ma_bam() {
+        let f = sample(100);
+        let hash = "0a".repeat(32);
+        let found = Resource::Picture(hash.clone());
+        let find = |r| (r == found).then(|| Original { path: f.path().to_owned(), mime: "image/png".into() });
+        let status = |path: &str| respond(&get(&format!("http://bookdoc.localhost/picture/{path}"), None), APP, find).status();
+        assert_eq!(status(&hash), StatusCode::OK);
+        for wrong in ["", "0a", "..", &"0A".repeat(32), &format!("{hash}/x"), &"zz".repeat(32)] {
+            assert_eq!(status(wrong), StatusCode::NOT_FOUND, "{wrong}");
+        }
     }
 
     #[test]

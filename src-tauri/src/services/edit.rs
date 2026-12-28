@@ -140,6 +140,25 @@ pub fn read_image(path: &Path, max: u64) -> Result<Vec<u8>, Error> {
     std::fs::read(path).map_err(|e| unreadable(e.to_string()))
 }
 
+/// Đuôi file của ảnh chèn vào bài hay dán lên Tài liệu, theo nội dung. Không nhận thì trả lỗi.
+pub(super) fn image_ext(bytes: &[u8], max: u64) -> Result<&'static str, Error> {
+    if bytes.is_empty() {
+        return Err(Error::FileEmpty);
+    }
+    let size = bytes.len() as u64;
+    if size > max {
+        return Err(Error::FileTooLarge { size_mb: size.div_ceil(MIB), max_mb: max / MIB });
+    }
+    match import::attached_image_mime(bytes) {
+        Some("image/png") => Ok("png"),
+        Some("image/jpeg") => Ok("jpg"),
+        Some("image/webp") => Ok("webp"),
+        Some("image/gif") => Ok("gif"),
+        Some("image/svg+xml") => Ok("svg"),
+        _ => Err(Error::FileTypeMismatch { expected: "ảnh PNG, JPG, WEBP, GIF hay SVG" }),
+    }
+}
+
 /// Bản đang được sửa: chữ của nó và các file đi kèm.
 struct Base {
     text: String,
@@ -301,7 +320,7 @@ impl Library {
     /// Cất mọi Nét bút của bài đang viết vào bản nháp. `None` là đang giống hệt Tài liệu.
     pub fn save_draft_strokes(&mut self, session_id: &str, strokes: Option<&[DraftStroke]>) -> Result<(), Error> {
         let (_, row) = self.session(session_id)?;
-        strokes::check_draft(&row, strokes.unwrap_or_default())?;
+        strokes::check_draft(self.db.conn(), &row, strokes.unwrap_or_default())?;
         let json = strokes.map(|s| serde_json::to_string(s).expect("nét luôn đổi được ra JSON"));
         let tx = self.db.transaction()?;
         if !sql::save_strokes(&tx, session_id, json.as_deref())? {
@@ -322,22 +341,8 @@ impl Library {
         if row.kind != "md" {
             return Err(Error::NotEditable);
         }
-        if bytes.is_empty() {
-            return Err(Error::FileEmpty);
-        }
-        let max = self.edit_image_limit()?;
+        let ext = image_ext(bytes, self.edit_image_limit()?)?;
         let size = bytes.len() as u64;
-        if size > max {
-            return Err(Error::FileTooLarge { size_mb: size.div_ceil(MIB), max_mb: max / MIB });
-        }
-        let ext = match import::attached_image_mime(bytes) {
-            Some("image/png") => "png",
-            Some("image/jpeg") => "jpg",
-            Some("image/webp") => "webp",
-            Some("image/gif") => "gif",
-            Some("image/svg+xml") => "svg",
-            _ => return Err(Error::FileTypeMismatch { expected: "ảnh PNG, JPG, WEBP, GIF hay SVG" }),
-        };
         self.check_disk(size)?;
         // Tên theo nội dung: dán hai lần một ảnh thì chỉ có một file, và không trùng tên với ảnh có sẵn.
         let name = format!("{}.{ext}", &files::sha256_hex(bytes)[..16]);

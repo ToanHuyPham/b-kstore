@@ -14,6 +14,7 @@ pub mod folder;
 pub mod export;
 pub mod highlights;
 pub mod strokes;
+mod pictures;
 pub mod ocr;
 mod html;
 pub mod import;

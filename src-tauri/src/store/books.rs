@@ -359,13 +359,14 @@ pub fn insert_blob(c: &Connection, hash: &str, size_bytes: u64) -> rusqlite::Res
     Ok(())
 }
 
-/// Xóa dòng `blobs` nếu không còn Sách hay bản file nào trỏ tới, kể cả thứ nằm trong Thùng rác.
+/// Xóa dòng `blobs` nếu không còn Sách, bản file hay Ảnh dán nào trỏ tới, kể cả thứ nằm trong Thùng rác.
 /// Trả về `true` khi đã xóa, lúc đó bên gọi xóa file sau khi COMMIT.
 pub fn delete_blob_if_unused(c: &Connection, hash: &str) -> rusqlite::Result<bool> {
     let n = c.execute(
         "DELETE FROM blobs WHERE hash = ?1
            AND NOT EXISTS (SELECT 1 FROM books WHERE cover_hash = ?1)
-           AND NOT EXISTS (SELECT 1 FROM revisions WHERE blob_hash = ?1)",
+           AND NOT EXISTS (SELECT 1 FROM revisions WHERE blob_hash = ?1)
+           AND NOT EXISTS (SELECT 1 FROM pictures WHERE hash = ?1)",
         [hash],
     )?;
     Ok(n > 0)

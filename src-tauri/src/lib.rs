@@ -94,6 +94,7 @@ pub fn run() {
             commands::strokes_list,
             commands::stroke_add,
             commands::stroke_delete,
+            commands::picture_add,
             commands::ocr_pending,
             commands::ocr_page,
             commands::search,

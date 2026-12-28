@@ -475,7 +475,7 @@ fn so_do_ve_do_thi_man_hinh_chinh_nhac_bang_ten_khoi_dau() {
 
 fn drawn(at: i64, quote: &str) -> DraftStroke {
     let anchor = strokes::Anchor { char_offset: at, quote: quote.into(), image_width: None };
-    DraftStroke { anchor, color: strokes::Pen::Red, points: vec![0, 0, 300, 40] }
+    DraftStroke { anchor, color: strokes::Pen::Red, points: vec![0, 0, 300, 40], picture: None }
 }
 
 /// Chữ mà các nét của Tài liệu đang bám vào, và chỗ của chúng.
@@ -517,7 +517,7 @@ fn bo_thay_doi_thi_net_nhu_truoc_net_sai_thi_khong_cat() {
     let id = f.add("a.md", "Một.\n".as_bytes());
     let revision = f.row(id).revision_id;
     let place = strokes::StrokePlace { page_no: None, anchor: Some(drawn(0, "Một.").anchor) };
-    f.lib.add_stroke(id, revision, place, strokes::Pen::Blue, &[1, 2]).unwrap();
+    f.lib.add_stroke(id, revision, place, strokes::Pen::Blue, &[1, 2], None).unwrap();
     let s = f.lib.begin_edit(id).unwrap();
     f.lib.save_draft_strokes(&s.session_id, Some(&[])).unwrap();
     let wrong = DraftStroke { points: vec![1], ..drawn(0, "Một.") };

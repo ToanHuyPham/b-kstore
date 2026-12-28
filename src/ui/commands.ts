@@ -336,14 +336,26 @@ export type Anchor = { char_offset: number; quote: string; image_width: number |
  * Có đúng một trong hai: `page_no` hoặc `anchor`. `points` là `[x, y, x, y, …]`. Trên Trang thì đơn vị là một phần mười
  * nghìn bề ngang Trang, trên chữ thì tính từ chỗ bám, xem `read/textInk.ts`.
  */
-export type Stroke = { id: number; page_no: number | null; anchor: Anchor | null; color: Pen; points: number[] };
+export type Stroke = {
+  id: number;
+  page_no: number | null;
+  anchor: Anchor | null;
+  color: Pen;
+  points: number[];
+  /** Mã băm của ảnh khi đây là Ảnh dán (US-54), `points` là trái, trên, phải, dưới. */
+  picture?: string;
+};
 /** Nét trên chữ trong bản nháp của màn hình Viết. */
-export type DraftStroke = { anchor: Anchor; color: Pen; points: number[] };
+export type DraftStroke = Pick<Stroke, 'color' | 'points' | 'picture'> & { anchor: Anchor };
 export const strokesList = (documentId: number) => call<Stroke[]>('strokes_list', { document_id: documentId });
 /** Trả về mã của nét. */
-export const strokeAdd = (documentId: number, revisionId: number, { page_no, anchor, color, points }: Omit<Stroke, 'id'>) =>
-  call<number>('stroke_add', { document_id: documentId, revision_id: revisionId, page_no, anchor, color, points });
+export const strokeAdd = (documentId: number, revisionId: number, { page_no, anchor, color, points, picture }: Omit<Stroke, 'id'>) =>
+  call<number>('stroke_add', { document_id: documentId, revision_id: revisionId, page_no, anchor, color, points, picture });
 export const strokeDelete = (id: number) => call<null>('stroke_delete', { stroke_id: id });
+/** Cất một ảnh để dán lên Tài liệu. Trả về mã băm. */
+export const pictureAdd = async (file: File) => (await call<{ hash: string }>('picture_add', new Uint8Array(await file.arrayBuffer()))).hash;
+/** Như `pictureAdd`, với ảnh kéo từ File Explorer: Rust tự đọc file. */
+export const pictureAddFile = async (path: string) => (await call<{ hash: string }>('picture_add', { path })).hash;
 
 // Đọc chữ trong ảnh của PDF scan (US-50)
 

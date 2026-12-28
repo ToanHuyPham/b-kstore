@@ -78,7 +78,8 @@ try {
   await draw([[0.1, 0.3], [0.45, 0.3], [0.42, 0.28]]);
   await draw([[0.7, 0.5]]);
   await draw([[0.9, 0.5], [1.4, 0.5]]);
-  check('nét kéo ra ngoài thì dừng ở mép Trang', Math.max(...(await calls('stroke_add')).at(-1).points) === 10_000, (await calls('stroke_add')).at(-1));
+  const over = await js(() => { const [b, p] = [document.querySelector('.scroll.read'), document.querySelector('.pdf-page').getBoundingClientRect()]; return ((b.getBoundingClientRect().left + b.clientWidth - p.left) / p.width) * 10_000; });
+  check('nét kéo ra khỏi Trang thì vẽ tiếp tới mép vùng đọc', over > 10_000 && Math.abs(Math.max(...(await calls('stroke_add')).at(-1).points) - over) <= 1, [over, (await calls('stroke_add')).at(-1)]);
   check('có năm nét, chấm một cái cũng được', (await count()) === 5, await count());
   await shot('but-ve');
 

@@ -50,6 +50,7 @@ const COMMANDS: &[&str] = &[
     "strokes_list",
     "stroke_add",
     "stroke_delete",
+    "picture_add",
     "ocr_pending",
     "ocr_page",
     "search",

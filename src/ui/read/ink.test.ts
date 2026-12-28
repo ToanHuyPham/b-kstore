@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { strokeAdd, strokeDelete, strokesList, type Stroke } from '../commands';
-import { clampPoint, Ink, pathOf, simplify, touches } from './ink';
+import { clampAway, clampPoint, Ink, pathOf, simplify, touches } from './ink';
 
 vi.mock('../commands', () => ({ strokeAdd: vi.fn(), strokeDelete: vi.fn(), strokesList: vi.fn() }));
 
@@ -34,8 +34,9 @@ it('tẩy trúng thân nét, không chỉ trúng điểm', () => {
   expect(touches(stroke(1, [50, 50]), 60, 50, 5)).toBe(true);
 });
 
-it('điểm ra ngoài Trang thì dừng ở mép', () => {
+it('Hình vẽ tay dừng ở mép giấy; nét trên Tài liệu ra ngoài Trang được, chỉ chặn khi quá xa', () => {
   expect(clampPoint(-5.2, 20_000, 14_142)).toEqual([0, 14_142]);
+  expect([-5.2, 20_000, 1e9, -1e9].map(clampAway)).toEqual([-5, 20_000, 100_000, -100_000]);
 });
 
 it('vẽ rồi tẩy ngay thì đợi có mã mới tẩy; Hoàn tác từng bước', async () => {

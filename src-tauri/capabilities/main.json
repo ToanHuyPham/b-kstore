@@ -53,6 +53,7 @@
     "allow-strokes-list",
     "allow-stroke-add",
     "allow-stroke-delete",
+    "allow-picture-add",
     "allow-ocr-pending",
     "allow-ocr-page",
     "allow-search",

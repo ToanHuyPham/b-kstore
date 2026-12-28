@@ -11,6 +11,7 @@ import { Dialog } from './Dialog';
 import { Icon, type IconName } from './icons';
 import { PadInk } from './padInk';
 import { usePen } from './Pen';
+import { usePictures } from './Pictures';
 import type { Strokes } from './read/ink';
 import { Sketch } from './Sketch';
 import { MAX_TITLE } from './text';
@@ -43,7 +44,9 @@ export default function Writer(props: Props) {
   /** Nét vẽ thẳng lên bài (US-53). Khung chữ thường thì không có. */
   const ink = useRef<PadInk | null>(null);
   const strokes = useRef<Strokes | null>(null);
-  const pen = usePen({ ink: strokes, title: 'Bút: vẽ thẳng lên bài' });
+  /** Ảnh dán (US-54): nằm tự do ở chỗ trống, khác với ảnh chèn vào giữa chữ. */
+  const pictures = usePictures({ target: ink, scroller, enabled: rich, drops: false, onStart: () => pen.setTool(null), onNotice: setNotice });
+  const pen = usePen({ ink: strokes, title: 'Bút: vẽ thẳng lên bài', extra: pictures.button });
   /** Có khi hộp vẽ đang mở. */
   const drawing = useRef<(() => string | null) | null>(null);
 
@@ -101,6 +104,11 @@ export default function Writer(props: Props) {
   }
   const add = useRef(addImages);
   add.current = addImages;
+  const drop = useRef<(paths: string[], at: { x: number; y: number }) => void>(() => {});
+  drop.current = (paths, at) => {
+    if (pen.tool !== null || ink.current?.isBlank(at.x, at.y)) void pictures.add(paths, at);
+    else void addImages(paths, at);
+  };
 
   useEffect(() => {
     const hooks = {
@@ -137,7 +145,7 @@ export default function Writer(props: Props) {
   useEffect(() => {
     if (!rich) return;
     return onFileDrop((e) => {
-      if (e.type === 'drop' && !drawing.current) void add.current(e.paths, { x: e.x, y: e.y });
+      if (e.type === 'drop' && !drawing.current) drop.current(e.paths, { x: e.x, y: e.y });
     });
   }, [rich]);
 
@@ -177,7 +185,7 @@ export default function Writer(props: Props) {
         )}
         <div className="sheet-paper" ref={paper}>
           {rich ? (
-            <Toolbar state={state} onRun={run} onLink={() => setLinking(true)} onImage={() => picker.current?.click()} pen={pen.button} penTools={pen.tools} onDiagram={() => setFigure({ diagram: EMPTY, pos: null })} />
+            <Toolbar state={state} onRun={run} onLink={() => setLinking(true)} onImage={() => picker.current?.click()} pen={pen.button} picture={pictures.button} penTools={pen.tools} onDiagram={() => setFigure({ diagram: EMPTY, pos: null })} />
           ) : (
             <p className="w-tools plain">
               {session.kind === 'txt'
@@ -283,9 +291,9 @@ const TABLE_TOOLS: Tool[] = [
   ['deleteTable', 'Xóa bảng', 'Xóa cả bảng'],
 ];
 
-type ToolbarProps = { state: PadState; onRun: (c: Command) => void; onLink: () => void; onImage: () => void; pen: ReactNode; /** Có khi đang cầm bút. */ penTools: ReactNode; onDiagram: () => void };
+type ToolbarProps = { state: PadState; onRun: (c: Command) => void; onLink: () => void; onImage: () => void; pen: ReactNode; picture: ReactNode; /** Có khi đang cầm bút. */ penTools: ReactNode; onDiagram: () => void };
 
-function Toolbar({ state, onRun, onLink, onImage, pen, penTools, onDiagram }: ToolbarProps) {
+function Toolbar({ state, onRun, onLink, onImage, pen, picture, penTools, onDiagram }: ToolbarProps) {
   const button = ([command, label, hint, icon]: Tool, disabled = false, toggles = true) => (
     <button
       key={command}
@@ -316,6 +324,7 @@ function Toolbar({ state, onRun, onLink, onImage, pen, penTools, onDiagram }: To
           <Icon name="img" />
         </button>
         {pen}
+        {picture}
         <button type="button" className="ib" aria-label="Sơ đồ" title="Vẽ một Sơ đồ. Bấm đúp vào Sơ đồ trong bài để sửa" onClick={onDiagram}>
           <Icon name="diagram" />
         </button>

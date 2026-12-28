@@ -8,10 +8,11 @@
  */
 import { TextLayer, type PDFDocumentProxy, type PDFPageProxy, type RenderTask } from 'pdfjs-dist';
 import { openPdf, type OpenedPdf } from '../../convert/pdf';
-import type { Highlight as Painted, Pen, PdfZoom } from '../commands';
+import type { Highlight as Painted, Pen, PdfZoom, Stroke } from '../commands';
 import { findRanges, FindMarks, type Finding } from './findWords';
-import { clampPoint, ERASER_PX, follow, Gesture, PAGE_UNITS, pathOf, PEN_COLOR, PEN_WIDTH, type Ink, type Tool } from './ink';
+import { clampAway, ERASER_PX, follow, Gesture, PAGE_UNITS, pathOf, PEN_COLOR, PEN_WIDTH, type Canvas, type Ink, type Tool } from './ink';
 import { PAGE_GAP, PageLayout } from './pageLayout';
+import { firstBox, holds, PictureFrame, pictureShape, type Box } from './pictureFrame';
 import { HighlightPaint, nearest, readText, TextIndex, type Passage } from './passages';
 
 const REOPEN_AFTER = 32 * 1024 * 1024;
@@ -55,6 +56,7 @@ export class PdfPages {
   private layout: PageLayout | null = null;
   private source: Source | null = null;
   private readonly slots: HTMLElement[] = [];
+  private readonly images = new WeakMap<Stroke, SVGImageElement>();
   private readonly jobs = new Map<number, Job>();
   private readonly drawn = new Map<number, Drawn>();
   private readonly free: HTMLCanvasElement[] = [];
@@ -80,6 +82,7 @@ export class PdfPages {
   private tool: Tool | null = null;
   /** Nét đang vẽ dở. */
   private live: { page: number; path: SVGPathElement } | null = null;
+  private readonly pictures: PictureFrame;
   private frame = 0;
   private reopening = false;
   private destroyed = false;
@@ -103,6 +106,7 @@ export class PdfPages {
     this.seek = finding?.seek ? start.page : null;
     this.marks = finding && new FindMarks(window);
     this.hooks = hooks;
+    this.pictures = new PictureFrame(root, { boxOf: (s) => this.boxOf(s), move: (s, to) => this.movePicture(s, to), remove: (s) => this.ink?.erase(s, []) });
     this.start().catch(() => this.fail());
   }
 
@@ -141,6 +145,7 @@ export class PdfPages {
     for (const { canvas } of this.drawn.values()) discard(canvas);
     this.free.forEach(discard);
     this.marks?.close();
+    this.pictures.close();
     this.paint.close();
     this.root.replaceChildren();
     void this.source?.close();
@@ -231,16 +236,21 @@ export class PdfPages {
     this.tool = tool;
     this.root.classList.toggle('inking', tool !== null);
     this.root.classList.toggle('erasing', tool === 'eraser');
+    if (tool) this.pictures.close();
   }
 
   /** Vẽ lại nét của Trang `page`, `null` là mọi Trang đang có hình. */
   paintInk(page: number | null) {
     for (const n of page === null ? this.drawn.keys() : [page]) if (this.drawn.has(n)) this.drawInk(n);
+    this.pictures.refresh();
   }
 
   private drawInk(n: number) {
     const slot = this.slots[n - 1];
-    const paths = (this.ink?.onPage(n) ?? []).map((s) => this.pathFor(s.color, s.points));
+    const strokes = this.ink?.onPage(n) ?? [];
+    // Ảnh dán nằm dưới các nét, để vẽ đè lên được.
+    const paths: SVGElement[] = strokes.filter((s) => s.picture).map((s) => this.imageFor(s));
+    paths.push(...strokes.filter((s) => !s.picture).map((s) => this.pathFor(s.color, s.points)));
     if (this.live?.page === n) paths.push(this.live.path);
     let layer = slot.querySelector<SVGSVGElement>('.ink');
     if (paths.length === 0) return layer?.remove();
@@ -260,8 +270,74 @@ export class PdfPages {
     path.classList.add(color);
     path.setAttribute('stroke', PEN_COLOR[color]);
     path.setAttribute('stroke-width', String(PEN_WIDTH[color]));
-    path.setAttribute('d', pathOf(points));
+    this.shape(path, points);
     return path;
+  }
+
+  /** Dùng lại ảnh đã nạp: vẽ thêm một nét thì ảnh không chớp. */
+  private imageFor(s: Stroke): SVGImageElement {
+    let image = this.images.get(s);
+    if (!image) this.images.set(s, (image = pictureShape(s)));
+    return image;
+  }
+
+  private shape(path: SVGPathElement, points: number[]) {
+    path.setAttribute('d', pathOf(points));
+    // Ra tới lề Trang: nền ở đó có thể tối nên phần ngoài lề đổi màu, xem `PageEdges` trong `PdfView.tsx`.
+    path.classList.toggle('off', points.some((x, i) => i % 2 === 0 && (x < 0 || x > PAGE_UNITS)));
+  }
+
+  // ---------- Ảnh dán (US-54) ----------
+
+  /** Khung của ảnh, hay của nét, theo cửa sổ. `null` khi nó không còn, hay Trang của nó đang không có hình. */
+  private boxOf(s: Stroke): Box | null {
+    const n = s.page_no!;
+    if (!this.drawn.has(n) || !this.ink?.onPage(n).includes(s)) return null;
+    const r = this.slots[n - 1].getBoundingClientRect();
+    const [xs, ys] = [0, 1].map((k) => s.points.filter((_, i) => i % 2 === k).map((v) => (v * r.width) / PAGE_UNITS + (k ? r.top : r.left)));
+    return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) };
+  }
+
+  /** Trang đang có hình ở gần giữa khung `b` nhất. 0 khi chưa Trang nào có hình. */
+  private pageUnder(b: Box): number {
+    return this.pageAt((b.top + b.bottom) / 2);
+  }
+
+  /** Tọa độ trên Trang `n` của các điểm theo cửa sổ. */
+  private onPaper(n: number, points: number[]): number[] {
+    const r = this.slots[n - 1].getBoundingClientRect();
+    return points.map((v, i) => clampAway(((v - (i % 2 ? r.top : r.left)) * PAGE_UNITS) / r.width));
+  }
+
+  /** Dán một ảnh cỡ `width` × `height` vào chỗ `at` theo cửa sổ, rồi chọn nó. */
+  addPicture(hash: string, width: number, height: number, at: { x: number; y: number }) {
+    const box = firstBox(width, height, at, this.box.getBoundingClientRect());
+    const page_no = this.pageUnder(box);
+    if (!page_no || !this.ink) return;
+    const points = this.onPaper(page_no, [box.left, box.top, box.right, box.bottom]);
+    const picture: Stroke = { id: 0, page_no, anchor: null, color: 'black', points, picture: hash };
+    this.ink.draw(picture);
+    this.pictures.select(picture);
+  }
+
+  /** Dời ảnh tới khung `to`, có khi sang Trang khác. Các nét vẽ trên ảnh đi theo. */
+  private movePicture(picture: Stroke, to: Box): Stroke {
+    const ink = this.ink!;
+    const from = this.boxOf(picture)!;
+    const page_no = this.pageUnder(to);
+    const on = [...this.drawn.keys()].flatMap((n) => ink.onPage(n)).filter((s) => !s.picture && holds(from, this.boxOf(s)!));
+    const grow = (to.right - to.left) / (from.right - from.left);
+    const moved = on.map((s): Stroke => {
+      const r = this.slots[s.page_no! - 1].getBoundingClientRect();
+      const points = s.points.map((v, i) => {
+        const [old, now, start] = i % 2 ? [from.top, to.top, r.top] : [from.left, to.left, r.left];
+        return now + (start + (v * r.width) / PAGE_UNITS - old) * grow;
+      });
+      return { ...s, id: 0, page_no, points: this.onPaper(page_no, points) };
+    });
+    const next: Stroke = { ...picture, id: 0, page_no, points: this.onPaper(page_no, [to.left, to.top, to.right, to.bottom]) };
+    ink.replace([picture, ...on], [next, ...moved]);
+    return next;
   }
 
   /** Bề cao Trang `n` theo đơn vị của Nét bút. */
@@ -270,22 +346,58 @@ export class PdfPages {
     return Math.round((height / width) * PAGE_UNITS);
   }
 
-  /** Vẽ hay tẩy từ lúc nhấn xuống tới lúc thả ra. Nét ra khỏi Trang thì dừng ở mép Trang đó. */
-  private draws(e: PointerEvent, tool: Tool, ink: Ink) {
+  /** Trang dưới con trỏ. Ở lề hay ở khe giữa hai Trang thì lấy Trang gần nhất đang có hình. */
+  private pageNear(e: PointerEvent): number {
     const slot = (e.target as Element).closest<HTMLElement>('.pdf-page');
-    const page = slot ? this.slots.indexOf(slot) + 1 : 0;
-    if (!slot || !this.drawn.has(page)) return;
+    return slot ? this.slots.indexOf(slot) + 1 : this.pageAt(e.clientY);
+  }
+
+  /** Trang đang có hình ở gần độ cao `y` của cửa sổ nhất. 0 khi chưa có. */
+  private pageAt(y: number): number {
+    const away = (n: number) => {
+      const { top, bottom } = this.slots[n - 1].getBoundingClientRect();
+      return Math.max(top - y, 0, y - bottom);
+    };
+    return this.drawn.size ? nearest([...this.drawn.keys()], away) : 0;
+  }
+
+  /** Vẽ hay tẩy từ lúc nhấn xuống tới lúc thả ra. Nét thuộc về Trang nơi bắt đầu vẽ, kể cả phần nằm ngoài Trang đó. */
+  private draws(e: PointerEvent, tool: Tool, ink: Ink) {
+    const page = this.pageNear(e);
+    if (!this.drawn.has(page)) return;
     e.preventDefault();
-    const height = this.pageHeight(page);
-    const gesture = new Gesture(ink, page, tool, (points) => {
-      if (this.live) return this.live.path.setAttribute('d', pathOf(points));
+    const slot = this.slots[page - 1];
+    // Tẩy chạm được cả nét của Trang khác đang có hình, đổi sang tọa độ của Trang này.
+    const flat = new Map<Stroke, Stroke>();
+    if (tool === 'eraser') {
+      const here = slot.getBoundingClientRect();
+      for (const n of this.drawn.keys()) {
+        const r = this.slots[n - 1].getBoundingClientRect();
+        const [x, y] = [r.left - here.left, r.top - here.top].map((v) => (v / here.width) * PAGE_UNITS);
+        for (const s of ink.onPage(n)) if (!s.picture) flat.set({ ...s, points: s.points.map((v, i) => (v * r.width) / here.width + (i % 2 ? y : x)) }, s);
+      }
+    }
+    const canvas: Canvas = {
+      onPage: () => [...flat.keys()],
+      erase: (s, drag) => {
+        ink.erase(flat.get(s)!, drag);
+        flat.delete(s);
+      },
+      add: (...stroke) => ink.add(...stroke),
+    };
+    const gesture = new Gesture(canvas, page, tool, (points) => {
+      if (this.live) return this.shape(this.live.path, points);
       this.live = { page, path: this.pathFor(tool as Pen, points) };
       this.drawInk(page);
     });
     const step = (m: PointerEvent) => {
       const r = slot.getBoundingClientRect();
       const unit = PAGE_UNITS / r.width;
-      gesture.step(clampPoint((m.clientX - r.left) * unit, (m.clientY - r.top) * unit, height), ERASER_PX * unit);
+      // Kéo ra ngoài vùng đọc thì dừng ở mép vùng đọc.
+      const area = this.box.getBoundingClientRect();
+      const x = Math.max(area.left, Math.min(area.left + this.box.clientWidth, m.clientX));
+      const y = Math.max(area.top, Math.min(area.top + this.box.clientHeight, m.clientY));
+      gesture.step([clampAway((x - r.left) * unit), clampAway((y - r.top) * unit)], ERASER_PX * unit);
     };
     step(e);
     follow(this.root, e, (m) => (m.getCoalescedEvents?.() ?? []).concat(m).forEach(step), () => {
@@ -312,6 +424,7 @@ export class PdfPages {
     });
     this.root.classList.toggle('wide', wide);
     this.place();
+    this.pictures.refresh();
     this.hooks.onSettled();
   }
 
@@ -354,6 +467,10 @@ export class PdfPages {
   private readonly onPointerDown = (e: PointerEvent) => {
     const { box, root } = this;
     if (this.tool && this.ink) return void (e.button === 0 && !this.live && this.draws(e, this.tool, this.ink));
+    if (e.button === 0 && (e.target as Element).localName === 'image') {
+      const picture = [...this.drawn.keys()].flatMap((n) => this.ink?.onPage(n) ?? []).find((s) => this.images.get(s) === e.target);
+      if (picture) return this.pictures.press(picture, e);
+    }
     if (e.button !== 0 || e.pointerType !== 'mouse' || box.scrollWidth <= box.clientWidth + 1) return;
     if ((e.target as Element).closest('.textLayer span, button')) return;
     e.preventDefault();
@@ -422,6 +539,7 @@ export class PdfPages {
       this.slots[n - 1].replaceChildren(canvas);
       canvas = null;
       this.drawInk(n);
+      this.pictures.refresh();
       this.hooks.onDrawn();
       const layers = [await textLayer(page), await this.links(page)];
       if (job.cancelled) return;

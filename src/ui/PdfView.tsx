@@ -3,10 +3,11 @@ import { createPortal } from 'react-dom';
 import type { Highlight, OpenedDocument, PdfZoom } from './commands';
 import { Icon } from './icons';
 import { usePen } from './Pen';
+import { usePictures } from './Pictures';
 import type { Place, Touched } from './Reader';
 import { nextZoom } from './read/pageLayout';
 import type { Finding } from './read/findWords';
-import { Ink } from './read/ink';
+import { Ink, PAGE_UNITS, PEN_COLOR } from './read/ink';
 import type { OutlineItem, PdfPages } from './read/pdfPages';
 import { areaOf } from './read/passages';
 
@@ -49,7 +50,8 @@ export function PdfView(props: Props) {
   // Đọc thử Bản cũ thì không vẽ được, và không hiện nét.
   const canInk = !doc.old_version;
   const ink = useRef<Ink | null>(null);
-  const { tool, setTool, setCanUndo, button, bar: penBar } = usePen({ ink, title: 'Bút: khoanh, gạch lên Trang. File gốc không đổi' });
+  const pictures = usePictures({ target: pages, scroller, enabled: canInk, drops: true, onStart: () => setTool(null), onNotice: props.onNotice });
+  const { tool, setTool, setCanUndo, button, bar: penBar } = usePen({ ink, title: 'Bút: khoanh, gạch lên Trang. File gốc không đổi', extra: pictures.button });
   const latest = useRef(props);
   latest.current = props;
 
@@ -185,6 +187,7 @@ export function PdfView(props: Props) {
               Vừa khung
             </button>
             {canInk && button}
+            {canInk && pictures.button}
           </>,
           bar,
         )}
@@ -194,8 +197,25 @@ export function PdfView(props: Props) {
         </p>
       )}
       {penBar}
+      {canInk && <PageEdges />}
       <div className="pdf-pages" ref={root} />
     </>
+  );
+}
+
+/** Màu của nét đi ra lề Trang: trong Trang giữ màu bút vì giấy luôn trắng, ngoài Trang theo nền sáng tối của app. */
+function PageEdges() {
+  return (
+    <svg className="page-edges" width="0" height="0" aria-hidden="true">
+      {(['black', 'red', 'blue', 'green'] as const).map((pen) => (
+        <linearGradient key={pen} id={`page-edge-${pen}`} gradientUnits="userSpaceOnUse" x1="0" x2={PAGE_UNITS} y1="0" y2="0">
+          <stop className={pen} offset="0" />
+          <stop offset="0" stopColor={PEN_COLOR[pen]} />
+          <stop offset="1" stopColor={PEN_COLOR[pen]} />
+          <stop className={pen} offset="1" />
+        </linearGradient>
+      ))}
+    </svg>
   );
 }
 

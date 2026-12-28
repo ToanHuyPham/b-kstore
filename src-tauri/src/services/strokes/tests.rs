@@ -40,7 +40,7 @@ impl Fixture {
 
     fn draw(&mut self, id: i64, page_no: i64, points: &[i64]) -> Result<i64, Error> {
         let revision = live_document(self.lib.db.conn(), id).unwrap().revision_id;
-        self.lib.add_stroke(id, revision, on_page(page_no), Pen::Red, points)
+        self.lib.add_stroke(id, revision, on_page(page_no), Pen::Red, points, None)
     }
 
     fn add_md(&mut self, target: ImportTarget, text: &str) -> i64 {
@@ -54,7 +54,7 @@ impl Fixture {
     fn mark(&mut self, id: i64, at: usize, quote: &str, image_width: Option<i64>) -> Result<i64, Error> {
         let revision = live_document(self.lib.db.conn(), id).unwrap().revision_id;
         let anchor = Some(Anchor { char_offset: at as i64, quote: quote.into(), image_width });
-        self.lib.add_stroke(id, revision, StrokePlace { page_no: None, anchor }, Pen::Blue, &[-50, -20, 300, 40])
+        self.lib.add_stroke(id, revision, StrokePlace { page_no: None, anchor }, Pen::Blue, &[-50, -20, 300, 40], None)
     }
 
     /// Chỗ bám của các nét, theo ký tự.
@@ -84,10 +84,12 @@ fn ve_roi_tay() {
     let mut f = Fixture::new();
     let id = f.add(Some(3));
     let a = f.draw(id, 2, &[0, 0, 10_000, 14_142]).unwrap();
-    let b = f.draw(id, 1, &[5, 6]).unwrap();
+    // Vẽ ra lề Trang cũng được.
+    let b = f.draw(id, 1, &[-900, -40, 12_500, 6]).unwrap();
     let all = f.lib.strokes(id).unwrap();
     assert_eq!(all.iter().map(|s| (s.id, s.place.page_no.unwrap(), s.color)).collect::<Vec<_>>(), [(a, 2, Pen::Red), (b, 1, Pen::Red)]);
     assert_eq!(all[0].points, [0, 0, 10_000, 14_142]);
+    assert_eq!(all[1].points, [-900, -40, 12_500, 6]);
     f.lib.delete_stroke(a).unwrap();
     assert!(matches!(f.lib.delete_stroke(a), Err(Error::StrokeNotFound(_))));
     assert_eq!(f.lib.strokes(id).unwrap().len(), 1);
@@ -98,13 +100,13 @@ fn tu_choi_net_sai() {
     let mut f = Fixture::new();
     let id = f.add(Some(3));
     let long = vec![1; MAX_POINTS * 2 + 2];
-    for points in [&[][..], &[1], &[1, 2, 3], &[-1, 0], &[10_001, 0], &[0, 100_001], &long] {
+    for points in [&[][..], &[1], &[1, 2, 3], &[-100_001, 0], &[100_001, 0], &[0, 100_001], &long] {
         assert!(matches!(f.draw(id, 1, points), Err(Error::PositionInvalid)), "{points:?}");
     }
     for page in [0, 4] {
         assert!(matches!(f.draw(id, page, &[1, 1]), Err(Error::PositionInvalid)));
     }
-    assert!(matches!(f.lib.add_stroke(id, 999, on_page(1), Pen::Red, &[1, 1]), Err(Error::RevisionNotFound(999))));
+    assert!(matches!(f.lib.add_stroke(id, 999, on_page(1), Pen::Red, &[1, 1], None), Err(Error::RevisionNotFound(999))));
     let md = f.add(None);
     assert!(matches!(f.draw(md, 1, &[1, 1]), Err(Error::PositionInvalid)));
     assert!(f.lib.strokes(md).unwrap().is_empty());
@@ -152,11 +154,11 @@ fn tu_choi_cho_bam_sai() {
     let revision = live_document(f.lib.db.conn(), id).unwrap().revision_id;
     let anchor = Some(Anchor { char_offset: 0, quote: String::new(), image_width: None });
     let both = StrokePlace { page_no: Some(1), anchor: anchor.clone() };
-    invalid(f.lib.add_stroke(id, revision, both, Pen::Red, &[1, 1]));
-    invalid(f.lib.add_stroke(id, revision, StrokePlace::default(), Pen::Red, &[1, 1]));
+    invalid(f.lib.add_stroke(id, revision, both, Pen::Red, &[1, 1], None));
+    invalid(f.lib.add_stroke(id, revision, StrokePlace::default(), Pen::Red, &[1, 1], None));
     let place = StrokePlace { page_no: None, anchor };
-    invalid(f.lib.add_stroke(id, revision, place.clone(), Pen::Red, &[MAX_AWAY + 1, 0]));
-    f.lib.add_stroke(id, revision, place, Pen::Red, &[MAX_AWAY, -MAX_AWAY]).unwrap();
+    invalid(f.lib.add_stroke(id, revision, place.clone(), Pen::Red, &[MAX_AWAY + 1, 0], None));
+    f.lib.add_stroke(id, revision, place, Pen::Red, &[MAX_AWAY, -MAX_AWAY], None).unwrap();
 }
 
 #[test]

@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
@@ -167,6 +167,7 @@ impl AppContext {
                 .flatten()
                 .map(|p| (p, "application/pdf")),
             Resource::Cover(book_id) => self.with_library(|lib| lib.cover_file(book_id)).ok().flatten(),
+            Resource::Picture(hash) => self.with_library(|lib| lib.picture_file(&hash)).ok().flatten(),
             Resource::Import(item_id) => self.with_library(|lib| Ok(lib.import_file(&item_id.to_string()))).ok().flatten(),
         };
         found.map(|(path, mime)| Original { path, mime: mime.into() }.into())
@@ -545,8 +546,10 @@ pub fn strokes_list(ctx: State<'_, AppContext>, document_id: i64) -> Result<Vec<
     ctx.with_library(|lib| lib.strokes(document_id))
 }
 
-/// Thêm một nét lên một Trang (`page_no`) hay lên chữ (`anchor`) của bản đang mở. Trả về mã của nét.
+/// Thêm một nét, hay một Ảnh dán khi có `picture`, lên một Trang (`page_no`) hay lên chữ (`anchor`) của bản đang mở. Trả về mã của
+/// nó.
 #[tauri::command(async, rename_all = "snake_case")]
+#[allow(clippy::too_many_arguments)]
 pub fn stroke_add(
     ctx: State<'_, AppContext>,
     document_id: i64,
@@ -555,14 +558,41 @@ pub fn stroke_add(
     anchor: Option<Anchor>,
     color: Pen,
     points: Vec<i64>,
+    picture: Option<String>,
 ) -> Result<i64, ApiError> {
-    ctx.with_library(|lib| lib.add_stroke(document_id, revision_id, StrokePlace { page_no, anchor }, color, &points))
+    let place = StrokePlace { page_no, anchor };
+    ctx.with_library(|lib| lib.add_stroke(document_id, revision_id, place, color, &points, picture.as_deref()))
 }
 
 /// Tẩy một nét.
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn stroke_delete(ctx: State<'_, AppContext>, stroke_id: i64) -> Result<(), ApiError> {
     ctx.with_library(|lib| lib.delete_stroke(stroke_id))
+}
+
+/// Ảnh vừa cất để dán, `hash` dùng cho `stroke_add`.
+#[derive(Serialize)]
+pub struct AddedPicture {
+    hash: String,
+}
+
+/// Cất một ảnh để dán lên Tài liệu (US-54). Ảnh kéo từ File Explorer gửi `{path}`; ảnh dán hay chọn bằng nút thì gửi thẳng byte.
+#[tauri::command(async)]
+pub fn picture_add(ctx: State<'_, AppContext>, request: tauri::ipc::Request<'_>) -> Result<AddedPicture, ApiError> {
+    #[derive(Deserialize)]
+    struct FromFile {
+        path: PathBuf,
+    }
+    let hash = match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) => ctx.with_library(|lib| lib.add_picture(bytes))?,
+        tauri::ipc::InvokeBody::Json(value) => {
+            let from: FromFile = serde_json::from_value(value.clone()).map_err(|_| services::Error::FileEmpty)?;
+            let max = ctx.with_library(|lib| lib.picture_limit())?;
+            let bytes = services::edit::read_image(&from.path, max)?;
+            ctx.with_library(|lib| lib.add_picture(&bytes))?
+        }
+    };
+    Ok(AddedPicture { hash })
 }
 
 // ---------- Đọc chữ trong ảnh (US-50) ----------
@@ -1036,7 +1066,7 @@ const MAX_OCR_SIDE: i64 = 10_000;
 /// Header mang mã lần sửa, khi ảnh được gửi thẳng thành byte.
 const SESSION_HEADER: &str = "x-session-id";
 
-#[derive(Debug, serde::Deserialize)]
+#[derive(Debug, Deserialize)]
 struct ImageFromFile {
     session_id: String,
     path: PathBuf,

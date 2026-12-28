@@ -4,9 +4,10 @@
  */
 import { strokeAdd, strokeDelete, strokesList, type Pen, type Stroke } from '../commands';
 
-/** Bề ngang Trang theo đơn vị của điểm. Bằng `PAGE_WIDTH` trong `services/strokes.rs`. */
+/** Bề ngang Trang theo đơn vị của điểm. */
 export const PAGE_UNITS = 10_000;
-const MAX_HEIGHT = 100_000;
+/** Nét đi xa Trang, hay xa chỗ bám, nhất. Bằng `MAX_AWAY` trong `services/strokes.rs`. */
+export const MAX_AWAY = 100_000;
 const MAX_POINTS = 2000;
 /** Bỏ điểm nằm gần đường nối hai bên hơn bấy nhiêu: chưa tới một điểm ảnh khi xem vừa khung. */
 const TOLERANCE = 6;
@@ -15,7 +16,7 @@ export type Tool = Pen | 'eraser';
 
 /** Bề dày nét. Bút dạ to bằng một dòng chữ. */
 export const PEN_WIDTH: Record<Pen, number> = { black: 28, red: 28, blue: 28, green: 28, marker: 220 };
-/** Giấy luôn trắng nên màu không đổi theo nền tối. */
+/** Giấy của Trang luôn trắng nên màu không đổi theo nền tối. Nét ở ngoài Trang thì đổi, xem `styles.css`. */
 export const PEN_COLOR: Record<Pen, string> = { black: '#1f1b16', red: '#d12c1f', blue: '#1d5fd0', green: '#1c8a3a', marker: '#ffd400' };
 /** Tẩy chạm nét cách con trỏ tối đa bấy nhiêu px. */
 export const ERASER_PX = 8;
@@ -75,11 +76,14 @@ export function touches(stroke: Stroke, x: number, y: number, near: number): boo
 /** Đưa điểm về số nguyên nằm trong Trang cao `height`. */
 export const clampPoint = (x: number, y: number, height: number): [number, number] => [
   Math.round(Math.max(0, Math.min(PAGE_UNITS, x))),
-  Math.round(Math.max(0, Math.min(height, MAX_HEIGHT, y))),
+  Math.round(Math.max(0, Math.min(height, MAX_AWAY, y))),
 ];
 
-/** Một lần vẽ, hoặc các nét vừa tẩy trong một lần kéo. */
-type Step = { added: Stroke } | { erased: Stroke[] };
+/** Đưa một tọa độ về số nguyên trong khoảng ghi được. */
+export const clampAway = (v: number): number => Math.round(Math.max(-MAX_AWAY, Math.min(MAX_AWAY, v)));
+
+/** Một lần vẽ, các nét vừa tẩy trong một lần kéo, hoặc một Ảnh dán vừa dời cùng các nét nằm trên nó. */
+type Step = { added: Stroke } | { erased: Stroke[] } | { old: Stroke[]; now: Stroke[] };
 
 /** Các nét và những bước hoàn tác được. */
 export class Strokes {
@@ -123,10 +127,23 @@ export class Strokes {
     this.take(stroke);
   }
 
+  /** Đổi các nét `old` thành `now`, Hoàn tác một lần là về hết. */
+  replace(old: Stroke[], now: Stroke[]) {
+    this.past.push({ old, now });
+    this.swap(old, now);
+  }
+
+  /** Thêm trước, bớt sau: đang ghi mà lỗi thì không mất ảnh. */
+  private swap(from: Stroke[], to: Stroke[]) {
+    to.forEach((s) => this.put(s));
+    from.forEach((s) => this.take(s));
+  }
+
   undo() {
     const step = this.past.pop();
     if (!step) return;
     if ('added' in step) this.take(step.added);
+    else if ('old' in step) this.swap(step.now, step.old);
     else step.erased.forEach((s) => this.put(s));
   }
 

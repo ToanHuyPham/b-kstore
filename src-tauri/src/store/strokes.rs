@@ -17,20 +17,22 @@ pub struct StrokeRow {
     pub id: i64,
     pub place: StrokePlace,
     pub color: String,
-    /// "x y x y …".
+    /// "x y x y …". Ảnh dán: "trái trên phải dưới".
     pub points: String,
+    /// Mã băm của ảnh khi đây là Ảnh dán.
+    pub picture: Option<String>,
 }
 
 /// Các Nét bút vẽ lúc Tài liệu là loại file `kind`, theo thứ tự vẽ.
 pub fn of_document(c: &Connection, document_id: i64, kind: &str) -> rusqlite::Result<Vec<StrokeRow>> {
     let mut stmt = c.prepare(
-        "SELECT id, page_no, char_offset, quote, image_width, color, points FROM strokes
+        "SELECT id, page_no, char_offset, quote, image_width, color, points, picture FROM strokes
          WHERE document_id = ?1 AND kind = ?2 ORDER BY id",
     )?;
     stmt.query_map(params![document_id, kind], |r| {
         let place =
             StrokePlace { page_no: r.get(1)?, char_offset: r.get(2)?, quote: r.get(3)?, image_width: r.get(4)? };
-        Ok(StrokeRow { id: r.get(0)?, place, color: r.get(5)?, points: r.get(6)? })
+        Ok(StrokeRow { id: r.get(0)?, place, color: r.get(5)?, points: r.get(6)?, picture: r.get(7)? })
     })?
     .collect()
 }
@@ -43,12 +45,13 @@ pub fn insert(
     place: &StrokePlace,
     color: &str,
     points: &str,
+    picture: Option<&str>,
 ) -> rusqlite::Result<i64> {
     let StrokePlace { page_no, char_offset, quote, image_width } = place;
     c.query_row(
-        "INSERT INTO strokes (document_id, kind, page_no, char_offset, quote, image_width, color, points, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) RETURNING id",
-        params![document_id, kind, page_no, char_offset, quote, image_width, color, points],
+        "INSERT INTO strokes (document_id, kind, page_no, char_offset, quote, image_width, color, points, picture, created_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) RETURNING id",
+        params![document_id, kind, page_no, char_offset, quote, image_width, color, points, picture],
         |r| r.get(0),
     )
 }

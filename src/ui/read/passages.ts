@@ -133,6 +133,15 @@ export class TextIndex {
     return [this.nodes[i], data.length - 1];
   }
 
+  /** Khung của từ bắt đầu ở ký tự thứ `at`. */
+  wordBox(at: number): DOMRect {
+    const [node, from] = this.place(at);
+    const range = node.ownerDocument.createRange();
+    range.setStart(node, from);
+    range.setEnd(node, from + /^\S+/.exec(node.data.slice(from))![0].length);
+    return range.getBoundingClientRect();
+  }
+
   /** Nút chữ chứa ký tự thứ `at`. */
   nodeAt(at: number): Text {
     return this.place(at)[0];

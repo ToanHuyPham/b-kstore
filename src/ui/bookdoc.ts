@@ -14,6 +14,11 @@ export function coverUrl(bookId: number, hash: string): string {
   return `${convertFileSrc('', 'bookdoc')}cover/${bookId}?v=${hash}`;
 }
 
+/** Ảnh dán lên Tài liệu (US-54), theo mã băm. */
+export function pictureUrl(hash: string): string {
+  return `${convertFileSrc('', 'bookdoc')}picture/${hash}`;
+}
+
 /** File đang thêm, còn nằm trong `tmp/`, để pdf.js và mammoth.js đọc trước khi ghi. */
 export function importUrl(itemId: string): string {
   return `${convertFileSrc('', 'bookdoc')}import/${itemId}`;

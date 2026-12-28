@@ -1496,6 +1496,7 @@ input.inline.h {
   overflow-anchor: none; /* app tự giữ đúng đoạn đang đọc */
   outline: none;
 }
+/* Không cắt phần thừa: Nét bút vẽ được ra lề. */
 .paper {
   position: relative;
   max-width: 860px;
@@ -1503,14 +1504,15 @@ input.inline.h {
   margin: 0 auto;
   border: 1px solid var(--line);
   border-radius: 12px;
-  overflow: hidden;
   background: var(--paper);
+}
+.paper:not(.own) .reading-frame {
+  border-radius: 11px;
 }
 /* .html giữ bố cục của file: dùng hết bề ngang, trang cố định bề rộng thì vùng đọc kéo ngang. */
 .paper.own {
   max-width: none;
   border-radius: 0;
-  overflow: visible;
 }
 .paper.own .reading-frame {
   background: #fff;
@@ -1559,6 +1561,9 @@ input.inline.h {
   white-space: nowrap;
 }
 
+.pdf-pages {
+  position: relative;
+}
 /* PDF: giấy luôn trắng, giao diện Tối cũng không đổi màu bản gốc */
 .pdf-page {
   position: relative;
@@ -2108,11 +2113,11 @@ input.inline.h {
 }
 .w-group {
   display: flex;
-  gap: 2px;
+  gap: 1px;
 }
 .w-group + .w-group {
-  margin-left: 6px;
-  padding-left: 6px;
+  margin-left: 4px;
+  padding-left: 4px;
   border-left: 1px solid var(--line);
 }
 /* Treo dưới thanh công cụ, không chiếm chỗ: bấm vào bảng thì bài đứng yên. */
@@ -2158,7 +2163,7 @@ input.inline.h {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 0 9px;
+  padding: 0 8px;
   font-size: 13.5px;
   font-weight: 600;
   white-space: nowrap;
@@ -2580,6 +2585,7 @@ img.ProseMirror-separator {
 
 /* Word, Excel ở Đúng bố cục có nhiều nút nhất: dưới 1180 px bỏ số phần trăm và Viết mới (còn ở màn hình Sách) để còn chỗ */
 @media (max-width: 1179px) {
+  .top .picture-add,
   .top:has(> .modes) .zoom,
   .top:has(> .modes) .note-new {
     display: none;
@@ -2857,6 +2863,7 @@ i.hl-dot {
   z-index: 3;
   width: 100%;
   height: 100%;
+  overflow: visible;
   pointer-events: none;
 }
 .ink path {
@@ -2868,9 +2875,16 @@ i.hl-dot {
   stroke-opacity: 0.4;
 }
 .pdf-pages.inking {
+  position: relative;
   cursor: crosshair;
   touch-action: none;
   user-select: none;
+}
+/* Hai bên lề, tới mép vùng cuộn, cũng vẽ được. */
+.pdf-pages.inking::before {
+  content: '';
+  position: absolute;
+  inset: -24px -24px 0;
 }
 .pdf-pages.erasing {
   cursor: cell;
@@ -2878,12 +2892,93 @@ i.hl-dot {
 .pdf-pages.inking :is(.textLayer, .pdf-link) {
   pointer-events: none;
 }
-/* Lớp nét trên chữ (US-53), đè đúng lên Khung đọc. Nền có thể tối nên màu nét đổi theo, trừ .html luôn nền trắng. */
+/* Ảnh dán (US-54): không cầm bút thì bấm vào là chọn. */
+.ink image {
+  pointer-events: auto;
+  cursor: move;
+  touch-action: none;
+}
+:is(.inking .ink, .inking.ink) image {
+  pointer-events: none;
+}
+.picture-frame {
+  position: absolute;
+  z-index: 4;
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  cursor: move;
+  touch-action: none;
+  user-select: none;
+}
+.picture-frame img {
+  display: none;
+  width: 100%;
+  height: 100%;
+  opacity: 0.75;
+}
+.picture-frame.moving img {
+  display: block;
+}
+.picture-frame i {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: var(--paper);
+}
+.picture-frame .nw {
+  top: -8px;
+  left: -8px;
+  cursor: nwse-resize;
+}
+.picture-frame .ne {
+  top: -8px;
+  right: -8px;
+  cursor: nesw-resize;
+}
+.picture-frame .sw {
+  bottom: -8px;
+  left: -8px;
+  cursor: nesw-resize;
+}
+.picture-frame .se {
+  right: -8px;
+  bottom: -8px;
+  cursor: nwse-resize;
+}
+.picture-frame button {
+  position: absolute;
+  top: -40px;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  translate: -50% 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--paper);
+}
+.picture-frame button svg {
+  width: 16px;
+  fill: none;
+  stroke: var(--danger);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+/* Lớp nét trên chữ (US-53), đè lên Khung đọc và hai bên lề, chỗ và cỡ do read/textInk.ts đặt. Nền có thể tối nên màu nét đổi theo, trừ .html luôn nền trắng. */
 .text-ink {
   position: absolute;
   top: 0;
   left: 0;
+  overflow: visible;
   pointer-events: none;
+}
+/* Có nét ở lề trái nằm ngoài cửa sổ: dời mọi thứ sang phải để kéo ngang tới được. */
+.ink-wide > * {
+  translate: var(--ink-shift) 0;
 }
 .text-ink.inking {
   pointer-events: auto;
@@ -2904,6 +2999,34 @@ i.hl-dot {
 }
 :is(.paper:not(.own), .sheet-paper) .text-ink .green {
   stroke: light-dark(#1c8a3a, #70d18b);
+}
+/* Nét ra tới lề Trang: phần ngoài lề đổi màu theo nền, xem PageEdges trong PdfView.tsx */
+.page-edges {
+  position: absolute;
+}
+.page-edges .black {
+  stop-color: var(--ink);
+}
+.page-edges .red {
+  stop-color: light-dark(#d12c1f, #ff7d6e);
+}
+.page-edges .blue {
+  stop-color: light-dark(#1d5fd0, #82b1ff);
+}
+.page-edges .green {
+  stop-color: light-dark(#1c8a3a, #70d18b);
+}
+.pdf-page .off.black {
+  stroke: url('#page-edge-black');
+}
+.pdf-page .off.red {
+  stroke: url('#page-edge-red');
+}
+.pdf-page .off.blue {
+  stroke: url('#page-edge-blue');
+}
+.pdf-page .off.green {
+  stroke: url('#page-edge-green');
 }
 /* Không chiếm chỗ, nên bật tắt bút thì Trang đứng yên. */
 .ink-dock {

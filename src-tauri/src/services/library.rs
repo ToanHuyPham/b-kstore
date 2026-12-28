@@ -101,6 +101,9 @@ impl Library {
         if let Err(e) = library.purge_expired() {
             eprintln!("Chưa xóa hẳn được thứ đã quá hạn trong Thùng rác: {e}");
         }
+        if let Err(e) = library.clean_pictures() {
+            eprintln!("Chưa dọn được Ảnh dán không còn dùng: {e}");
+        }
         library.clean_leftovers();
         if let Err(e) = library.close_interrupted_backup() {
             eprintln!("Chưa ghi được lần backup bị tắt giữa chừng: {e}");

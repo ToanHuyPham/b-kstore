@@ -8,7 +8,7 @@ import type { RichPad } from '../edit/pad';
 import type { Anchor, DraftStroke, Stroke } from './commands';
 import { Strokes, type Tool } from './read/ink';
 import { nearest, squeeze, TextIndex } from './read/passages';
-import { QUOTES, starts, TEXT_UNITS, TextInk, type Near, type Sheet } from './read/textInk';
+import { beside, columnOf, FAR, gapTo, QUOTES, starts, TEXT_UNITS, TextInk, type Ground, type Near, type Sheet } from './read/textInk';
 
 /** Bề ngang tờ giấy ở màn hình Đọc, bằng `.paper` trong `styles.css`, và lề trên của chữ trong đó. */
 const READ_WIDTH = 860;
@@ -18,9 +18,9 @@ const ABOVE = 12;
 
 /**
  * Vị trí đang bám trong khung soạn. `image` là bám vào ảnh. `lost` là chữ hay ảnh vừa bị xóa ở chỗ bám: Lùi lại, hay dán nó ra
- * chỗ khác, thì nét đi theo.
+ * chỗ khác, thì nét đi theo. `edge` là nét ở lề, bám vào đầu đoạn: gõ thêm ở đầu đoạn thì nét đứng yên.
  */
-type Spot = { pos: number; image: boolean; lost?: { image: boolean; quote: string } };
+type Spot = { pos: number; image: boolean; edge?: boolean; lost?: { image: boolean; quote: string } };
 /** Bài chưa có chữ nào: tính từ góc tờ giấy. */
 const PAGE: Spot = { pos: -1, image: false };
 
@@ -109,16 +109,14 @@ function plain(src: string): string {
 class PadSheet implements Sheet<Spot> {
   readonly key = {};
   private readonly pad: RichPad;
-  private readonly svg: SVGSVGElement;
   private readonly paper: HTMLElement;
   /** Kể cả của nét vừa tẩy, để Hoàn tác thì nét về đúng chỗ. */
   private readonly spots = new Map<Anchor, Spot>();
   private words: { doc: DocNode; index: TextIndex } | null = null;
   private texts: { doc: DocNode; text: DocText } | null = null;
 
-  constructor(pad: RichPad, svg: SVGSVGElement, paper: HTMLElement) {
+  constructor(pad: RichPad, paper: HTMLElement) {
     this.pad = pad;
-    this.svg = svg;
     this.paper = paper;
   }
 
@@ -137,7 +135,7 @@ class PadSheet implements Sheet<Spot> {
     const spots = new Set([...this.spots.values()].filter((s) => s !== PAGE));
     let before: DocText | null = null;
     for (const s of spots) {
-      const to = tr.mapping.mapResult(s.pos, 1);
+      const to = tr.mapping.mapResult(s.pos, s.edge ? -1 : 1);
       if (to.deletedAfter) {
         if (!s.lost && s.image) s.lost = { image: true, quote: String(tr.before.nodeAt(s.pos)?.attrs.src ?? '') };
         else if (!s.lost) {
@@ -166,10 +164,28 @@ class PadSheet implements Sheet<Spot> {
     }
   }
 
-  size(): [number, number] {
-    const top = this.view.dom.getBoundingClientRect().top - this.paper.getBoundingClientRect().top - ABOVE;
-    this.svg.style.top = `${top}px`;
-    return [this.paper.clientWidth, Math.max(0, this.paper.clientHeight - top)];
+  ground(): Ground {
+    const top = this.view.dom.getBoundingClientRect().top - this.corner().y;
+    return { top, above: ABOVE, width: this.paper.clientWidth, height: Math.max(0, this.paper.clientHeight - top) };
+  }
+
+  /** Góc trên bên trái tờ giấy, theo cửa sổ. */
+  private corner(): { x: number; y: number } {
+    const r = this.paper.getBoundingClientRect();
+    return { x: r.left + this.paper.clientLeft, y: r.top + this.paper.clientTop };
+  }
+
+  /** Gốc tọa độ, theo cửa sổ: mép trái tờ giấy, đầu khung soạn. */
+  private origin(): { x: number; y: number } {
+    return { x: this.corner().x, y: this.view.dom.getBoundingClientRect().top };
+  }
+
+  /** Nét của Tài liệu nằm ở lề, và Ảnh dán, thì bám như khi vừa đặt. `middle` là chỗ giữa nét, tính từ chỗ bám. */
+  settle(a: Anchor, middle: number, picture: boolean) {
+    const spot = this.find(a);
+    const starts = spot && spot !== PAGE && !spot.image && this.pad.editor.state.doc.resolve(spot.pos).parentOffset === 0;
+    const at = starts && this.box(spot);
+    if (at) spot.edge = picture || beside(this.view.dom, at.x + middle + this.origin().x);
   }
 
   find(a: Anchor): Spot | null {
@@ -223,63 +239,84 @@ class PadSheet implements Sheet<Spot> {
   }
 
   box(spot: Spot): { x: number; y: number; width: number } | null {
-    const o = this.svg.getBoundingClientRect();
+    const o = this.origin();
     if (spot === PAGE) {
       const r = this.view.dom.getBoundingClientRect();
-      return { x: r.left + r.width / 2 - Math.min(READ_WIDTH, this.paper.clientWidth) / 2 - o.left, y: r.top - READ_TOP - o.top, width: 0 };
+      return { x: r.left + r.width / 2 - Math.min(READ_WIDTH, this.paper.clientWidth) / 2 - o.x, y: r.top - READ_TOP - o.y, width: 0 };
     }
     const image = spot.image ? this.imageBox(spot.pos) : undefined;
-    if (image) return image.width > 0 ? { x: image.left - o.left, y: image.top - o.top, width: image.width } : null;
+    if (image) return image.width > 0 ? { x: image.left - o.x, y: image.top - o.y, width: image.width } : null;
     try {
       const c = this.view.coordsAtPos(spot.pos, 1);
-      return { x: c.left - o.left, y: c.top - o.top, width: 0 };
+      return { x: c.left - o.x, y: c.top - o.y, width: 0 };
     } catch {
       return null;
     }
   }
 
-  nearest(x: number, y: number): Near<Spot> {
-    const o = this.svg.getBoundingClientRect();
-    const [cx, cy] = [x + o.left, y + o.top];
+  nearest(x: number, y: number, block = false): Near<Spot> {
+    const o = this.origin();
+    const [cx, cy] = [x + o.x, y + o.y];
     /** Chỗ bám thật được tính lúc ghi, xem `saved`. */
-    const made = (spot: Spot, quote = '', imageWidth: number | null = null): Near<Spot> => {
+    const made = (spot: Spot, gap: number, quote = '', imageWidth: number | null = null): Near<Spot> => {
       const anchor: Anchor = { char_offset: 0, quote, image_width: null };
       this.spots.set(anchor, spot);
-      return { spot, anchor, imageWidth };
+      return { spot, anchor, imageWidth, gap };
     };
     for (const { pos, src } of this.images()) {
       const r = this.imageBox(pos);
-      if (r?.width && cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom) return made({ pos, image: true }, src, r.width);
+      if (r?.width && cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom) return made({ pos, image: true }, 0, src, r.width);
     }
     const { doc } = this.pad.editor.state;
     // Nhãn ẩn của ô việc cần làm không phải chữ của bài.
     if (this.words?.doc !== doc) this.words = { doc, index: new TextIndex(this.view.dom, 'style, script, label') };
     const at = this.words.index.wordNear(cx, cy);
-    if (at === null) return made(PAGE);
+    if (at === null) return made(PAGE, Infinity);
     const [node, offset] = this.words.index.place(at);
-    return made({ pos: this.view.posAtDOM(node, offset), image: false });
+    const pos = this.view.posAtDOM(node, offset);
+    const gap = gapTo(this.words.index.wordBox(at), cx, cy);
+    if (gap > 0 && (block || beside(this.view.dom, cx))) {
+      const side = block ? (this.words.index.wordNear(columnOf(this.view.dom).left, cy) ?? at) : at;
+      const start = doc.resolve(this.view.posAtDOM(...this.words.index.place(side))).start();
+      if (Math.abs(this.view.coordsAtPos(start, 1).top - cy) < FAR) return made({ pos: start, image: false, edge: true }, gap);
+    }
+    return made({ pos, image: false }, gap);
+  }
+
+  /** Chỗ này trống dù ngang với chữ: ở lề, hay ở khoảng còn lại của dòng. (x, y) theo cửa sổ. */
+  isBlank(x: number, y: number, fontSize: number): boolean {
+    if (beside(this.view.dom, x)) return true;
+    const words = new TextIndex(this.view.dom, 'style, script, label');
+    const at = words.wordNear(x, y);
+    const first = words.wordNear(columnOf(this.view.dom).left, y);
+    if (at === null || first === null) return false;
+    const [near, row] = [words.wordBox(at), words.wordBox(first)];
+    // Giữa hai đoạn văn, hay dưới dòng cuối, thì không có dòng nào ngang với chỗ này.
+    if (y < row.top || y > row.bottom) return false;
+    return Math.hypot(Math.max(near.left - x, 0, x - near.right), 4 * Math.max(near.top - y, 0, y - near.bottom)) > fontSize;
   }
 
   /** Nét để ghi: chỗ bám đổi ra đoạn chữ. `unit` là một đơn vị của nét dài mấy px, `length` là số ký tự của bài. */
-  saved({ anchor, color, points }: Stroke, unit: number, length: number): DraftStroke {
+  saved({ anchor, points, color, picture }: Stroke, unit: number, length: number): DraftStroke {
+    const look = picture ? { color, picture } : { color };
     const spot = this.spots.get(anchor!);
     // Chữ ở chỗ bám đã mất từ trước: giữ nguyên, dùng lại Bản cũ thì thấy lại.
-    if (!spot) return { anchor: anchor!, color, points };
+    if (!spot) return { anchor: anchor!, ...look, points };
     const { text } = this;
     const total = text.text.length;
     const offset = (i: number) => (total ? Math.round((i / total) * length) : 0);
-    if (spot === PAGE) return { anchor: { char_offset: 0, quote: '', image_width: null }, color, points };
+    if (spot === PAGE) return { anchor: { char_offset: 0, quote: '', image_width: null }, ...look, points };
     const node = spot.image ? this.pad.editor.state.doc.nodeAt(spot.pos) : null;
     if (node?.type.name === 'image') {
       const quote = plain(String(node.attrs.src ?? ''));
       const same = this.images().filter((i) => plain(i.src) === quote).length > 1;
       const char_offset = same ? this.pad.blockStart(this.pad.editor.state.doc.resolve(spot.pos).index(0)) : offset(text.indexAt(spot.pos));
-      return { anchor: { char_offset, quote, image_width: anchor!.image_width }, color, points };
+      return { anchor: { char_offset, quote, image_width: anchor!.image_width }, ...look, points };
     }
     const from = this.box(spot);
     if (!total) {
       const page = this.box(PAGE)!;
-      return { anchor: { char_offset: 0, quote: '', image_width: null }, color, points: shift(points, from, page, unit) };
+      return { anchor: { char_offset: 0, quote: '', image_width: null }, ...look, points: shift(points, from, page, unit) };
     }
     const i = Math.min(text.indexAt(spot.pos), total - 1);
     const pos = text.posOf(i);
@@ -299,7 +336,7 @@ class PadSheet implements Sheet<Spot> {
     }
     // Vị trí đang bám là khoảng trắng, hay chữ cũ vừa bị xóa: chuyển sang chữ gần nhất mà nét vẫn đứng yên.
     const to = pos === spot.pos ? from : this.box({ pos, image: false });
-    return { anchor: { char_offset, quote, image_width: null }, color, points: shift(points, from, to, unit) };
+    return { anchor: { char_offset, quote, image_width: null }, ...look, points: shift(points, from, to, unit) };
   }
 }
 
@@ -328,7 +365,7 @@ export class PadInk {
     this.start = new Set(start);
     this.drawn = drawn;
     this.fontSize = fontSize;
-    this.sheet = new PadSheet(pad, svg, paper);
+    this.sheet = new PadSheet(pad, paper);
     this.strokes = new Strokes(start, () => {
       this.ink.paint();
       onChange();
@@ -336,11 +373,14 @@ export class PadInk {
     const { dom } = pad.editor.view;
     // Nét nằm dưới dòng chữ cuối: bài dài ra cho đủ chỗ.
     this.ink = new TextInk<Spot>(svg, this.strokes, (bottom) => {
-      const need = bottom - (dom.getBoundingClientRect().top - svg.getBoundingClientRect().top);
-      dom.style.minHeight = bottom > 0 && need > 240 ? `${Math.ceil(need)}px` : '';
+      dom.style.minHeight = bottom > 240 ? `${Math.ceil(bottom)}px` : '';
     });
     // Chỗ bám phải tìm ngay lúc mở, trước khi người dùng sửa chữ.
-    for (const s of start) this.sheet.find(s.anchor!);
+    for (const { anchor, points, picture } of start) {
+      const xs = points.filter((_, i) => i % 2 === 0);
+      const middle = (xs.reduce((a, b) => Math.min(a, b)) + xs.reduce((a, b) => Math.max(a, b))) / 2;
+      this.sheet.settle(anchor!, (middle * fontSize) / TEXT_UNITS, !!picture);
+    }
     const moved = ({ transaction, appendedTransactions }: { transaction: Transaction; appendedTransactions: Transaction[] }) => {
       const all = [transaction, ...appendedTransactions].filter((t) => t.docChanged);
       if (!all.length) return;
@@ -373,6 +413,16 @@ export class PadInk {
 
   setTool(tool: Tool | null) {
     this.ink.setTool(tool);
+  }
+
+  addPicture(...args: Parameters<TextInk['addPicture']>) {
+    this.layout();
+    this.ink.addPicture(...args);
+  }
+
+  /** Thả ảnh ở đây thì dán tự do, thay vì chèn vào giữa chữ. */
+  isBlank(x: number, y: number): boolean {
+    return this.sheet.isBlank(x, y, this.fontSize);
   }
 
   setFontSize(size: number) {

@@ -81,8 +81,12 @@ Một đoạn chữ trong **Tài liệu** được người dùng tô màu, kèm
 _Tránh dùng_: highlight, annotation, tô sáng
 
 **Nét bút**:
-Một nét người dùng vẽ tay thẳng lên **Tài liệu**, khi đọc hoặc khi viết. Trên **Trang** thì nét nằm yên một chỗ, trên chữ thì nét bám vào chữ hay ảnh ở dưới nó. File gốc không đổi.
+Một nét người dùng vẽ tay thẳng lên **Tài liệu**, khi đọc hoặc khi viết. Trên **Trang** thì nét nằm yên một chỗ, trên chữ thì nét bám vào chữ hay ảnh ở dưới nó. Vẽ được cả ra hai bên lề. File gốc không đổi.
 _Tránh dùng_: ink, stroke, hình vẽ tay
+
+**Ảnh dán**:
+Một ảnh người dùng đặt tự do lên **Tài liệu**, thường ở chỗ trống cạnh chữ, khi đọc hoặc khi viết. Kéo đi và đổi cỡ được, không đẩy chữ. Khác ảnh chèn trong **Bài viết** ở chỗ nó không phải một phần của bài. File gốc không đổi.
+_Tránh dùng_: sticker, picture, ảnh nổi, ảnh minh họa
 
 **Hình vẽ tay**:
 Một hình người dùng tự vẽ, nằm trong **Bài viết** như một ảnh, mở ra vẽ tiếp được. Khác **Nét bút** ở chỗ nó là một phần của bài. Từ 28/12/2026 không tạo mới, chỉ vẽ tiếp hình đã có.

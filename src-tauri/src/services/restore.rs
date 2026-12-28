@@ -13,6 +13,7 @@ use super::settings::{self, BACKUP_FOLDER};
 use crate::files::{self, CopyError};
 use crate::platform::DiskSpace;
 use crate::store::backups::{self as sql, LostRow};
+use crate::store::pictures::documents_with;
 use crate::store::{self, Db};
 
 /// Một bản backup để chọn khi khôi phục.
@@ -170,11 +171,13 @@ fn report(db: &Db, lost: &[&Entry]) -> Result<RestoreReport, Error> {
     let c = db.conn();
     let mut documents: BTreeMap<i64, LostRow> = BTreeMap::new();
     let mut covers = Vec::new();
+    let mut pictures = Vec::new();
     for e in lost {
         let parts: Vec<&str> = e.path.split('/').collect();
         let rows = match parts[..] {
             ["originals", ..] => {
                 covers.extend(sql::books_with_cover(c, &e.sha256)?);
+                pictures.extend(documents_with(c, &e.sha256)?);
                 sql::lost_by_hash(c, &e.sha256)?
             }
             ["views", id, ..] => id.parse().map(|id| sql::lost_by_revision(c, id)).unwrap_or(Ok(Vec::new()))?,
@@ -194,7 +197,7 @@ fn report(db: &Db, lost: &[&Entry]) -> Result<RestoreReport, Error> {
     };
     let folder: Option<PathBuf> = settings::read(c, BACKUP_FOLDER)?;
     Ok(RestoreReport {
-        damaged: documents.into_values().map(name).collect(),
+        damaged: documents.into_values().map(name).chain(pictures.into_iter().map(|t| format!("{t} (Ảnh dán)"))).collect(),
         covers,
         missing_backup_folder: folder.filter(|f| !files::is_dir(f)),
     })
