@@ -123,8 +123,8 @@ export const sectionRename = (sectionId: number, title: string) =>
   call<BookDetail>('section_rename', { section_id: sectionId, title });
 export const sectionsReorder = (bookId: number, sectionIds: number[]) =>
   call<BookDetail>('sections_reorder', { book_id: bookId, section_ids: sectionIds });
-/** Mục vào Thùng rác. Mục cuối cùng của Sách thì Rust báo `LAST_SECTION`. */
-export const sectionDelete = (sectionId: number) => call<BookDetail>('section_delete', { section_id: sectionId });
+/** Mục vào Thùng rác. Mục cuối cùng của Sách thì Rust báo `LAST_SECTION`. Trả về dòng Thùng rác, để Khôi phục ngay. */
+export const sectionDelete = (sectionId: number) => call<number>('section_delete', { section_id: sectionId });
 /** File gốc và tên file không đổi. */
 export const documentRename = (documentId: number, title: string) =>
   call<BookDetail>('document_rename', { document_id: documentId, title });

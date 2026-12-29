@@ -3,6 +3,7 @@ import { Alert } from './Alert';
 import type { ApiError } from './api';
 import { trashList, trashPurge, trashPurgePreview, trashRestore, type Purged, type Restored, type TrashLine } from './commands';
 import { ConfirmDialog } from './Dialog';
+import { Glide } from './Glide';
 import { Icon } from './icons';
 import { dateTime, daysLeft } from './OldVersions';
 import { fileSize } from './text';
@@ -86,62 +87,64 @@ export function TrashPage({ version, onRestored, onPurged }: Props) {
         )}
       </div>
       {error && <Alert message={error} />}
-      <ul className="trash" aria-label="Thứ đã xóa">
-        {lines.map((l) => {
-          const name = lineName(l);
-          const many = l.versions.length > 1;
-          const open = opened === l.trash_ids[0];
-          return (
-            <li key={l.trash_ids[0]}>
-              <div className="trash-line">
-                <div>
-                  <b>{name}</b>
-                  <small>
-                    {l.place && `${l.place}. `}
-                    {l.kind === 'revision' ? 'Bị thay' : 'Xóa'} lúc {dateTime(l.deleted_at)}. {daysLeft(l.expires_at)}.
-                  </small>
+      <Glide order={lines.map((l) => l.trash_ids[0]).join()} rows=".trash > li">
+        <ul className="trash" aria-label="Thứ đã xóa">
+          {lines.map((l) => {
+            const name = lineName(l);
+            const many = l.versions.length > 1;
+            const open = opened === l.trash_ids[0];
+            return (
+              <li key={l.trash_ids[0]}>
+                <div className="trash-line">
+                  <div>
+                    <b>{name}</b>
+                    <small>
+                      {l.place && `${l.place}. `}
+                      {l.kind === 'revision' ? 'Bị thay' : 'Xóa'} lúc {dateTime(l.deleted_at)}. {daysLeft(l.expires_at)}.
+                    </small>
+                  </div>
+                  {many ? (
+                    <button type="button" aria-expanded={open} aria-label={`Xem các bản: ${name}`} onClick={() => setOpened(open ? null : l.trash_ids[0])}>
+                      Xem các bản
+                    </button>
+                  ) : (
+                    <button type="button" disabled={busy} aria-label={`Khôi phục ${name}`} onClick={() => void restore(l.trash_ids[0])}>
+                      <Icon name="undo" />
+                      Khôi phục
+                    </button>
+                  )}
+                  <button type="button" disabled={busy} aria-label={`Xóa hẳn ${name}`} onClick={() => void ask(l.trash_ids, name)}>
+                    Xóa hẳn
+                  </button>
                 </div>
-                {many ? (
-                  <button type="button" aria-expanded={open} aria-label={`Xem các bản: ${name}`} onClick={() => setOpened(open ? null : l.trash_ids[0])}>
-                    Xem các bản
-                  </button>
-                ) : (
-                  <button type="button" disabled={busy} aria-label={`Khôi phục ${name}`} onClick={() => void restore(l.trash_ids[0])}>
-                    <Icon name="undo" />
-                    Khôi phục
-                  </button>
+                {many && open && (
+                  <ul aria-label={name}>
+                    {l.versions.map((v) => (
+                      <li key={v.trash_id} className="trash-line">
+                        <div>
+                          {dateTime(v.replaced_at)}
+                          <small>
+                            {v.file_name}, {fileSize(v.size_bytes)}. {daysLeft(v.expires_at)}.
+                          </small>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          aria-label={`Khôi phục bản bị thay lúc ${dateTime(v.replaced_at)}`}
+                          onClick={() => void restore(v.trash_id)}
+                        >
+                          <Icon name="undo" />
+                          Khôi phục
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
                 )}
-                <button type="button" disabled={busy} aria-label={`Xóa hẳn ${name}`} onClick={() => void ask(l.trash_ids, name)}>
-                  Xóa hẳn
-                </button>
-              </div>
-              {many && open && (
-                <ul aria-label={name}>
-                  {l.versions.map((v) => (
-                    <li key={v.trash_id} className="trash-line">
-                      <div>
-                        {dateTime(v.replaced_at)}
-                        <small>
-                          {v.file_name}, {fileSize(v.size_bytes)}. {daysLeft(v.expires_at)}.
-                        </small>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        aria-label={`Khôi phục bản bị thay lúc ${dateTime(v.replaced_at)}`}
-                        onClick={() => void restore(v.trash_id)}
-                      >
-                        <Icon name="undo" />
-                        Khôi phục
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+              </li>
+            );
+          })}
+        </ul>
+      </Glide>
       {asking && (
         <ConfirmDialog
           title={asking.title}

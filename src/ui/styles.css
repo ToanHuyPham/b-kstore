@@ -69,7 +69,8 @@ h1 {
   background: transparent;
 }
 
-/* Hiệu ứng: chỉ độ mờ và dời chỗ, dưới 0,2 giây, để không phải xếp lại chữ. Chỉ có lúc hiện ra, đóng thì đóng ngay. */
+/* Hiệu ứng: chỉ độ mờ và dời chỗ, dưới 0,2 giây, để không phải xếp lại chữ. Chỉ có lúc hiện ra, đóng thì đóng ngay.
+   Riêng dòng vừa xóa thì mờ dần, dòng vừa trở lại có vệt màu, ở Glide.tsx. */
 @keyframes appear {
   from {
     opacity: 0;
@@ -602,6 +603,9 @@ kbd {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   gap: 28px 20px;
+}
+.book-grid > li {
+  border-radius: 4px;
 }
 .book-card {
   display: flex;
@@ -2028,6 +2032,32 @@ input.inline.h {
   width: max-content;
   max-width: min(640px, calc(100% - 32px));
   overflow-wrap: anywhere;
+}
+/* Vạch cạn dần tới lúc câu báo tự ẩn */
+.toast-time {
+  position: absolute;
+  inset: auto 10px 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  transform-origin: left;
+  animation: run-out linear forwards;
+}
+@keyframes run-out {
+  to {
+    transform: scaleX(0);
+  }
+}
+/* Danh sách có hiệu ứng: khung bọc không chiếm chỗ */
+.glide {
+  display: contents;
+}
+/* Bóng của dòng vừa mất */
+.leaving {
+  position: absolute !important;
+  box-sizing: border-box;
+  margin: 0 !important;
+  pointer-events: none;
 }
 .toast[role='status'] {
   padding: 10px 16px;

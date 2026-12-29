@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import type { BookDetail, DocumentItem } from './commands';
 import { Cover } from './Cover';
+import { Glide } from './Glide';
 import { Icon, StatusIcon } from './icons';
 import { MoreMenu } from './MoreMenu';
 
@@ -136,58 +137,60 @@ export function BookPage({ book, section, onOpen, onEdit, onArrange, onHighlight
           </div>
         </div>
       </header>
-      {book.sections.map((s) => {
-        const done = s.documents.filter((d) => d.status === 'done').length;
-        return (
-          <section
-            key={s.id}
-            className={`part${dropSectionId === s.id ? ' drop-on' : ''}`}
-            aria-label={`Mục ${s.title}`}
-            data-section-id={s.id}
-          >
-            <h2>
-              {s.title}
-              <small>{s.documents.length ? `${done}/${s.documents.length} đã đọc` : 'Chưa có Tài liệu'}</small>
-            </h2>
-            {s.documents.map((d) => (
-              <button key={d.id} type="button" className="doc-row" onClick={() => onOpen(d.id)}>
-                <StatusIcon status={d.status} />
-                <span className="t">
-                  {d.title}
-                  {d.kind === 'pdf' && !d.has_text && <small>Không tìm được bên trong</small>}
-                </span>
-                <span className="m">{kindLabel(d)}</span>
-              </button>
-            ))}
-            {s.documents.length === 0 ? (
-              <div className="drop" title="PDF, Word, Excel, PowerPoint, CSV, EPUB, Markdown, Text, HTML, ảnh PNG, JPG, WEBP, GIF, SVG, MP3, MP4, và .zip gồm bài kèm ảnh">
-                <p>
-                  <b>Kéo file vào đây</b>
-                  <small>PDF, Office, EPUB, Markdown, HTML, ảnh, âm thanh, video</small>
-                </p>
-                <button type="button" disabled={importing} title={busy} onClick={() => onAddFiles(s.id)}>
-                  Chọn file…
+      <Glide order={book.sections.map((s) => `${s.id}:${s.documents.map((d) => d.id)}`).join()} rows=".part, .doc-row" along=".part-adds">
+        {book.sections.map((s) => {
+          const done = s.documents.filter((d) => d.status === 'done').length;
+          return (
+            <section
+              key={s.id}
+              className={`part${dropSectionId === s.id ? ' drop-on' : ''}`}
+              aria-label={`Mục ${s.title}`}
+              data-section-id={s.id}
+            >
+              <h2>
+                {s.title}
+                <small>{s.documents.length ? `${done}/${s.documents.length} đã đọc` : 'Chưa có Tài liệu'}</small>
+              </h2>
+              {s.documents.map((d) => (
+                <button key={d.id} type="button" className="doc-row" onClick={() => onOpen(d.id)}>
+                  <StatusIcon status={d.status} />
+                  <span className="t">
+                    {d.title}
+                    {d.kind === 'pdf' && !d.has_text && <small>Không tìm được bên trong</small>}
+                  </span>
+                  <span className="m">{kindLabel(d)}</span>
                 </button>
-                <WriteButtons section={s} onNote={onNote} onDiagram={onDiagram} />
-              </div>
-            ) : (
-              <div className="part-adds">
-                <button
-                  type="button"
-                  disabled={importing}
-                  title={busy}
-                  aria-label={`Thêm file vào Mục ${s.title}`}
-                  onClick={() => onAddFiles(s.id)}
-                >
-                  <Icon name="plus" />
-                  Thêm file
-                </button>
-                <WriteButtons section={s} onNote={onNote} onDiagram={onDiagram} />
-              </div>
-            )}
-          </section>
-        );
-      })}
+              ))}
+              {s.documents.length === 0 ? (
+                <div className="drop" title="PDF, Word, Excel, PowerPoint, CSV, EPUB, Markdown, Text, HTML, ảnh PNG, JPG, WEBP, GIF, SVG, MP3, MP4, và .zip gồm bài kèm ảnh">
+                  <p>
+                    <b>Kéo file vào đây</b>
+                    <small>PDF, Office, EPUB, Markdown, HTML, ảnh, âm thanh, video</small>
+                  </p>
+                  <button type="button" disabled={importing} title={busy} onClick={() => onAddFiles(s.id)}>
+                    Chọn file…
+                  </button>
+                  <WriteButtons section={s} onNote={onNote} onDiagram={onDiagram} />
+                </div>
+              ) : (
+                <div className="part-adds">
+                  <button
+                    type="button"
+                    disabled={importing}
+                    title={busy}
+                    aria-label={`Thêm file vào Mục ${s.title}`}
+                    onClick={() => onAddFiles(s.id)}
+                  >
+                    <Icon name="plus" />
+                    Thêm file
+                  </button>
+                  <WriteButtons section={s} onNote={onNote} onDiagram={onDiagram} />
+                </div>
+              )}
+            </section>
+          );
+        })}
+      </Glide>
     </>
   );
 }

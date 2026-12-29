@@ -224,9 +224,13 @@ function fakeRust() {
       return gone;
     },
     section_delete: (a) => {
-      const { b } = sectionOf(a.section_id);
-      b.sections = b.sections.filter((s) => s.id !== a.section_id);
-      return detail(b);
+      const { b, s } = sectionOf(a.section_id);
+      const before = b.sections;
+      b.sections = b.sections.filter((x) => x !== s);
+      return trash({ kind: 'section', label: s.title, place: b.title, document_count: s.docs.length }, () => {
+        b.sections = before;
+        return { book_id: b.id, section_id: s.id, document_id: null, place: `${b.title} › ${s.title}`, lost_bookmarks: 0 };
+      });
     },
   };
 
@@ -951,7 +955,7 @@ describe('Thư viện đang mở', () => {
       expect((await button('Xóa Mục Nội dung', list)).disabled).toBe(true);
     });
 
-    it('xóa Mục hỏi lại rồi đưa Mục vào Thùng rác', async () => {
+    it('xóa Mục hỏi lại rồi đưa Mục vào Thùng rác, Hoàn tác được ngay', async () => {
       const { addBook } = fakeRust();
       const b = addBook('Học Docker', { sections: ['Cơ bản', 'Nâng cao'] });
       const advanced = b.sections[1].id;
@@ -964,6 +968,8 @@ describe('Thư viện đang mở', () => {
       await vi.waitFor(() => expect(names(list)).toEqual(['Cơ bản']));
       expect(calls('section_delete')).toEqual([{ section_id: advanced }]);
       expect((await button('Xóa Mục Cơ bản', list)).disabled).toBe(true);
+      await click('Hoàn tác');
+      await vi.waitFor(() => expect(names(list)).toEqual(['Cơ bản', 'Nâng cao']));
     });
 
     it('bấm Xong thì về Sách, Mục lục theo thứ tự mới; Mục trống ghi Chưa có Tài liệu', async () => {
@@ -1076,7 +1082,7 @@ describe('Thư viện đang mở', () => {
       }
     });
 
-    it('xóa Sách có Tài liệu thì hỏi trước, về màn hình chính, Khôi phục được ngay rồi Mở', async () => {
+    it('xóa Sách có Tài liệu thì hỏi trước, về màn hình chính, Hoàn tác được ngay rồi Mở', async () => {
       const { addBook } = fakeRust();
       addBook('Học Docker', { docs: ['done', 'unread'] });
       render(<App />);
@@ -1088,10 +1094,33 @@ describe('Thư viện đang mở', () => {
       await click('Xóa', d);
       const done = await toast('Đã chuyển vào Thùng rác.');
       await vi.waitFor(() => expect(within(side()).queryByRole('button', { name: 'Học Docker' })).toBeNull());
-      await click('Khôi phục', done);
+      await click('Hoàn tác', done);
       await click('Mở', await toast('Đã khôi phục Sách Học Docker.'));
       expect(await screen.findByRole('heading', { level: 1, name: 'Học Docker' })).toBeTruthy();
       expect(document.querySelector('.toast')).toBeNull();
+    });
+
+    it('Ctrl + Z hoàn tác lần xóa, kể cả khi đã sang màn hình khác; đang gõ trong một ô thì không', async () => {
+      const { addBook } = fakeRust();
+      addBook('Học Docker', { docs: ['done', 'unread'] });
+      render(<App />);
+      await openBook('Học Docker');
+      await click('Thao tác với Sách');
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Sắp xếp Mục lục' }));
+      await click('Xóa Tài liệu 2');
+      await toast('Đã chuyển vào Thùng rác.');
+      const undo = { key: 'z', ctrlKey: true };
+      expect(fireEvent.keyDown(screen.getByRole('textbox', { name: 'Tên Tài liệu Tài liệu 1' }), undo)).toBe(true);
+      expect(calls('trash_restore')).toEqual([]);
+      await click('Xong');
+      await screen.findByRole('heading', { level: 1, name: 'Học Docker' });
+      await toast('Đã chuyển vào Thùng rác.');
+      expect(fireEvent.keyDown(document.body, undo)).toBe(false);
+      await toast('Đã khôi phục vào Học Docker › Nội dung.');
+      expect(calls('trash_restore')).toHaveLength(1);
+      // Không còn gì để hoàn tác thì phím này không làm gì.
+      expect(fireEvent.keyDown(document.body, undo)).toBe(true);
+      expect(calls('trash_restore')).toHaveLength(1);
     });
 
     it('xóa Sách không có Tài liệu thì làm ngay', async () => {
@@ -1117,7 +1146,7 @@ describe('Thư viện đang mở', () => {
       await click('Xóa Tài liệu 2');
       await toast('Đã chuyển vào Thùng rác.');
       expect(docs()).toEqual(['Tài liệu 1', 'Tài liệu 3']);
-      await click('Khôi phục', await toast('Đã chuyển vào Thùng rác.'));
+      await click('Hoàn tác', await toast('Đã chuyển vào Thùng rác.'));
       await toast('Đã khôi phục vào Học Docker › Nội dung.');
       await vi.waitFor(() => expect(docs()).toEqual(['Tài liệu 1', 'Tài liệu 2', 'Tài liệu 3']));
 

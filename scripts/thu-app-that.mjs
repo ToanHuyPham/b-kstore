@@ -475,7 +475,7 @@ try {
   await rare('Xóa');
   const toast = (text) => w.until(`câu báo "${text}"`, (t) => document.querySelector('.toast span')?.textContent.startsWith(t), text);
   await toast('Đã chuyển vào Thùng rác.');
-  await press('Khôi phục');
+  await press('Hoàn tác');
   await toast('Đã khôi phục vào Kiểm app thật ›');
   await press('Mở');
   await w.until('đọc lại ảnh vừa khôi phục', () => document.querySelector('.crumb b')?.textContent === 'Hình' && !!document.querySelector('.write-acts'));

@@ -58,7 +58,11 @@ _Tránh dùng_: lưu trữ, archive
 
 **Khôi phục**:
 Đưa một thứ từ **Thùng rác** về chỗ cũ. Dựng lại cả **Thư viện** từ bản backup thì gọi đủ là **Khôi phục từ backup**.
-_Tránh dùng_: hoàn tác, undo, restore
+_Tránh dùng_: undo, restore
+
+**Hoàn tác**:
+Bỏ việc vừa làm, ngay lúc đó, bằng nút trong câu báo hay Ctrl + Z. Vừa xóa thì Hoàn tác là **Khôi phục** đúng lượt xóa đó.
+_Tránh dùng_: undo, quay lại
 
 **Xóa hẳn**:
 Xóa khỏi **Thùng rác**, không lấy lại được trong app.

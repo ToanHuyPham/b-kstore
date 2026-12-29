@@ -5,7 +5,7 @@
 
 use serde::Serialize;
 
-use super::books::{BookDetail, live_book};
+use super::books::live_book;
 use super::office_edit;
 use super::reader::live_document;
 use super::revisions::{self, OldVersion, Restored};
@@ -59,8 +59,8 @@ impl Library {
         Ok(trash_id)
     }
 
-    /// Đưa Mục và các Tài liệu trong đó vào Thùng rác. Sách luôn còn ít nhất một Mục.
-    pub fn delete_section(&mut self, id: i64) -> Result<BookDetail, Error> {
+    /// Đưa Mục và các Tài liệu trong đó vào Thùng rác. Sách luôn còn ít nhất một Mục. Trả về `trash_id`.
+    pub fn delete_section(&mut self, id: i64) -> Result<i64, Error> {
         let days = settings::read(self.db.conn(), TRASH_DAYS)?;
         let tx = self.db.transaction()?;
         let section = books_sql::section(&tx, id)?.ok_or(Error::SectionNotFound(id))?;
@@ -69,9 +69,9 @@ impl Library {
         }
         let book = live_book(&tx, section.book_id)?;
         let documents = documents_in(&tx, &[id])?;
-        trash(&tx, &NewItem { kind: "section", ..item(&section.title, &book.title, days) }, &[], &[id], &documents)?;
+        let trash_id = trash(&tx, &NewItem { kind: "section", ..item(&section.title, &book.title, days) }, &[], &[id], &documents)?;
         tx.commit()?;
-        self.book(section.book_id)
+        Ok(trash_id)
     }
 
     /// Các Tài liệu `ids` vào Thùng rác trong một lượt. Một cái không xóa được thì không xóa cái nào. Trả về `trash_id`.

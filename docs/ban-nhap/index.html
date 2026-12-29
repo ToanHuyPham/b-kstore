@@ -518,7 +518,7 @@ const E=[
 {id:'55',t:'Phím tắt',w:ME,pr:2,as:'chủ thư viện',want:'làm các việc hay dùng bằng bàn phím',so:'không phải rời tay đi tìm nút',ac:[
  'Ctrl + / hoặc F1 mở bảng Phím tắt, liệt kê theo từng màn hình. Trong Cài đặt cũng có nút mở bảng này.',
  'Ở mọi màn hình: Ctrl + K tìm, Ctrl + \\ ẩn hiện cột trái, Ctrl + , mở Cài đặt.',
- 'Ctrl + N: ở màn hình chính là Tạo Sách, trong Sách là Viết mới vào Mục đầu, khi đọc là Viết mới ngay sau Tài liệu này. Ctrl + O trong Sách là Thêm file vào Mục đầu.',
+ 'Ctrl + N: ở màn hình chính là Tạo Sách, trong Sách là Viết mới vào Mục đầu, khi đọc là Viết mới ngay sau Tài liệu này. Ctrl + O trong Sách là Thêm file vào Mục đầu. Ctrl + Z ngoài lúc đọc và viết là hoàn tác lần xóa vừa rồi (US-28).',
  'Khi đọc: Ctrl + E là nút Sửa hoặc Sửa bằng Word, Excel, PowerPoint. Ctrl + = và Ctrl + - đổi cỡ chữ (US-22), với PDF và slide thì phóng Trang (US-15). Ctrl + 0 về cỡ 18 hoặc Vừa khung. Các phím Ctrl + ←, →, B, H như US-14, US-21, US-48.',
  'Khi viết: Ctrl + S lưu ngay và vẫn viết tiếp, không có gì mới thì vẫn báo "Đã lưu". Ctrl + Enter là Xong. Ctrl + = và Ctrl + - đổi cỡ chữ.',
  'Ctrl + F khi đọc bài chữ hoặc khi viết thì mở thanh tìm có sẵn của WebView2, tìm trong bài đó. PDF, slide, bảng tính và các màn hình khác thì mở ô Tìm như Ctrl + K.',
@@ -617,7 +617,9 @@ const E=[
  'Xong thì báo, ví dụ "Đã thay file. 1 Bookmark không còn đúng vị trí."',
  'Chỗ đang đọc không còn trong bản mới thì về đầu Tài liệu. Lỗi giữa chừng thì bản cũ vẫn đang dùng.']},
 {id:'28',t:'Xóa vào Thùng rác',w:ME,pr:1,as:'chủ thư viện',want:'xóa Tài liệu, Mục hoặc cả Sách',so:'Thư viện gọn mà vẫn lấy lại được khi lỡ tay',ac:[
- 'Xóa Tài liệu ở màn hình Đọc hoặc trong Sắp xếp Mục lục, một hay nhiều cái một lượt. Làm ngay và báo "Đã chuyển vào Thùng rác." kèm nút Khôi phục.',
+ 'Xóa Tài liệu ở màn hình Đọc hoặc trong Sắp xếp Mục lục, một hay nhiều cái một lượt. Làm ngay và báo "Đã chuyển vào Thùng rác." kèm nút Hoàn tác.',
+ 'Câu báo sau khi xóa Tài liệu, Mục hay Sách đều có nút Hoàn tác, đưa thứ vừa xóa về đúng chỗ cũ. Câu báo ở lại 10 giây, có vạch cạn dần, rê chuột vào thì ở lại hẳn. Sang màn hình khác trong lúc đó vẫn hoàn tác được. Ctrl + Z làm như nút này, trừ khi đang đọc, đang viết hay đang gõ trong một ô.',
+ 'Dòng vừa xóa mờ dần, các dòng dưới trượt lên. Dòng vừa trở lại có vệt màu để thấy ngay nó nằm ở đâu.',
  'Xóa Mục hoặc Sách có Tài liệu bên trong thì hỏi trước, ví dụ "Xóa Sách Học Docker và 12 Tài liệu?"',
  'Thùng rác hiện mỗi lượt xóa một dòng: tên, chỗ cũ, ngày xóa, còn mấy ngày. Xóa Sách có 12 Tài liệu là một dòng "Sách Học Docker, 12 Tài liệu".',
  'Bản cũ do sửa hoặc Thay file được gom thành một dòng cho mỗi Tài liệu: "Bản cũ của {tên}, 3 bản". Bản cũ của Tài liệu đang nằm trong Thùng rác thì đi theo Tài liệu đó, không hiện riêng.',
@@ -1234,7 +1236,7 @@ const AP=[
  ['command','search','Tìm theo tên và nội dung {q, limit, cursor}. Mỗi dòng có type là book, section hoặc document, và chỗ khớp: page_no, sheet, row (dòng trong sheet, đếm từ 0) hoặc char_offset. snippet là các khúc [chữ, có phải từ khóa không]. next_cursor gửi lại để lấy lượt sau, null là hết','US-24']]],
 ['Xóa và Thùng rác',[
  ['command','book_delete','Sách vào Thùng rác. Trả trash_id, để Khôi phục ngay','US-28'],
- ['command','section_delete','Mục vào Thùng rác','US-28, US-08'],
+ ['command','section_delete','Mục vào Thùng rác. Trả trash_id, để Khôi phục ngay','US-28, US-08'],
  ['command','documents_delete','Một hay nhiều Tài liệu {document_ids} vào Thùng rác trong một lượt. Trả trash_id. Một cái không xóa được thì không xóa cái nào','US-28'],
  ['command','trash_list','Danh sách lượt xóa, mới nhất đứng đầu. Bản cũ của cùng một Tài liệu là một dòng, có nhiều trash_ids và danh sách versions','US-28'],
  ['command','trash_restore','Khôi phục một dòng trash_id, hoặc dùng lại một Bản cũ. Có document_id thì chỉ lấy Tài liệu đó ra khỏi dòng. Trả book_id, section_id, document_id, place và lost_bookmarks. Dùng lại Bản cũ mà Tài liệu đang được sửa thì báo DOCUMENT_EDITING','US-29, US-41'],

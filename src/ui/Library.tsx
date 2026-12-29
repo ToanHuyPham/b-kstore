@@ -94,13 +94,13 @@ type Open =
   | { kind: 'restore' }
   | { kind: 'delete-book'; book: BookDetail };
 
-/** Câu báo ở dưới cùng: vừa xóa thì có nút Khôi phục, vừa khôi phục thì có nút Mở. */
+/** Câu báo ở dưới cùng: vừa xóa thì có nút Hoàn tác, vừa khôi phục thì có nút Mở. */
 type Toast = { message: string; trashId?: number; open?: View };
 
 /** Dùng khi chưa đọc được cài đặt, giống mặc định của Rust. */
 const DEFAULT_SETTINGS: Settings = { books_sort: 'recent', theme: 'system', font_size: 18, pdf_zoom: 'fit-page', play_rate: 1, side_hidden: false };
 
-/** Câu báo có nút Khôi phục hay Mở tự ẩn sau bấy lâu: thứ vừa xóa vẫn còn trong Thùng rác. Câu báo lỗi thì ở lại. */
+/** Câu báo có nút Hoàn tác hay Mở tự ẩn sau bấy lâu: thứ vừa xóa vẫn còn trong Thùng rác. Câu báo lỗi thì ở lại. */
 const TOAST_MS = 10_000;
 /** Trạng thái đọc đổi liên tiếp, ví dụ lúc sang Tài liệu khác, thì chờ bấy lâu rồi đọc lại Mục lục một lần. */
 const REREAD_MS = 60;
@@ -183,7 +183,10 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
   }, []);
 
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** Đã rê chuột vào câu báo: nó ở lại, không đếm lùi nữa. */
+  const [toastHeld, setToastHeld] = useState(false);
   useEffect(() => {
+    setToastHeld(false);
     if (!toast || (toast.trashId === undefined && !toast.open)) return;
     toastTimer.current = setTimeout(() => setToast(null), TOAST_MS);
     return () => clearTimeout(toastTimer.current);
@@ -214,7 +217,8 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
   const show = (next: View) => {
     setError(null);
     files.clearNotice();
-    setToast(null);
+    // Vừa xóa nhầm mà đã sang màn hình khác thì vẫn hoàn tác được, tới khi câu báo tự ẩn.
+    setToast((t) => (t?.trashId === undefined ? null : t));
     // Về màn hình chính, hay từ một Tài liệu về lại Sách của nó, thì đứng đúng chỗ cũ. Còn lại mở từ đầu.
     const back = next.screen === 'home' || (next.screen === 'book' && 'bookId' in view && view.bookId === next.bookId);
     // Event cuộn chờ tới khung hình sau mới có: máy bận mà bấm nhanh thì nó chưa kịp ghi, nên lúc rời đi đọc thẳng.
@@ -416,6 +420,8 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
     refresh();
   };
 
+  /** Ctrl + Z hoàn tác lần xóa. Khi đọc và khi viết thì phím đó là của bút và khung soạn. */
+  const undoKey = toast?.trashId !== undefined && view.screen !== 'read' && view.screen !== 'write';
   /** Phím tắt chung (US-55). Phím riêng của màn hình Đọc và Viết thì Reader và `useWriting` tự nghe. */
   const appKey = useRef<(e: KeyboardEvent) => void>(() => {});
   appKey.current = (e) => {
@@ -426,6 +432,8 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
     if (key === 'find-here' && (text || view.screen === 'read')) return;
     const first = view.screen === 'book' ? current?.sections[0] : undefined;
     const nothing = () => {};
+    // Đang gõ trong một ô thì Ctrl + Z là của ô đó.
+    const typing = (e.target as Element | null)?.closest?.('input:not([type=checkbox]), textarea');
     const resize = () => text && resizeText(RESIZE[key]!);
     const runs: Partial<Record<Shortcut, () => unknown>> = {
       find,
@@ -442,6 +450,7 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
       smaller: resize,
       normal: resize,
       browser: nothing,
+      undo: undoKey && !typing ? () => undoDelete(toast.trashId!) : undefined,
     };
     const run = runs[key];
     if (!run) return;
@@ -584,11 +593,20 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
         </div>
       )}
       {toast && (
-        <div className="toast" role="alert" onPointerEnter={() => clearTimeout(toastTimer.current)}>
+        <div
+          key={toast.trashId}
+          className="toast"
+          role="alert"
+          onPointerEnter={() => {
+            clearTimeout(toastTimer.current);
+            setToastHeld(true);
+          }}
+        >
           <span>{toast.message}</span>
           {toast.trashId !== undefined && (
-            <button type="button" onClick={() => undoDelete(toast.trashId!)}>
-              Khôi phục
+            <button type="button" title={undoKey ? 'Ctrl + Z' : undefined} onClick={() => undoDelete(toast.trashId!)}>
+              <Icon name="undo" />
+              Hoàn tác
             </button>
           )}
           {toast.open && (
@@ -599,6 +617,7 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
           <button type="button" className="ib" aria-label="Đóng câu báo" onClick={() => setToast(null)}>
             <Icon name="x" />
           </button>
+          {toast.trashId !== undefined && !toastHeld && <i className="toast-time" style={{ animationDuration: `${TOAST_MS}ms` }} aria-hidden="true" />}
         </div>
       )}
     </>

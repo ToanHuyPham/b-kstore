@@ -15,6 +15,8 @@ export type Shortcut =
   | 'previous'
   | 'mark'
   | 'paint'
+  /** Hoàn tác lần xóa vừa rồi. Khi đọc và khi viết thì Ctrl + Z là của bút và khung soạn. */
+  | 'undo'
   /** Phím của trình duyệt mà app không dùng: lưu trang, in trang, nạp lại trang. Chặn để không mất chỗ đang làm. */
   | 'browser';
 
@@ -35,6 +37,7 @@ const WITH_CTRL: Record<string, Shortcut> = {
   arrowleft: 'previous',
   b: 'mark',
   h: 'paint',
+  z: 'undo',
   s: 'browser',
   p: 'browser',
   r: 'browser',
@@ -73,6 +76,7 @@ export const SHORTCUTS: { title: string; keys: [keys: string, does: string][] }[
     keys: [
       ['Ctrl + N', 'Ở màn hình chính: Tạo Sách. Trong Sách: Viết mới vào Mục đầu'],
       ['Ctrl + O', 'Trong Sách: Thêm file vào Mục đầu'],
+      ['Ctrl + Z', 'Hoàn tác lần xóa vừa rồi, khi câu báo còn hiện'],
     ],
   },
   {

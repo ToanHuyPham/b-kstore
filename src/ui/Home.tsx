@@ -17,6 +17,7 @@ import {
 } from './commands';
 import { Cover } from './Cover';
 import { ConfirmDialog } from './Dialog';
+import { Glide } from './Glide';
 import { Icon } from './icons';
 import { MoreMenu } from './MoreMenu';
 import { backupWarning, clock } from './text';
@@ -56,6 +57,8 @@ export function Home({ memory, allBooks, version, onOpenBook, onRead, onResume, 
   const [sort, setSort] = useState<BooksSort | null>(memory.current?.sort ?? null);
   const [tagId, setTagId] = useState<number | null>(memory.current?.tagId ?? null);
   const [books, setBooks] = useState<BookSummary[] | null>(memory.current?.books ?? null);
+  /** Danh sách đang hiện là của Nhãn và cách xếp nào. */
+  const [scope, setScope] = useState('');
   const [error, setError] = useState<ApiError | null>(null);
   const [dropping, setDropping] = useState<Draft | null>(null);
   useEffect(() => {
@@ -84,7 +87,11 @@ export function Home({ memory, allBooks, version, onOpenBook, onRead, onResume, 
     if (sort === null) return;
     let alive = true;
     booksList(tagId).then(
-      (list) => alive && setBooks(list),
+      (list) => {
+        if (!alive) return;
+        setBooks(list);
+        setScope(`${tagId} ${sort}`);
+      },
       (e: ApiError) => alive && setError(e),
     );
     return () => {
@@ -254,33 +261,35 @@ export function Home({ memory, allBooks, version, onOpenBook, onRead, onResume, 
                 </button>
               </MoreMenu>
             </div>
-            <ul className="book-grid" aria-label="Sách">
-              {books.map((b) => (
-                <li key={b.id}>
-                  <button type="button" className="book-card" onClick={() => onOpenBook(b.id)}>
-                    <Cover book={b} />
-                    {b.done_count > 0 && b.done_count < b.document_count && (
-                      <span className="card-bar" aria-hidden="true">
-                        <i style={{ width: `${(b.done_count / b.document_count) * 100}%` }} />
-                      </span>
-                    )}
-                    <strong>{b.title}</strong>
-                    <small>
-                      {b.done_count}/{b.document_count} đã đọc
-                    </small>
-                    {b.tags.length > 0 && <small className="card-tags">{b.tags.map((t) => t.name).join(', ')}</small>}
+            <Glide order={books.map((b) => b.id).join()} rows=".book-grid > li" scope={scope} halo={8}>
+              <ul className="book-grid" aria-label="Sách">
+                {books.map((b) => (
+                  <li key={b.id}>
+                    <button type="button" className="book-card" onClick={() => onOpenBook(b.id)}>
+                      <Cover book={b} />
+                      {b.done_count > 0 && b.done_count < b.document_count && (
+                        <span className="card-bar" aria-hidden="true">
+                          <i style={{ width: `${(b.done_count / b.document_count) * 100}%` }} />
+                        </span>
+                      )}
+                      <strong>{b.title}</strong>
+                      <small>
+                        {b.done_count}/{b.document_count} đã đọc
+                      </small>
+                      {b.tags.length > 0 && <small className="card-tags">{b.tags.map((t) => t.name).join(', ')}</small>}
+                    </button>
+                  </li>
+                ))}
+                <li>
+                  <button type="button" className="book-card new" onClick={onCreateBook}>
+                    <span className="cover-ph" aria-hidden="true">
+                      <Icon name="plus" />
+                    </span>
+                    <strong>Tạo Sách</strong>
                   </button>
                 </li>
-              ))}
-              <li>
-                <button type="button" className="book-card new" onClick={onCreateBook}>
-                  <span className="cover-ph" aria-hidden="true">
-                    <Icon name="plus" />
-                  </span>
-                  <strong>Tạo Sách</strong>
-                </button>
-              </li>
-            </ul>
+              </ul>
+            </Glide>
           </>
         )
       )}

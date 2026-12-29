@@ -1,6 +1,6 @@
 /**
- * Kiểm Thùng rác trên Edge chạy ẩn (US-28, US-29, US-30): xóa ở màn hình Đọc và màn hình Sách, câu báo có Khôi phục,
- * Mở; danh sách Bản cũ; hỏi trước khi xóa hẳn; cửa sổ rộng và hẹp, sáng và tối.
+ * Kiểm Thùng rác trên Edge chạy ẩn (US-28, US-29, US-30): xóa ở màn hình Đọc, Sắp xếp Mục lục và màn hình Sách, câu báo có
+ * Hoàn tác, Mở; dòng vừa xóa mờ dần, dòng trở lại có vệt màu, Ctrl + Z, Windows tắt hiệu ứng thì không có gì chạy; danh sách Bản cũ; hỏi trước khi xóa hẳn; cửa sổ rộng và hẹp, sáng và tối.
  * Chạy: npm run build, rồi node scripts/thu-thung-rac.mjs [thư mục lưu ảnh chụp]
  */
 import { openApp } from './edge-an.mjs';
@@ -74,7 +74,7 @@ const press = (text, root = 'body') =>
     b.click();
   }, text, root);
 const toast = (text) => until(`câu báo "${text}"`, (t) => document.querySelector('.toast span')?.textContent === t, text);
-const lines = () => js(() => [...document.querySelectorAll('.trash > li b')].map((b) => b.textContent));
+const lines = () => js(() => [...document.querySelectorAll('.trash > li:not(.leaving) b')].map((b) => b.textContent));
 
 try {
   await size(1280);
@@ -101,16 +101,55 @@ try {
   await js(() => document.querySelector('.info .more button').click());
   await press('Xóa', '.info .menu');
   await toast('Đã chuyển vào Thùng rác.');
-  check('xóa ở màn hình Đọc thì về Sách, Mục lục còn một', (await js(() => document.querySelectorAll('.doc-row').length)) === 1);
+  check('xóa ở màn hình Đọc thì về Sách, Mục lục còn một', (await js(() => document.querySelectorAll('.doc-row:not(.leaving)').length)) === 1);
   await shot('vua-xoa');
-  await press('Khôi phục', '.toast');
+  await press('Hoàn tác', '.toast');
   await toast('Đã khôi phục vào Học Docker › Nội dung.');
   await press('Mở', '.toast');
   await until('mở lại bài vừa khôi phục', () => document.querySelector('iframe')?.contentDocument?.querySelectorAll('p').length === 2);
-  check('Khôi phục rồi Mở thì đọc được ngay', await js(() => !document.querySelector('.toast')));
+  check('Hoàn tác rồi Mở thì đọc được ngay', await js(() => !document.querySelector('.toast')));
 
   await js(() => [...document.querySelectorAll('.crumb button')].at(-1).click());
   await until('màn hình Sách', () => !!document.querySelector('.book-head .more button'));
+
+  // Hiệu ứng khi xóa và khi hoàn tác ở Sắp xếp Mục lục.
+  await js(() => document.querySelector('.book-head .more button').click());
+  await press('Sắp xếp Mục lục', '.menu');
+  await until('Sắp xếp Mục lục', () => document.querySelectorAll('.arr-docs > li').length === 2);
+  await sleep(300);
+  /** Làm một việc rồi ghi lại từng khung hình trong nửa giây: mấy dòng, có bóng không, dòng thứ `n` lệch bao nhiêu, có vệt màu không. */
+  const film = (does) =>
+    js(async (d) => {
+      if (d === 'xóa') document.querySelector('.arr-docs [aria-label="Xóa Cài đặt"]').click();
+      else dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, cancelable: true }));
+      const seen = { ghost: false, slid: false, flash: false };
+      for (const end = performance.now() + 500; performance.now() < end; await new Promise(requestAnimationFrame)) {
+        const rows = [...document.querySelectorAll('.arr-docs > li:not(.leaving)')];
+        const ghost = document.querySelector('.leaving');
+        seen.ghost ||= !!ghost && Number(getComputedStyle(ghost).opacity) < 1 && ghost.inert;
+        seen.slid ||= rows.some((r) => !['none', '0px'].includes(getComputedStyle(r).translate));
+        seen.flash ||= rows.some((r) => getComputedStyle(r).backgroundColor !== 'rgba(0, 0, 0, 0)');
+      }
+      return { ...seen, left: document.querySelectorAll('.leaving').length, rows: document.querySelectorAll('.arr-docs > li').length };
+    }, does);
+  const gone = await film('xóa');
+  check('xóa: dòng đó mờ dần, dòng dưới trượt lên, không sót bóng', gone.ghost && gone.slid && !gone.flash && gone.left === 0 && gone.rows === 1, gone);
+  await toast('Đã chuyển vào Thùng rác.');
+  const bar = await js(() => new DOMMatrix(getComputedStyle(document.querySelector('.toast-time')).transform).a);
+  check('câu báo có vạch thời gian đang cạn dần', bar > 0.85 && bar < 1, bar);
+  await shot('vua-xoa-trong-sap-xep');
+  const back = await film('hoàn tác');
+  check('Ctrl + Z: dòng trở lại đúng chỗ, có vệt màu', back.flash && back.slid && !back.ghost && back.rows === 2 && (await js(() => document.querySelector('.arr-docs > li input.inline').value)) === 'Cài đặt', back);
+  await shot('vua-hoan-tac');
+  await toast('Đã khôi phục vào Học Docker › Nội dung.');
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  await sleep(1500);
+  const still = [await film('xóa'), await film('hoàn tác')];
+  check('Windows tắt hiệu ứng: xóa và hoàn tác vẫn được, không có gì chuyển động', still.every((s) => !s.ghost && !s.slid && !s.flash) && still.map((s) => s.rows).join() === '1,2', still);
+  await send('Emulation.setEmulatedMedia', { features: [] });
+  await press('Xong');
+  await until('màn hình Sách', () => !!document.querySelector('.book-head .more button'));
+
   await js(() => document.querySelector('.book-head .more button').click());
   await press('Xóa Sách', '.menu');
   await until('hộp hỏi', () => !!document.querySelector('.dlg'));
@@ -120,6 +159,7 @@ try {
   await toast('Đã chuyển vào Thùng rác.');
 
   await press('Thùng rác', '.side');
+  check('sang màn hình khác thì vẫn còn nút Hoàn tác', await js(() => [...document.querySelectorAll('.toast button')].some((b) => b.textContent === 'Hoàn tác')));
   await until('Thùng rác', () => document.querySelectorAll('.trash > li').length === 4);
   check('mỗi lượt xóa một dòng', (await lines())[0] === 'Sách Học Docker, 2 Tài liệu', await lines());
   await press('Xem các bản', '.trash');

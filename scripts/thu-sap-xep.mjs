@@ -67,7 +67,8 @@ const moveTo = async (from, to) => {
 };
 const drop = async (to) => {
   await mouse('mouseReleased', to, { button: 'left', clickCount: 1 });
-  await sleep(150);
+  // Chờ các dòng trượt xong (180 ms) rồi mới đo chỗ.
+  await sleep(300);
 };
 const drag = async (selector, to) => {
   await moveTo(await hold(selector), to);

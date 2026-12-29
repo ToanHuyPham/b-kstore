@@ -797,7 +797,7 @@ describe('Đọc', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Học Docker' })).toBeTruthy();
     expect(calls('documents_delete')).toEqual([{ document_ids: [1] }]);
     await vi.waitFor(() => expect(within(side()).queryByRole('button', { name: /Tóm tắt/ })).toBeNull());
-    expect(screen.getByRole('button', { name: 'Khôi phục' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Hoàn tác' })).toBeTruthy();
   });
 
   it('Lưu file gốc: chọn chỗ rồi chép, bấm Hủy thì thôi, File gốc hỏng thì báo (US-31)', async () => {

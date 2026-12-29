@@ -15,6 +15,7 @@ import {
   type Section,
 } from './commands';
 import { ConfirmDialog } from './Dialog';
+import { Glide } from './Glide';
 import { Icon } from './icons';
 import { MoveDialog } from './MoveDialog';
 import { charCount, cleanName, MAX_TITLE } from './text';
@@ -23,8 +24,8 @@ import { useDrag } from './useDrag';
 type Props = {
   book: BookDetail;
   onChanged: (book: BookDetail) => void;
-  /** Vừa chuyển vào Thùng rác. Có `trashId` thì khôi phục được ngay. */
-  onTrashed: (message: string, trashId?: number) => void;
+  /** Vừa chuyển vào Thùng rác. `trashId` để hoàn tác ngay. */
+  onTrashed: (message: string, trashId: number) => void;
   onDone: () => void;
 };
 
@@ -91,16 +92,20 @@ export function Arrange({ book, onChanged, onTrashed, onDone }: Props) {
       return bookGet(book.id);
     });
 
-  /** Xóa Tài liệu thì làm ngay, không hỏi, vì khôi phục được. */
-  async function trashDocuments(ids: number[]) {
+  async function trash(message: string, remove: () => Promise<number>): Promise<boolean> {
     let trashId = 0;
     const done = await apply(async () => {
-      trashId = await documentsDelete(ids);
+      trashId = await remove();
       return bookGet(book.id);
     });
-    if (!done) return;
-    setChosen(new Set([...chosen].filter((id) => !ids.includes(id))));
-    onTrashed(ids.length > 1 ? `Đã chuyển ${ids.length} Tài liệu vào Thùng rác.` : 'Đã chuyển vào Thùng rác.', trashId);
+    if (done) onTrashed(message, trashId);
+    return done;
+  }
+
+  /** Xóa Tài liệu thì làm ngay, không hỏi, vì hoàn tác được. */
+  async function trashDocuments(ids: number[]) {
+    const message = ids.length > 1 ? `Đã chuyển ${ids.length} Tài liệu vào Thùng rác.` : 'Đã chuyển vào Thùng rác.';
+    if (await trash(message, () => documentsDelete(ids))) setChosen(new Set([...chosen].filter((id) => !ids.includes(id))));
   }
 
   const { drag, start } = useDrag<Dragged, Target>(
@@ -220,56 +225,58 @@ export function Arrange({ book, onChanged, onTrashed, onDone }: Props) {
           {notice}
         </p>
       )}
-      <ol className="arr-list" aria-label="Các Mục">
-        {sections.map((s, i) => {
-          const own = dragged?.kind === 'section' && dragged.id === s.id;
-          const end = over?.section === s.id && over.before === null;
-          return (
-            <li
-              key={s.id}
-              data-arr-section={s.id}
-              className={classes('arr-sec', own && 'lift', dragged?.kind === 'section' && !own && drag!.target?.section === s.id && 'over')}
-            >
-              <div className="arr-head-row">
-                <span className="grip" title="Kéo để đổi thứ tự" aria-hidden="true" onPointerDown={(e) => start(e, { kind: 'section', id: s.id })}>
-                  <Icon name="grip" />
-                </span>
-                {nameBox(`Tên Mục ${i + 1}`, s.title, 'inline h', (title) => sectionRename(s.id, title))}
-                <small>{s.documents.length ? `${s.documents.length} Tài liệu` : 'Chưa có Tài liệu'}</small>
-                {upDown(`Mục ${s.title}`, i === 0, i === sections.length - 1, (by) => moveSection(i, i + by))}
-                <button
-                  type="button"
-                  className="ib"
-                  aria-label={`Xóa Mục ${s.title}`}
-                  title={only ? 'Sách phải còn ít nhất một Mục' : 'Xóa Mục'}
-                  disabled={busy || only}
-                  onClick={() => setDeleting(s)}
-                >
-                  <Icon name="trash" />
-                </button>
-              </div>
-              {(s.documents.length > 0 || end) && (
-                <ol className={classes('arr-docs', end && 'end')} aria-label={`Tài liệu trong Mục ${s.title}`}>
-                  {s.documents.map((d, n) => documentRow(s, d, n))}
-                </ol>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-      <form
-        className="arr-add"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void add();
-        }}
-      >
-        <input value={newTitle} placeholder="Tên Mục mới" aria-label="Tên Mục mới" onChange={(e) => setNewTitle(e.target.value)} />
-        <button type="submit" disabled={busy || newCount < 1 || newCount > MAX_TITLE}>
-          <Icon name="plus" />
-          Thêm Mục
-        </button>
-      </form>
+      <Glide order={sections.map((s) => `${s.id}:${s.documents.map((d) => d.id)}`).join()} rows=".arr-sec, .arr-docs > li" along=".arr-add">
+        <ol className="arr-list" aria-label="Các Mục">
+          {sections.map((s, i) => {
+            const own = dragged?.kind === 'section' && dragged.id === s.id;
+            const end = over?.section === s.id && over.before === null;
+            return (
+              <li
+                key={s.id}
+                data-arr-section={s.id}
+                className={classes('arr-sec', own && 'lift', dragged?.kind === 'section' && !own && drag!.target?.section === s.id && 'over')}
+              >
+                <div className="arr-head-row">
+                  <span className="grip" title="Kéo để đổi thứ tự" aria-hidden="true" onPointerDown={(e) => start(e, { kind: 'section', id: s.id })}>
+                    <Icon name="grip" />
+                  </span>
+                  {nameBox(`Tên Mục ${i + 1}`, s.title, 'inline h', (title) => sectionRename(s.id, title))}
+                  <small>{s.documents.length ? `${s.documents.length} Tài liệu` : 'Chưa có Tài liệu'}</small>
+                  {upDown(`Mục ${s.title}`, i === 0, i === sections.length - 1, (by) => moveSection(i, i + by))}
+                  <button
+                    type="button"
+                    className="ib"
+                    aria-label={`Xóa Mục ${s.title}`}
+                    title={only ? 'Sách phải còn ít nhất một Mục' : 'Xóa Mục'}
+                    disabled={busy || only}
+                    onClick={() => setDeleting(s)}
+                  >
+                    <Icon name="trash" />
+                  </button>
+                </div>
+                {(s.documents.length > 0 || end) && (
+                  <ol className={classes('arr-docs', end && 'end')} aria-label={`Tài liệu trong Mục ${s.title}`}>
+                    {s.documents.map((d, n) => documentRow(s, d, n))}
+                  </ol>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+        <form
+          className="arr-add"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void add();
+          }}
+        >
+          <input value={newTitle} placeholder="Tên Mục mới" aria-label="Tên Mục mới" onChange={(e) => setNewTitle(e.target.value)} />
+          <button type="submit" disabled={busy || newCount < 1 || newCount > MAX_TITLE}>
+            <Icon name="plus" />
+            Thêm Mục
+          </button>
+        </form>
+      </Glide>
       {chosenIds.length > 0 && (
         <div className="arr-chosen" role="group" aria-label="Tài liệu đã chọn">
           <span>Đã chọn {chosenIds.length} Tài liệu</span>
@@ -317,9 +324,8 @@ export function Arrange({ book, onChanged, onTrashed, onDone }: Props) {
           busy={busy}
           onClose={() => setDeleting(null)}
           onConfirm={async () => {
-            const done = await apply(() => sectionDelete(deleting.id));
+            await trash(`Đã chuyển Mục ${deleting.title} vào Thùng rác.`, () => sectionDelete(deleting.id));
             setDeleting(null);
-            if (done) onTrashed(`Đã chuyển Mục ${deleting.title} vào Thùng rác.`);
           }}
         />
       )}

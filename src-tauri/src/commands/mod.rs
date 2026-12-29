@@ -376,9 +376,9 @@ pub fn sections_reorder(
     ctx.with_library(|lib| lib.reorder_sections(book_id, &section_ids))
 }
 
-/// Mục và các Tài liệu trong đó vào Thùng rác. Không xóa được Mục cuối cùng của Sách.
+/// Mục và các Tài liệu trong đó vào Thùng rác. Không xóa được Mục cuối cùng của Sách. Trả về dòng Thùng rác, để Khôi phục ngay.
 #[tauri::command(async, rename_all = "snake_case")]
-pub fn section_delete(ctx: State<'_, AppContext>, section_id: i64) -> Result<BookDetail, ApiError> {
+pub fn section_delete(ctx: State<'_, AppContext>, section_id: i64) -> Result<i64, ApiError> {
     ctx.with_library(|lib| lib.delete_section(section_id))
 }
 

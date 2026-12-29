@@ -975,7 +975,8 @@ mod tests {
         let target = book.sections[1].id;
         f.add_documents(target, 3);
 
-        let book = f.lib.delete_section(target).unwrap();
+        f.lib.delete_section(target).unwrap();
+        let book = f.lib.book(id).unwrap();
         assert_eq!(book.sections.iter().map(|s| s.title.as_str()).collect::<Vec<_>>(), ["Nội dung"]);
         assert_eq!(book.book.document_count, 0);
 
