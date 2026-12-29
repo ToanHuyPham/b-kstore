@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type RefObject } from 'react';
 import { Alert } from './Alert';
 import type { ApiError } from './api';
 import type { Backup } from './backup';
@@ -18,9 +18,16 @@ import {
 import { Cover } from './Cover';
 import { ConfirmDialog } from './Dialog';
 import { Icon } from './icons';
+import { MoreMenu } from './MoreMenu';
 import { backupWarning, clock } from './text';
 
+/** Những gì đang hiện, để quay lại màn hình chính là thấy ngay, đúng Nhãn đang lọc, trong lúc đọc lại. */
+export type HomeMemory = { info: HomeInfo | null; tags: TagSummary[]; sort: BooksSort | null; tagId: number | null; books: BookSummary[] | null };
+
 type Props = {
+  memory: RefObject<HomeMemory | null>;
+  /** Mọi Sách, không theo Nhãn đang lọc, để lấy bìa cho thẻ Đọc tiếp. */
+  allBooks: BookSummary[];
   /** Đổi mỗi khi Sách hay Nhãn vừa đổi, để đọc lại. */
   version: number;
   onOpenBook: (bookId: number) => void;
@@ -43,14 +50,17 @@ type Props = {
  * Màn hình chính: bài viết dở (US-39), Đọc tiếp, lưới Sách, lọc theo Nhãn, cách xếp (US-04, US-07),
  * dải vàng khi chưa backup được (US-34).
  */
-export function Home({ version, onOpenBook, onRead, onResume, onChanged, onCreateBook, onAddFolder, importing, onManageTags, backup }: Props) {
-  const [info, setInfo] = useState<HomeInfo | null>(null);
-  const [tags, setTags] = useState<TagSummary[]>([]);
-  const [sort, setSort] = useState<BooksSort | null>(null);
-  const [tagId, setTagId] = useState<number | null>(null);
-  const [books, setBooks] = useState<BookSummary[] | null>(null);
+export function Home({ memory, allBooks, version, onOpenBook, onRead, onResume, onChanged, onCreateBook, onAddFolder, importing, onManageTags, backup }: Props) {
+  const [info, setInfo] = useState<HomeInfo | null>(memory.current?.info ?? null);
+  const [tags, setTags] = useState<TagSummary[]>(memory.current?.tags ?? []);
+  const [sort, setSort] = useState<BooksSort | null>(memory.current?.sort ?? null);
+  const [tagId, setTagId] = useState<number | null>(memory.current?.tagId ?? null);
+  const [books, setBooks] = useState<BookSummary[] | null>(memory.current?.books ?? null);
   const [error, setError] = useState<ApiError | null>(null);
   const [dropping, setDropping] = useState<Draft | null>(null);
+  useEffect(() => {
+    memory.current = { info, tags, sort, tagId, books };
+  });
 
   useEffect(() => {
     let alive = true;
@@ -111,9 +121,11 @@ export function Home({ version, onOpenBook, onRead, onResume, onChanged, onCreat
 
   const shownTags = tags.filter((t) => t.book_count > 0);
   const next = info?.continue_reading;
-  const addFolder = (
+  const nextBook = next && allBooks.find((b) => b.id === next.book_id);
+  const addFolder = (role: 'button' | 'menuitem') => (
     <button
       type="button"
+      role={role}
       disabled={importing}
       title={importing ? 'Đang thêm file. Hãy chờ xong rồi thêm tiếp.' : 'Thư mục thành Sách, mỗi thư mục con thành một Mục'}
       onClick={onAddFolder}
@@ -170,6 +182,7 @@ export function Home({ version, onOpenBook, onRead, onResume, onChanged, onCreat
       )}
       {next && (
         <section className="now" aria-label="Đọc tiếp">
+          {nextBook && <Cover book={nextBook} className="mini" />}
           <div>
             <small>{next.book_title}</small>
             <strong>{next.document_title}</strong>
@@ -200,7 +213,7 @@ export function Home({ version, onOpenBook, onRead, onResume, onChanged, onCreat
               <Icon name="plus" />
               Tạo Sách
             </button>
-            {addFolder}
+            {addFolder('button')}
           </div>
         </div>
       ) : (
@@ -208,7 +221,8 @@ export function Home({ version, onOpenBook, onRead, onResume, onChanged, onCreat
           <>
             <div className="books-head">
               <h2>Sách</h2>
-              <nav className="chips" aria-label="Lọc theo Nhãn">
+              {/* Chưa Sách nào có Nhãn thì không có gì để lọc. */}
+              <nav className="chips" aria-label="Lọc theo Nhãn" hidden={shownTags.length === 0}>
                 <button type="button" aria-pressed={tagId === null} onClick={() => setTagId(null)}>
                   Tất cả
                 </button>
@@ -223,9 +237,6 @@ export function Home({ version, onOpenBook, onRead, onResume, onChanged, onCreat
                   </button>
                 ))}
               </nav>
-              <button type="button" className="ib" aria-label="Sửa Nhãn" title="Sửa Nhãn" onClick={onManageTags}>
-                <Icon name="tag" />
-              </button>
               <select
                 className="sort"
                 aria-label="Xếp Sách"
@@ -235,13 +246,24 @@ export function Home({ version, onOpenBook, onRead, onResume, onChanged, onCreat
                 <option value="recent">Mới đọc gần đây</option>
                 <option value="title">Tên A–Z</option>
               </select>
-              {addFolder}
+              <MoreMenu label="Thao tác với Thư viện">
+                {addFolder('menuitem')}
+                <button type="button" role="menuitem" onClick={onManageTags}>
+                  <Icon name="tag" />
+                  Sửa Nhãn
+                </button>
+              </MoreMenu>
             </div>
             <ul className="book-grid" aria-label="Sách">
               {books.map((b) => (
                 <li key={b.id}>
                   <button type="button" className="book-card" onClick={() => onOpenBook(b.id)}>
                     <Cover book={b} />
+                    {b.done_count > 0 && b.done_count < b.document_count && (
+                      <span className="card-bar" aria-hidden="true">
+                        <i style={{ width: `${(b.done_count / b.document_count) * 100}%` }} />
+                      </span>
+                    )}
                     <strong>{b.title}</strong>
                     <small>
                       {b.done_count}/{b.document_count} đã đọc

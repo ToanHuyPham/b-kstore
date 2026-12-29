@@ -49,7 +49,7 @@ export default function Writer(props: Props) {
   const strokes = useRef<Strokes | null>(null);
   /** Ảnh dán (US-54): nằm tự do ở chỗ trống, khác với ảnh chèn vào giữa chữ. */
   const pictures = usePictures({ target: ink, scroller, enabled: rich, drops: false, onStart: () => pen.setTool(null), onNotice: setNotice });
-  const pen = usePen({ ink: strokes, title: 'Bút: vẽ thẳng lên bài', extra: pictures.button });
+  const pen = usePen({ ink: strokes, title: 'Bút và Dán ảnh: vẽ thẳng lên bài', extra: pictures.button });
   /** Có khi hộp vẽ đang mở. */
   const drawing = useRef<(() => string | null) | null>(null);
 
@@ -190,7 +190,7 @@ export default function Writer(props: Props) {
         )}
         <div className="sheet-paper" ref={paper}>
           {rich ? (
-            <Toolbar state={state} onRun={run} onLink={() => setLinking(true)} onImage={() => picker.current?.click()} pen={pen.button} picture={pictures.button} penTools={pen.tools} size={size} onDiagram={() => setFigure({ diagram: EMPTY, pos: null })} />
+            <Toolbar state={state} onRun={run} onLink={() => setLinking(true)} onImage={() => picker.current?.click()} pen={pen.button} penTools={pen.tools} size={size} onDiagram={() => setFigure({ diagram: EMPTY, pos: null })} />
           ) : (
             <div className="w-tools plain" onMouseDown={(e) => e.preventDefault()}>
               <p>
@@ -299,9 +299,9 @@ const TABLE_TOOLS: Tool[] = [
   ['deleteTable', 'Xóa bảng', 'Xóa cả bảng'],
 ];
 
-type ToolbarProps = { state: PadState; onRun: (c: Command) => void; onLink: () => void; onImage: () => void; pen: ReactNode; picture: ReactNode; /** Có khi đang cầm bút. */ penTools: ReactNode; size: ReactNode; onDiagram: () => void };
+type ToolbarProps = { state: PadState; onRun: (c: Command) => void; onLink: () => void; onImage: () => void; pen: ReactNode; /** Có khi đang cầm bút. */ penTools: ReactNode; size: ReactNode; onDiagram: () => void };
 
-function Toolbar({ state, onRun, onLink, onImage, pen, picture, penTools, size, onDiagram }: ToolbarProps) {
+function Toolbar({ state, onRun, onLink, onImage, pen, penTools, size, onDiagram }: ToolbarProps) {
   const button = ([command, label, hint, icon]: Tool, disabled = false, toggles = true) => (
     <button
       key={command}
@@ -332,7 +332,6 @@ function Toolbar({ state, onRun, onLink, onImage, pen, picture, penTools, size, 
           <Icon name="img" />
         </button>
         {pen}
-        {picture}
         <button type="button" className="ib" aria-label="Sơ đồ" title="Vẽ một Sơ đồ. Bấm đúp vào Sơ đồ trong bài để sửa" onClick={onDiagram}>
           <Icon name="diagram" />
         </button>

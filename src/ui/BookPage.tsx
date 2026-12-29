@@ -160,10 +160,11 @@ export function BookPage({ book, section, onOpen, onEdit, onArrange, onHighlight
               </button>
             ))}
             {s.documents.length === 0 ? (
-              <div className="drop">
-                <Icon name="plus" />
-                <b>Kéo file vào đây</b>
-                <small>PDF, Word, Excel, PowerPoint, CSV, EPUB, Markdown, Text, HTML, ảnh PNG, JPG, WEBP, GIF, SVG, MP3, MP4, và .zip gồm bài kèm ảnh</small>
+              <div className="drop" title="PDF, Word, Excel, PowerPoint, CSV, EPUB, Markdown, Text, HTML, ảnh PNG, JPG, WEBP, GIF, SVG, MP3, MP4, và .zip gồm bài kèm ảnh">
+                <p>
+                  <b>Kéo file vào đây</b>
+                  <small>PDF, Office, EPUB, Markdown, HTML, ảnh, âm thanh, video</small>
+                </p>
                 <button type="button" disabled={importing} title={busy} onClick={() => onAddFiles(s.id)}>
                   Chọn file…
                 </button>

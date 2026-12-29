@@ -50,7 +50,7 @@ export class TextPositions {
 }
 
 /** Chỉ số cuối cùng mà `ok` còn đúng, với danh sách đúng trước sai sau. Không có thì -1. */
-function lastIndex<T>(list: T[], ok: (x: T) => boolean): number {
+export function lastIndex<T>(list: T[], ok: (x: T) => boolean): number {
   let lo = 0;
   let hi = list.length;
   while (lo < hi) {

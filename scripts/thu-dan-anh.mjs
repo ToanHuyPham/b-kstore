@@ -153,11 +153,11 @@ try {
   await js(() => document.querySelector('.picture-frame button').click());
   await sleep(80);
   check('nút xóa trên khung', (await images()).length === 1);
-  check('nút Dán ảnh mở chỗ chọn file', await js(() => { const opened = []; const { click } = HTMLInputElement.prototype; HTMLInputElement.prototype.click = function () { opened.push(this.accept); }; document.querySelector('.top [aria-label="Dán ảnh"]').click(); HTMLInputElement.prototype.click = click; return opened.length === 1 && opened[0].includes('.png'); }));
 
   // Vẽ đè lên ảnh, rồi dời ảnh
   await press('Bút');
   await until('cầm bút', () => !!document.querySelector('.text-ink.inking'));
+  check('nút Dán ảnh trong thanh bút mở chỗ chọn file', await js(() => { const opened = []; const { click } = HTMLInputElement.prototype; HTMLInputElement.prototype.click = function () { opened.push(this.accept); }; document.querySelector('.ink-bar [aria-label="Dán ảnh"]').click(); HTMLInputElement.prototype.click = click; return opened.length === 1 && opened[0].includes('.png'); }));
   await drag([[img.cx - 40, img.cy - 20], [img.cx, img.cy + 20], [img.cx + 40, img.cy - 20]]);
   let [line] = await inks();
   check('vẽ được đè lên ảnh, nét nằm trên', !!line && near(line.x, img.cx - 40, 4) && (await js(() => document.querySelector('.ink').lastElementChild.localName)) === 'path', line);

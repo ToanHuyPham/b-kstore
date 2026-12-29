@@ -11,7 +11,7 @@ export function Cover({ book, className = '' }: Props) {
   if (book.cover_hash) {
     return (
       <span className={`cover ${className}`} aria-hidden="true">
-        <img src={coverUrl(book.id, book.cover_hash)} alt="" draggable={false} />
+        <img src={coverUrl(book.id, book.cover_hash)} alt="" draggable={false} decoding="async" />
       </span>
     );
   }

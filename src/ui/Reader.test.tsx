@@ -309,6 +309,11 @@ const oldVersion = (revision_id: number, reason: OldVersion['reason'], kind: Doc
 const calls = (command: string) => invokeMock.mock.calls.filter(([c]) => c === command).map(([, a]) => a as Args);
 const side = () => screen.getByRole('navigation', { name: 'Thư viện' });
 const crumb = () => screen.getByRole('navigation', { name: 'Đang ở' }).textContent;
+/** Việc ít dùng nằm trong nút ⋯, chưa mở thì mở ra. */
+const rare = (name: string) => {
+  if (!screen.queryByRole('menu')) fireEvent.click(screen.getByRole('button', { name: 'Bản cũ, Thay file, Lưu file gốc, Xóa' }));
+  return screen.getByRole('menuitem', { name });
+};
 const ends = async () => within(await screen.findByRole('navigation', { name: 'Tài liệu trước và sau' }));
 const key = (k: string) => act(async () => void fireEvent.keyDown(document.body, { key: k, ctrlKey: true }));
 
@@ -787,7 +792,7 @@ describe('Đọc', () => {
   it('Xóa: ghi Chỗ đang đọc trước, chuyển vào Thùng rác không hỏi, rồi về Sách (US-28)', async () => {
     fakeRust();
     await read('Tóm tắt');
-    fireEvent.click(await screen.findByRole('button', { name: 'Xóa' }));
+    fireEvent.click(rare('Xóa'));
     expect((await screen.findByRole('alert')).textContent).toContain('Đã chuyển vào Thùng rác.');
     expect(screen.getByRole('heading', { level: 1, name: 'Học Docker' })).toBeTruthy();
     expect(calls('documents_delete')).toEqual([{ document_ids: [1] }]);
@@ -801,7 +806,10 @@ describe('Đọc', () => {
     handlers.document_save_pick = () => picked;
     handlers.document_save_original = () => null;
     await read('Tóm tắt');
-    const save = () => act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Lưu file gốc…' })));
+    const save = async () => {
+      const item = rare('Lưu file gốc…');
+      await act(async () => void fireEvent.click(item));
+    };
     await save();
     expect(calls('document_save_pick')).toEqual([{ document_id: 1 }]);
     expect(calls('document_save_original')).toEqual([]);
@@ -821,7 +829,7 @@ describe('Đọc', () => {
 
   describe('Bản cũ (US-41)', () => {
     async function openList() {
-      fireEvent.click(screen.getByRole('button', { name: 'Bản cũ' }));
+      fireEvent.click(rare('Bản cũ'));
       return within(await screen.findByRole('dialog', { name: 'Bản cũ' }));
     }
 
@@ -889,7 +897,7 @@ describe('Đọc', () => {
       st.pick = ['D:\\Tai\\moi.md'];
       st.lost = 1;
       await read('Tóm tắt');
-      fireEvent.click(screen.getByRole('button', { name: 'Thay file…' }));
+      fireEvent.click(rare('Thay file…'));
       await vi.waitFor(async () =>
         expect((await tray()).querySelector('header')!.textContent).toContain('Đã thay file. 1 Bookmark không còn đúng vị trí.'),
       );
@@ -904,13 +912,13 @@ describe('Đọc', () => {
       st.pick = ['D:\\Tai\\moi.md'];
       st.same = true;
       await read('Tóm tắt');
-      fireEvent.click(screen.getByRole('button', { name: 'Thay file…' }));
+      fireEvent.click(rare('Thay file…'));
       await vi.waitFor(async () => expect((await tray()).textContent).toContain('File này giống hệt bản đang dùng.'));
       expect((await tray()).textContent).toContain('Chưa thay file.');
 
       st.same = false;
       st.commitError = { code: 'DOCUMENT_EDITING', message: 'Tài liệu này đang được sửa.', details: null };
-      fireEvent.click(screen.getByRole('button', { name: 'Thay file…' }));
+      fireEvent.click(rare('Thay file…'));
       await vi.waitFor(async () => expect((await tray()).textContent).toContain('đang được sửa'));
       expect(calls('document_open')).toHaveLength(1);
     });
@@ -918,7 +926,7 @@ describe('Đọc', () => {
     it('bấm Hủy ở hộp chọn file thì không làm gì', async () => {
       fakeRust();
       await read('Tóm tắt');
-      fireEvent.click(screen.getByRole('button', { name: 'Thay file…' }));
+      fireEvent.click(rare('Thay file…'));
       await vi.waitFor(() => expect(calls('import_pick')).toHaveLength(1));
       expect(screen.queryByRole('status', { name: 'Thay file' })).toBeNull();
     });
@@ -941,7 +949,7 @@ describe('Đọc', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Sửa bằng Excel' }));
       await vi.waitFor(() => expect(bar()?.textContent).toBe('Đang sửa bằng Excel.Lưu trong Excel thì bản mới tự về đây.'));
       expect(calls('edit_begin')).toEqual([{ document_id: 1 }]);
-      const replace = screen.getByRole('button', { name: 'Thay file…' }) as HTMLButtonElement;
+      const replace = rare('Thay file…') as HTMLButtonElement;
       expect([replace.disabled, replace.title]).toEqual([true, 'Tài liệu đang được sửa bằng Excel. Hãy đóng file trong Excel trước.']);
 
       await emit('closed');
@@ -1166,7 +1174,7 @@ describe('Đọc', () => {
       const { find } = fakeRust();
       Object.assign(find(1), { olds: [oldVersion(70, 'edited')] });
       await read('Tóm tắt');
-      fireEvent.click(screen.getByRole('button', { name: 'Bản cũ' }));
+      fireEvent.click(rare('Bản cũ'));
       fireEvent.click(await screen.findByRole('button', { name: /14:03/ }));
       await screen.findByText('Bạn đang xem Bản cũ');
       await key('b');

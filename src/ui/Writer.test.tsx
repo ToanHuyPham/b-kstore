@@ -156,7 +156,7 @@ describe('Viết', () => {
     await click('Viết mới trong Mục Trống');
     const title = await titleBox();
     expect(calls('note_create')).toEqual([{ target: { section_id: 11 } }]);
-    expect(document.activeElement).toBe(title);
+    await vi.waitFor(() => expect(document.activeElement).toBe(title));
     expect(crumb()).toContain('Bài viết mới');
     fireEvent.change(title, { target: { value: 'Ghi chú' } });
     fireEvent.keyDown(title, { key: 'Enter' });

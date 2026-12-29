@@ -396,6 +396,31 @@ describe('Thư viện đang mở', () => {
     });
   });
 
+  describe('Chuyển màn hình', () => {
+    it('Sách mở ra chậm thì màn hình cũ ở lại tới khi có Mục lục, quay về thì thấy lưới Sách ngay', async () => {
+      const { addBook } = fakeRust();
+      addBook('Học Docker', { docs: ['unread'] });
+      render(<App />);
+      await grid();
+      const answer = invokeMock.getMockImplementation() as (c: string, ...rest: unknown[]) => unknown;
+      let open = () => {};
+      invokeMock.mockImplementation(async (c: string, ...rest: unknown[]) => {
+        if (c === 'book_get') await new Promise<void>((r) => (open = r));
+        return answer(c, ...rest);
+      });
+      await act(async () => void fireEvent.click(within(await grid()).getByRole('button', { name: /Học Docker/ })));
+      expect(screen.getByRole('list', { name: 'Sách' })).toBeTruthy();
+      await act(async () => open());
+      expect(await screen.findByRole('heading', { level: 1, name: 'Học Docker' })).toBeTruthy();
+      expect(screen.queryByRole('list', { name: 'Sách' })).toBeNull();
+
+      fireEvent.click(within(main()).getByRole('button', { name: 'Tất cả Sách' }));
+      // Không chờ command nào trả lời.
+      await act(async () => {});
+      expect(screen.getByRole('list', { name: 'Sách' })).toBeTruthy();
+    });
+  });
+
   describe('Xem danh sách Sách (US-04)', () => {
     it('mỗi Sách hiện bìa, tên và số đã đọc', async () => {
       const { addBook } = fakeRust();
@@ -717,7 +742,8 @@ describe('Thư viện đang mở', () => {
       const { st, addBook } = fakeRust();
       addBook('Học Docker', { tags: ['Hoc', 'Công việc'] });
       render(<App />);
-      await click('Sửa Nhãn');
+      await click('Thao tác với Thư viện');
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Sửa Nhãn' }));
       const d = await dialog();
       const field = await within(d).findByLabelText('Tên Nhãn Hoc');
       type(field, 'Học');
@@ -742,7 +768,8 @@ describe('Thư viện đang mở', () => {
       addBook('Học Docker', { tags: ['Học'] });
       render(<App />);
       await screen.findByRole('navigation', { name: 'Lọc theo Nhãn' });
-      await click('Sửa Nhãn');
+      await click('Thao tác với Thư viện');
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Sửa Nhãn' }));
       const d = await dialog();
       await click('Xóa Nhãn Học', d);
       expect(d.textContent).toContain('Sách giữ nguyên');
@@ -1023,6 +1050,31 @@ describe('Thư viện đang mở', () => {
       await click('Thao tác với Sách');
       fireEvent.click(await screen.findByRole('menuitem', { name: 'Xóa Sách' }));
     };
+
+    it('câu báo có nút Khôi phục tự ẩn sau 10 giây, đang rê chuột vào thì ở lại', async () => {
+      const { addBook } = fakeRust();
+      addBook('Một');
+      addBook('Hai');
+      render(<App />);
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        await openBook('Một');
+        await deleteBook();
+        await toast('Đã chuyển vào Thùng rác.');
+        await act(() => vi.advanceTimersByTimeAsync(9000));
+        expect(document.querySelector('.toast')).toBeTruthy();
+        await act(() => vi.advanceTimersByTimeAsync(2000));
+        expect(document.querySelector('.toast')).toBeNull();
+
+        await openBook('Hai');
+        await deleteBook();
+        fireEvent.pointerEnter(await toast('Đã chuyển vào Thùng rác.'));
+        await act(() => vi.advanceTimersByTimeAsync(20_000));
+        expect(document.querySelector('.toast')).toBeTruthy();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
 
     it('xóa Sách có Tài liệu thì hỏi trước, về màn hình chính, Khôi phục được ngay rồi Mở', async () => {
       const { addBook } = fakeRust();

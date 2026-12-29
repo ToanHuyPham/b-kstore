@@ -52,6 +52,49 @@ h1 {
   margin: 0 0 16px;
 }
 
+/* Thanh cuộn mảnh, không nền, để không cắt ngang giao diện. */
+::-webkit-scrollbar {
+  width: 12px;
+  height: 12px;
+}
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--muted) 55%, transparent) content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--muted);
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Hiệu ứng: chỉ độ mờ và dời chỗ, dưới 0,2 giây, để không phải xếp lại chữ. Chỉ có lúc hiện ra, đóng thì đóng ngay. */
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    transition-duration: 0.01ms !important;
+  }
+  /* Vòng quay báo đang chạy thì vẫn phải thấy là đang chạy. */
+  .tray-spin {
+    animation-duration: 2s !important;
+  }
+}
+
 /* Cột trái nằm thẳng trên Mica, cột giữa và phải là lớp hơi trong.
    Cột phải (.info) chỉ có ở màn hình Đọc và Viết. */
 .app {
@@ -83,7 +126,7 @@ h1 {
   color: var(--muted);
 }
 .side-foot span {
-  padding: 6px;
+  padding: 2px 6px;
 }
 
 .center,
@@ -221,6 +264,8 @@ input:focus-visible {
   height: 100%;
   border: 0;
   visibility: hidden; /* hiện ra khi đã về đúng Chỗ đang đọc */
+  opacity: 0;
+  transition: opacity 0.14s ease-out;
 }
 
 /* ---------- Thư viện đang mở: cột trái, thanh trên, màn hình chính, Sách ---------- */
@@ -234,6 +279,11 @@ svg.i {
   stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+:is(button.ib, .chips button, .side .row, .doc-row, .toc button, .menu button) {
+  transition:
+    background-color 0.12s,
+    color 0.12s;
 }
 button.ib {
   width: 36px;
@@ -297,7 +347,8 @@ kbd {
 .side-list {
   overflow: auto;
   min-height: 0;
-  scrollbar-width: thin;
+  margin-right: -10px;
+  scrollbar-gutter: stable;
 }
 .side .row {
   width: 100%;
@@ -311,6 +362,7 @@ kbd {
   color: var(--ink);
 }
 .side .row > span {
+  line-height: 1.5; /* thấp hơn thì overflow cắt mất dấu nặng và đuôi chữ g, p */
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -360,6 +412,7 @@ kbd {
   box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.14);
 }
 .kids {
+  animation: appear 0.16s ease-out;
   margin: 2px 0 8px 16px;
   padding-left: 8px;
   border-left: 1px solid var(--line);
@@ -383,6 +436,16 @@ kbd {
   border-top: 1px solid var(--line);
   border-left: 1px solid var(--line);
   margin-top: 8px;
+}
+/* Màn hình chính đã có tên lớn, nên không cần thanh trên, trừ khi nút hiện cột trái nằm ở đó. */
+.app:not(:has(> .side[hidden])) > .at-home {
+  grid-template-rows: minmax(0, 1fr);
+}
+.app:not(:has(> .side[hidden])) > .at-home > .top {
+  display: none;
+}
+.at-home .crumb {
+  visibility: hidden;
 }
 .top {
   display: flex;
@@ -427,6 +490,7 @@ kbd {
   overflow: auto;
 }
 .wrap {
+  animation: rise 0.18s ease-out;
   max-width: 960px;
   margin: 0 auto;
   padding: 32px 40px 64px;
@@ -455,6 +519,13 @@ kbd {
   background: var(--card);
   border: 1px solid var(--line);
 }
+.cover.mini {
+  flex: none;
+  width: 44px;
+}
+.cover.drawn.mini b {
+  display: none;
+}
 .now div {
   flex: 1;
   min-width: 0;
@@ -466,7 +537,7 @@ kbd {
 }
 .now strong {
   display: block;
-  font: 600 17px/1.3 var(--font-read);
+  font: 600 17px/1.45 var(--font-read);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -486,7 +557,16 @@ kbd {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  margin-left: auto;
+}
+.chips[hidden] {
+  display: none;
+}
+.books-head h2 {
+  margin-right: auto;
+}
+.books-head .menu {
+  left: auto;
+  right: 0;
 }
 .chips button {
   height: 30px;
@@ -534,6 +614,7 @@ kbd {
   background: none;
   text-align: left;
   font-weight: 400;
+  line-height: 1.4;
 }
 .book-card:hover:enabled {
   background: none;
@@ -541,10 +622,26 @@ kbd {
 .book-card .cover {
   width: 100%;
   font-size: 13px;
-  transition: transform 0.15s;
+  transition: transform 0.16s ease-out;
 }
 .book-card:hover .cover {
   transform: translateY(-3px);
+}
+.book-card:active .cover {
+  transform: none;
+}
+/* Đã đọc được mấy phần, chỉ có ở Sách đang đọc dở */
+.card-bar {
+  margin: -6px 0; /* nằm trong khe giữa bìa và tên, nên tên các Sách vẫn thẳng hàng */
+  height: 3px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+.card-bar i {
+  display: block;
+  height: 100%;
+  background: var(--muted);
 }
 .book-card strong {
   font: 600 14.5px/1.3 var(--font-read);
@@ -645,6 +742,7 @@ kbd {
   -webkit-line-clamp: 6;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  padding-bottom: 0.25em; /* để không cắt đuôi chữ g, p và dấu nặng ở dòng cuối */
 }
 .cover.placeholder {
   border: 1.5px dashed var(--line);
@@ -698,6 +796,7 @@ kbd {
   position: relative;
 }
 .menu {
+  animation: rise 0.12s ease-out;
   position: absolute;
   left: 0;
   top: calc(100% + 6px);
@@ -790,25 +889,26 @@ kbd {
 }
 .drop {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
-  padding: 26px 16px;
+  gap: 8px;
+  padding: 14px 16px;
   margin: 8px 0;
   border: 1.5px dashed var(--line);
   border-radius: 12px;
   color: var(--muted);
-  text-align: center;
+}
+.drop p {
+  flex: 1 1 260px;
+  margin: 0;
 }
 .drop b {
   color: var(--ink);
   font-weight: 600;
 }
 .drop small {
+  display: block;
   font-size: 12.5px;
-}
-.drop button {
-  margin-top: 8px;
 }
 .part-adds {
   border-top: 1px solid var(--line);
@@ -831,6 +931,7 @@ kbd {
   position: relative;
 }
 .tray {
+  animation: rise 0.18s ease-out;
   position: absolute;
   right: 16px;
   bottom: 16px;
@@ -1202,6 +1303,7 @@ input.inline.h {
 
 /* Hộp thoại */
 .overlay {
+  animation: appear 0.12s ease-out;
   position: fixed;
   inset: 0;
   background: rgb(0 0 0 / 0.28);
@@ -1220,6 +1322,10 @@ input.inline.h {
   border: 1px solid var(--line);
   border-radius: 14px;
   box-shadow: 0 20px 60px rgb(0 0 0 / 0.25);
+}
+/* Hộp vẽ thì đứng yên, vì chỗ của nét tính theo chỗ của khung. */
+.dlg:not(.sketch-dlg, .diagram-dlg) {
+  animation: rise 0.16s ease-out;
 }
 .dlg.wide {
   width: min(640px, 94vw);
@@ -1633,7 +1739,9 @@ input.inline.h {
 .pdf-page .pdf-link:hover {
   background: rgb(255 214 0 / 0.25);
 }
+/* Mở nhanh thì không kịp thấy câu này. */
 .pdf-wait {
+  animation: appear 0.15s 0.3s ease-out both;
   text-align: center;
 }
 .tools {
@@ -1726,7 +1834,6 @@ input.inline.h {
   display: flex;
   gap: 4px;
   overflow-x: auto;
-  scrollbar-width: thin;
   padding: 8px 12px;
   border-bottom: 1px solid var(--line);
   background: var(--solid);
@@ -1906,6 +2013,7 @@ input.inline.h {
   pointer-events: none;
 }
 .toast {
+  animation: rise 0.18s ease-out;
   position: absolute;
   left: 50%;
   bottom: 24px;
@@ -1934,11 +2042,25 @@ input.inline.h {
   padding: 20px 16px;
   border-top: 1px solid var(--line);
 }
-.info h3 {
+.info :is(h3, summary) {
   margin: 0 0 8px;
   font-size: 12.5px;
   font-weight: 500;
   color: var(--muted);
+}
+.info summary {
+  width: fit-content;
+  border-radius: 4px;
+}
+.info summary:hover {
+  color: var(--ink);
+}
+.info summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.info > * {
+  flex: none;
 }
 .info dl {
   display: grid;
@@ -1954,10 +2076,17 @@ input.inline.h {
   margin: 0;
   overflow-wrap: anywhere;
 }
+/* Dài thì cuộn riêng, để Bookmark và Đoạn tô ở dưới không bị đẩy đi xa. */
 .toc {
+  max-height: 44vh;
   margin: 0;
   padding: 0;
+  overflow: auto;
   list-style: none;
+}
+.toc button[aria-current] {
+  color: var(--accent);
+  font-weight: 600;
 }
 .toc button,
 .status-pick button {
@@ -2062,6 +2191,25 @@ input.inline.h {
 }
 /* Trên thanh trên cùng chỉ đủ chỗ cho dấu, chữ hiện khi rê chuột */
 .top .status-pick span {
+  display: none;
+}
+/* Cột phải: một hàng ba dấu, dấu đang chọn có thêm chữ */
+.info .status-pick {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.info .status-pick button {
+  justify-content: center;
+  width: auto;
+  min-width: 48px;
+}
+.info .status-pick button[aria-checked='true'] {
+  flex: 1;
+}
+.info .status-pick button[aria-checked='false'] span {
   display: none;
 }
 
@@ -2421,11 +2569,17 @@ img.ProseMirror-separator {
 }
 .info .write-acts {
   flex-wrap: wrap;
+  gap: 6px 4px;
 }
-.info .write-acts button {
-  flex: 1 1 40%;
-  gap: 6px;
-  padding-inline: 10px;
+.info .menu {
+  left: auto;
+  right: 0;
+  min-width: 200px;
+}
+.info .write-acts > button {
+  flex: 1 1 auto;
+  gap: 5px;
+  padding-inline: 8px;
   white-space: nowrap;
 }
 .top .write-acts {
@@ -2610,6 +2764,9 @@ img.ProseMirror-separator {
   align-items: center;
   gap: 6px;
 }
+.choices input {
+  accent-color: var(--accent);
+}
 
 /* Thanh trên không đủ chỗ cho chữ thì nút chế độ xem chỉ còn hình, chữ hiện khi rê chuột */
 @media (max-width: 1499px) {
@@ -2620,7 +2777,6 @@ img.ProseMirror-separator {
 
 /* Word, Excel ở Đúng bố cục có nhiều nút nhất: dưới 1180 px bỏ số phần trăm và Viết mới (còn ở màn hình Sách) để còn chỗ */
 @media (max-width: 1179px) {
-  .top .picture-add,
   .top:has(> .modes) .zoom,
   .top:has(> .modes) .note-new {
     display: none;
@@ -2718,7 +2874,6 @@ img.ProseMirror-separator {
   min-height: 0;
   padding: 6px;
   overflow: auto;
-  scrollbar-width: thin;
 }
 .find-row {
   display: grid;
@@ -2735,6 +2890,7 @@ img.ProseMirror-separator {
   background: var(--line);
 }
 .find-row b {
+  line-height: 1.5;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2783,6 +2939,7 @@ mark {
   text-decoration: underline 2px rgb(138 109 0);
 }
 .hl-popup {
+  animation: appear 0.1s ease-out;
   position: fixed;
   z-index: 20;
   display: grid;

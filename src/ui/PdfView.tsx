@@ -51,7 +51,7 @@ export function PdfView(props: Props) {
   const canInk = !doc.old_version;
   const ink = useRef<Ink | null>(null);
   const pictures = usePictures({ target: pages, scroller, enabled: canInk, drops: true, onStart: () => setTool(null), onNotice: props.onNotice });
-  const { tool, setTool, setCanUndo, button, bar: penBar } = usePen({ ink, title: 'Bút: khoanh, gạch lên Trang. File gốc không đổi', extra: pictures.button });
+  const { tool, setTool, setCanUndo, button, bar: penBar } = usePen({ ink, title: 'Bút và Dán ảnh: khoanh, gạch lên Trang. File gốc không đổi', extra: pictures.button });
   const latest = useRef(props);
   latest.current = props;
 
@@ -191,7 +191,6 @@ export function PdfView(props: Props) {
               Vừa khung
             </button>
             {canInk && button}
-            {canInk && pictures.button}
           </>,
           bar,
         )}

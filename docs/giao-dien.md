@@ -18,23 +18,31 @@ Cột trái ẩn, hiện được ở mọi màn hình bằng nút hình khung h
 
 | Màn hình | Cột giữa |
 | --- | --- |
-| Màn hình chính | Thẻ lớn "Đang đọc dở" có nút Đọc tiếp, các Tài liệu đọc dở khác, lưới Sách có bìa, Nhãn và số đã đọc |
-| Mở Sách | Bìa, tên, mô tả, nút Đọc tiếp. Mỗi Mục là một khung, liệt kê Tài liệu kèm loại file và Trạng thái đọc. Cuối mỗi Mục có nút Viết mới và Sơ đồ mới |
-| Đọc | Một cột chữ ở giữa, cuộn dọc. Cuối Tài liệu có hai nút Trước và Tiếp kèm tên Tài liệu. Cột phải có mục lục trong bài, Bookmark, Đoạn tô, thông tin và các nút Sửa, Viết mới, Bản cũ, Thay file, Lưu file gốc, Xóa |
+| Màn hình chính | Thẻ lớn có bìa nhỏ và nút Đọc tiếp, các Tài liệu đọc dở khác, lưới Sách có bìa, Nhãn và số đã đọc. Sách đọc dở có thêm vạch tiến độ dưới bìa. Chưa Sách nào dùng Nhãn thì không hiện hàng lọc. Thêm cả thư mục và Sửa Nhãn nằm trong nút ⋯. Cột trái đang hiện thì bỏ thanh trên cùng, vì thanh đó không có gì ngoài tên màn hình |
+| Mở Sách | Bìa, tên, mô tả, nút Đọc tiếp. Mỗi Mục là một khung, liệt kê Tài liệu kèm loại file và Trạng thái đọc. Cuối mỗi Mục có nút Viết mới và Sơ đồ mới. Mục trống là một dòng kéo thả gọn, danh sách đầy đủ các loại file hiện khi rê chuột |
+| Đọc | Một cột chữ ở giữa, cuộn dọc. Cuối Tài liệu có hai nút Trước và Tiếp kèm tên Tài liệu. Cột phải từ trên xuống: nút Sửa, Viết mới; nút ⋯ chứa việc ít dùng (Bản cũ, Thay file, Lưu file gốc, Xóa); Trạng thái đọc; mục lục trong bài; Bookmark; Đoạn tô; Thông tin gập sẵn. Đọc theo chữ thì mục lục sáng ở phần đang đọc và tự cuộn theo |
 | Tô chữ | Bôi đen chữ thì có hộp nhỏ ngay trên đoạn đó: bốn chấm màu (vàng, xanh lá, xanh dương, hồng) và nút Ghi chú. Bấm vào Đoạn tô thì hộp đó có thêm ô ghi chú và nút Bỏ tô. Đoạn có ghi chú thì gạch chân. Nền tối dùng bốn màu sẫm hơn, trừ PDF và HTML |
 | Bút | Nút Bút trên thanh trên cùng, có khi đọc theo Trang và khi đọc theo chữ. Đang viết thì nút nằm trên thanh công cụ. Bật lên thì có thanh nổi ở đầu vùng đọc: bốn bút tròn (đỏ, xanh dương, xanh lá, đen), bút dạ vàng hình vuông, Tẩy, Hoàn tác, Xong. Nội dung không xê dịch khi bật tắt. Khi đọc theo chữ ở nền tối thì các màu bút sáng lên, bút đen thành trắng ngà; HTML và Trang luôn nền trắng nên giữ màu |
-| Ảnh dán | Nút Dán ảnh cạnh nút Bút, cũng có ở cuối thanh bút; cửa sổ dưới 1180 px thì chỉ còn ở thanh bút. Ảnh vừa dán không quá 260 px, nằm dưới các nét. Bấm vào thì có viền màu nhấn, bốn núm tròn ở góc để đổi cỡ, nút xóa tròn ở trên. Đang kéo thì ảnh mờ đi một chút. Nền tối không đổi màu ảnh |
+| Ảnh dán | Nút Dán ảnh ở cuối thanh bút. Ctrl + V và kéo thả thì không cần bật Bút. Ảnh vừa dán không quá 260 px, nằm dưới các nét. Bấm vào thì có viền màu nhấn, bốn núm tròn ở góc để đổi cỡ, nút xóa tròn ở trên. Đang kéo thì ảnh mờ đi một chút. Nền tối không đổi màu ảnh |
 | Chữ trong ảnh | Ở cột phải, trên Thông tin, chỉ khi PDF có Trang là ảnh. Một câu nói còn bao nhiêu Trang, nút Đọc chữ trong ảnh; đang chạy thì có thanh tiến độ và nút Dừng |
 | Đoạn tô của Sách | Mỗi Tài liệu một nhóm, theo thứ tự Mục lục. Mỗi đoạn có vạch màu ở mép trái, ghi chú chữ mờ ở dưới. Trên đầu có lọc theo màu và nút Chép tất cả |
-| Tìm | Hộp nằm gần đầu cửa sổ, đè lên màn hình đang mở. Mở bằng ô Tìm ở cột trái hoặc Ctrl + K. Từ khóa tô nền vàng, trong hộp và trong Tài liệu mở ra |
+| Tìm | Hộp nằm gần đầu cửa sổ, đè lên màn hình đang mở. Mở bằng ô Tìm ở cột trái hoặc Ctrl + K. Chưa gõ gì thì liệt kê tới 6 Sách đọc gần đây, Enter là mở. Từ khóa tô nền vàng, trong hộp và trong Tài liệu mở ra |
 | Phím tắt | Hộp thoại rộng, mở bằng Ctrl + / hoặc nút ở góc trái dưới của Cài đặt. Chia theo màn hình, mỗi dòng có phím in đậm bên trái, việc bên phải. Nội dung lấy từ `src/ui/keys.ts`. Nút nào có phím tắt thì ghi trong chữ hiện khi rê chuột |
 | Sắp xếp Mục lục | Kéo bằng tay cầm chấm ở đầu dòng: dòng đang kéo mờ đi, tên đi theo chuột, vạch màu nhấn chỉ chỗ sẽ thả. Có dòng được chọn thì thanh "Đã chọn N Tài liệu" dính ở cuối màn hình. Kéo thả trong app dùng `src/ui/useDrag.ts`, không dùng kéo thả của HTML5, vì Tauri giữ bộ nhận kéo thả của WebView2 để nhận file |
-| Thùng rác | Mở ở cột trái. Mỗi lượt xóa một khung: tên đậm, dòng nhỏ có chỗ cũ, lúc xóa, còn mấy ngày; nút Khôi phục rồi Xóa hẳn. Câu báo vừa xóa, vừa khôi phục nằm ở giữa phía dưới, kèm nút Khôi phục hoặc Mở |
+| Thùng rác | Mở ở cột trái. Mỗi lượt xóa một khung: tên đậm, dòng nhỏ có chỗ cũ, lúc xóa, còn mấy ngày; nút Khôi phục rồi Xóa hẳn. Câu báo vừa xóa, vừa khôi phục nằm ở giữa phía dưới, kèm nút Khôi phục hoặc Mở; tự ẩn sau 10 giây, rê chuột vào thì ở lại |
 | Viết | Một tờ giấy ở giữa, thanh công cụ dính trên đầu tờ giấy. Trên cùng có dòng "Đã lưu lúc …", nút Bỏ thay đổi và nút Xong. Con trỏ ở trong bảng thì hàng nút thêm, xóa dòng và cột treo dưới thanh công cụ, đè lên bài nên bài đứng yên. Cầm Bút thì thanh bút thay chỗ các nút định dạng, cao bằng nhau. Cuối thanh có nút A− và A+ đổi cỡ chữ cả bài; cả thanh nằm vừa một hàng ở bề rộng đầy đủ. Chữ, danh sách, ô việc và khối code đặt giống hệt lúc đọc. Không có cột phải |
 | Vẽ tiếp | Hộp thoại mở khi bấm đúp vào một Hình vẽ tay trong bài đang viết. Vẽ mới thì dùng Bút ngay trên bài. Trên là các bút, Tẩy, Hoàn tác giống Bút khi đọc, dưới là khung giấy trắng tỉ lệ 10:6. Cửa sổ thấp thì khung nhỏ lại, không phải cuộn |
 | Sơ đồ | Tên ở trên, dưới là khung vẽ. Thanh công cụ có Chọn, Kéo trang, Nối dây, Lùi lại, Làm lại, cỡ xem. Cột trái là các khối để thêm, cửa sổ hẹp hơn 1080 px thì chỉ còn hình. Chọn khối hay dây thì có ô sửa nổi ở góc phải. Giấy luôn trắng. Trong Bài viết thì khung này nằm trong hộp thoại rộng gần hết cửa sổ |
 
 Mọi loại file đều cuộn dọc: PDF và slide nối Trang theo chiều dọc. Bảng tính hiện dạng bảng, cuộn được cả hai chiều.
+
+## Chuyển màn hình và hiệu ứng
+
+- Chuyển màn hình thì màn hình cũ ở lại tới khi màn hình mới có dữ liệu, không chớp trống.
+- Về màn hình chính, hay đọc xong về Sách, thì đứng đúng chỗ đã cuộn. Mở Sách khác thì từ đầu.
+- Hiệu ứng chỉ có lúc hiện ra, chỉ đổi độ mờ và nhích vài px, dưới 0,2 giây. Không có hiệu ứng lúc đóng. Windows tắt hiệu ứng thì app cũng tắt.
+- Thanh cuộn mảnh, không có nút mũi tên.
+- Chữ một hàng có `overflow: hidden` thì `line-height` từ 1.4 trở lên, thấp hơn sẽ cắt dấu nặng và đuôi chữ g, p.
 
 ## Cửa sổ trong trong
 
@@ -74,4 +82,4 @@ Hai font đóng gói kèm app, vì app không dùng mạng.
 - Mỗi màn hình chỉ có một nút màu nhấn.
 - Trạng thái đọc luôn có hình kèm theo, không chỉ dựa vào màu: vòng rỗng, nửa vòng, dấu tích.
 - Bản tối không đổi màu PDF, slide, ảnh và HTML.
-- Cửa sổ hẹp hơn 1180 px thì ẩn cột phải; các nút Sửa, Viết mới, Bản cũ lên thanh trên cùng. Thay file lúc đó nằm trong hộp Bản cũ; Word, Excel có hai chế độ xem thì bỏ Viết mới khỏi thanh trên, nút đó vẫn có ở màn hình Sách. Bookmark thành một nút trên thanh trên, danh sách mở trong hộp, có cả Đoạn tô. Hẹp hơn 820 px thì ẩn luôn cột trái, kể cả nút ẩn, hiện của nó.
+- Cửa sổ hẹp hơn 1180 px thì ẩn cột phải; các nút Sửa, Viết mới và nút ⋯ lên thanh trên cùng; Word, Excel có hai chế độ xem thì bỏ Viết mới khỏi thanh trên, nút đó vẫn có ở màn hình Sách. Bookmark thành một nút trên thanh trên, danh sách mở trong hộp, có cả Đoạn tô. Hẹp hơn 820 px thì ẩn luôn cột trái, kể cả nút ẩn, hiện của nó.

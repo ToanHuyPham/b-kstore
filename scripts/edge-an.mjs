@@ -1,7 +1,7 @@
 /**
  * Mở app trên Edge chạy ẩn, cùng nhân với WebView2, để kiểm giao diện bằng trình duyệt thật.
  * Không mở cửa sổ, không cần Rust: command và `bookdoc://` là giả. Trang chạy với đúng CSP của bản phát hành.
- * Dùng ở các script thu-man-hinh-doc, thu-doc-pdf, thu-html, thu-bang-tinh-epub, thu-viet, thu-ban-cu, thu-sua-office, thu-bookmark, thu-doan-to, thu-but, thu-ve-ra-le, thu-doc-chu-anh, thu-tim, thu-phim-tat, thu-sap-xep, thu-thung-rac, thu-lay-ra, thu-backup. Cần `dist/`, tức chạy `npm run build` trước.
+ * Dùng ở các script thu-man-hinh-doc, thu-doc-pdf, thu-html, thu-bang-tinh-epub, thu-viet, thu-ban-cu, thu-sua-office, thu-bookmark, thu-doan-to, thu-but, thu-ve-ra-le, thu-doc-chu-anh, thu-tim, thu-phim-tat, thu-sap-xep, thu-thung-rac, thu-lay-ra, thu-backup, thu-muot. Cần `dist/`, tức chạy `npm run build` trước.
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -286,7 +286,10 @@ export async function openApp({ docs, bookdoc, shots, fake }) {
     if (m.method !== 'Fetch.requestPaused') return;
     const { requestId, request } = m.params;
     const url = new URL(request.url);
-    if (url.origin === APP || url.host === 'bookdoc.localhost') return void send('Fetch.continueRequest', { requestId });
+    if (url.origin === APP || url.host === 'bookdoc.localhost') {
+      // Trang vừa bỏ request này, ví dụ đổi sang bài khác khi ảnh chưa nạp xong.
+      return void send('Fetch.continueRequest', { requestId }).catch(() => {});
+    }
     if (/^https?:/.test(request.url)) outside.push(request.url);
     void send('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
   };

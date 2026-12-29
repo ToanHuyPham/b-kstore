@@ -21,7 +21,7 @@ type Options = {
   onNotice: (message: string) => void;
 };
 
-/** Dán ảnh lên Tài liệu (US-54): nút Dán ảnh, Ctrl + V, và kéo file ảnh vào đúng chỗ. */
+/** Dán ảnh lên Tài liệu (US-54): nút Dán ảnh trong thanh bút, Ctrl + V, và kéo file ảnh vào đúng chỗ. */
 export function usePictures(options: Options): {
   button: ReactNode;
   add: (items: (File | string)[], at?: Point) => Promise<void>;
@@ -105,7 +105,7 @@ export function usePictures(options: Options): {
       });
     },
     button: (
-      <button type="button" className="ib picture-add" aria-label="Dán ảnh" title="Dán ảnh vào chỗ trống. Kéo thả file ảnh vào đúng chỗ, hay Ctrl + V, cũng được" onClick={pick}>
+      <button type="button" className="ib" aria-label="Dán ảnh" title="Dán ảnh vào chỗ trống. Kéo thả file ảnh vào đúng chỗ, hay Ctrl + V, cũng được" onClick={pick}>
         <Icon name="sticker" />
       </button>
     ),

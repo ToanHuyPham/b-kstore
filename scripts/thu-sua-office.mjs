@@ -64,12 +64,17 @@ try {
 
   await press('Sửa bằng Word');
   await bar('Đang sửa bằng Word.');
+  await js(() => document.querySelector('.info .more button').click());
   check('đang sửa thì nút Thay file tắt', await js(() => [...document.querySelectorAll('.info button')].find((b) => b.textContent === 'Thay file…').disabled));
+  await js(() => document.querySelector('.info .more button').click());
   await allFit('dải đang sửa');
   await shot('office-dang-sua');
 
-  await js(() => (document.querySelector('.scroll.read').scrollTop = 900));
-  await sleep(100);
+  // Edge chạy ẩn có lúc vẽ khung hình rất thưa, mà chưa vẽ thì trang chưa biết mình vừa cuộn.
+  await js(() => {
+    document.querySelector('.scroll.read').scrollTop = 900;
+    return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))));
+  });
   await emit('saved');
   await emit('saved');
   await showing('Bản vừa lưu');

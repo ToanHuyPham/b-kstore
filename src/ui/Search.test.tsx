@@ -19,7 +19,7 @@ const found = (more: Partial<Found>): Found => ({
 
 /** Rust giả: một Sách có hai Tài liệu là ảnh, `search` trả về đúng những gì `st.answer` cho. */
 function fakeRust() {
-  const st = { answer: (_q: string, _cursor: number | null): { results: Found[]; next_cursor: number | null } => ({ results: [], next_cursor: null }) };
+  const st = { lastRead: null as string | null, answer: (_q: string, _cursor: number | null): { results: Found[]; next_cursor: number | null } => ({ results: [], next_cursor: null }) };
   const items = [1, 2].map((id) => ({ id, title: `Bài ${id}`, status: 'unread', kind: 'image', page_count: null, has_text: false }));
   const book = {
     id: 1, title: 'Học Docker', description: '', cover_hash: null, cover_color: '#1F4E79', tags: [], document_count: 2, done_count: 0,
@@ -32,7 +32,7 @@ function fakeRust() {
     home_get: () => ({ drafts: [], continue_reading: null }),
     backup_status: () => NO_WARNING,
     settings_get: () => ({ books_sort: 'recent', theme: 'system', font_size: 18, pdf_zoom: 'fit-page', play_rate: 1 }),
-    books_list: () => [book],
+    books_list: () => [{ ...book, last_read_at: st.lastRead }],
     book_get: () => book,
     tags_list: () => [],
     document_open: (a) => ({
@@ -93,6 +93,16 @@ describe('Tìm (US-24)', () => {
       'Tóm tắtBảng tínhHọc Docker › Cơ bản · Sheet Quý 1',
     ]);
     expect(document.querySelector('mark')?.textContent).toBe('cấu hình');
+  });
+
+  it('chưa gõ gì thì gợi ý Sách đọc gần đây, mới nhất trước, Enter là mở', async () => {
+    fakeRust().lastRead = '2026-12-28T10:00:00.000Z';
+    const input = await openSearch();
+    const list = within(await screen.findByRole('listbox', { name: 'Sách đọc gần đây' }));
+    expect(list.getAllByRole('option').map((r) => r.textContent)).toEqual(['Học DockerSách']);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Học Docker' })).toBeTruthy();
+    expect(calls('search')).toEqual([]);
   });
 
   it('không ra gì thì báo; Esc đóng; mở lại thì còn từ khóa cũ', async () => {

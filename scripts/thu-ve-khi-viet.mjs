@@ -236,6 +236,7 @@ try {
   await edit();
   await js(() => (document.documentElement.dataset.theme = 'dark'));
   await press('Bút');
+  await until('nét đen', () => !!document.querySelector('.text-ink .black'));
   await sleep(100);
   await shot('ve-khi-viet-toi');
   check('nền tối: nét đen thành sáng', await js(() => { const [, r] = /rgb\((\d+)/.exec(getComputedStyle(document.querySelector('.text-ink .black')).stroke) ?? []; return Number(r) > 180; }));

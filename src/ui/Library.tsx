@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Alert } from './Alert';
 import type { ApiError } from './api';
 import { Arrange } from './Arrange';
@@ -41,7 +41,7 @@ import { ConfirmDialog, Dialog } from './Dialog';
 import logo from '../../src-tauri/icons/nguon.svg';
 import { FolderDialog } from './FolderDialog';
 import { HighlightsPage } from './Highlights';
-import { Home } from './Home';
+import { Home, type HomeMemory } from './Home';
 import { Icon, StatusIcon } from './icons';
 import { ImportRun, type DupChoice, type ImportGroup, type ImportState } from './importer';
 import { useOfficeEdits } from './officeEdits';
@@ -100,6 +100,14 @@ type Toast = { message: string; trashId?: number; open?: View };
 /** Dùng khi chưa đọc được cài đặt, giống mặc định của Rust. */
 const DEFAULT_SETTINGS: Settings = { books_sort: 'recent', theme: 'system', font_size: 18, pdf_zoom: 'fit-page', play_rate: 1, side_hidden: false };
 
+/** Câu báo có nút Khôi phục hay Mở tự ẩn sau bấy lâu: thứ vừa xóa vẫn còn trong Thùng rác. Câu báo lỗi thì ở lại. */
+const TOAST_MS = 10_000;
+/** Trạng thái đọc đổi liên tiếp, ví dụ lúc sang Tài liệu khác, thì chờ bấy lâu rồi đọc lại Mục lục một lần. */
+const REREAD_MS = 60;
+
+/** Tên riêng của màn hình ở cột giữa, để nhớ chỗ cuộn. Màn hình Đọc và Viết tự lo chỗ cuộn của mình. */
+const placeName = (v: View) => (v.screen === 'read' || v.screen === 'write' ? '' : 'bookId' in v ? `${v.screen}-${v.bookId}` : v.screen);
+
 /** Hẹp hơn mức này thì `styles.css` luôn ẩn cột trái. */
 const SIDE_MIN_WIDTH = 820;
 
@@ -116,7 +124,13 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
   const [error, setError] = useState<ApiError | null>(null);
   const [toast, setToast] = useState<Toast | null>(null);
   const bookId = 'bookId' in view ? view.bookId : null;
-  const refresh = () => setVersion((v) => v + 1);
+  const refresh = useCallback(() => setVersion((v) => v + 1), []);
+  const rereading = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const refreshSoon = useCallback(() => {
+    clearTimeout(rereading.current);
+    rereading.current = setTimeout(refresh, REREAD_MS);
+  }, [refresh]);
+  useEffect(() => () => clearTimeout(rereading.current), []);
   /** Tài liệu vừa có bản đang dùng mới: đang đọc nó thì mở lại để đọc bản mới. */
   const reopen = (documentId: number, notice?: string) =>
     setView((v) =>
@@ -129,6 +143,13 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
     if (changed) reopen(documentId);
   });
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
+  /** Đọc xong cài đặt mới dựng màn hình, để không chớp sai màu hay hiện cột trái rồi lại ẩn. */
+  const [ready, setReady] = useState(false);
+  const homeMemory = useRef<HomeMemory | null>(null);
+  /** Màn hình vừa hiện ở cột giữa: giữ nguyên tới khi có dữ liệu của màn hình kế, để không chớp trống. */
+  const shown = useRef<{ place: string; crumb: ReactNode; content: ReactNode } | null>(null);
+  const scrolls = useRef(new Map<string, number>());
+  const scrollBox = useRef<HTMLDivElement>(null);
   const flushReading = useRef<() => Promise<void>>(() => Promise.resolve());
   /** Đếm số lần sửa bằng Office đã kết thúc của từng Tài liệu. */
   const [officeClosed, setOfficeClosed] = useState<Record<number, number>>({});
@@ -156,8 +177,17 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
   const close = useCloseGuard(view.screen, files.running || exporting !== null, flushReading, leaveWriting, files.askToClose);
 
   useEffect(() => {
-    settingsGet().then(setSettings, setError);
+    settingsGet()
+      .then(setSettings, setError)
+      .finally(() => setReady(true));
   }, []);
+
+  const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => {
+    if (!toast || (toast.trashId === undefined && !toast.open)) return;
+    toastTimer.current = setTimeout(() => setToast(null), TOAST_MS);
+    return () => clearTimeout(toastTimer.current);
+  }, [toast]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -185,6 +215,9 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
     setError(null);
     files.clearNotice();
     setToast(null);
+    // Về màn hình chính, hay từ một Tài liệu về lại Sách của nó, thì đứng đúng chỗ cũ. Còn lại mở từ đầu.
+    const back = next.screen === 'home' || (next.screen === 'book' && 'bookId' in view && view.bookId === next.bookId);
+    if (!back) scrolls.current.delete(placeName(next));
     setView(next);
   };
 
@@ -425,6 +458,8 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
   let content: ReactNode = (
     <Home
       version={version}
+      memory={homeMemory}
+      allBooks={books}
       onOpenBook={(id) => go({ screen: 'book', bookId: id })}
       onRead={(bookId, documentId) => go({ screen: 'read', bookId, documentId })}
       onResume={(documentId) => void write(editBegin(documentId)).catch(setError)}
@@ -525,6 +560,14 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
       ));
   }
 
+  let place = placeName(view);
+  if (place === '') shown.current = null;
+  else if (content || error) shown.current = { place, crumb, content };
+  else if (shown.current) ({ place, crumb, content } = shown.current);
+  useLayoutEffect(() => {
+    if (scrollBox.current) scrollBox.current.scrollTop = scrolls.current.get(place) ?? 0;
+  }, [place, ready]);
+
   const openDocumentId =
     view.screen === 'read' ? view.documentId : view.screen === 'write' ? view.session.document_id : null;
 
@@ -539,7 +582,7 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
         </div>
       )}
       {toast && (
-        <div className="toast" role="alert">
+        <div className="toast" role="alert" onPointerEnter={() => clearTimeout(toastTimer.current)}>
           <span>{toast.message}</span>
           {toast.trashId !== undefined && (
             <button type="button" onClick={() => undoDelete(toast.trashId!)}>
@@ -558,6 +601,8 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
       )}
     </>
   );
+
+  if (!ready) return <div className="app" />;
 
   return (
     <div className="app">
@@ -653,7 +698,7 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
           }
           onSettings={() => setOpen({ kind: 'settings' })}
           onSettingsChanged={setSettings}
-          onChanged={refresh}
+          onChanged={refreshSoon}
           flush={flushReading}
         >
           {tray}
@@ -681,14 +726,14 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
           </WritingScreen>
         </Suspense>
       ) : (
-        <main className="center lib">
+        <main className={place === 'home' ? 'center lib at-home' : 'center lib'}>
           <div className="top">
             <nav className="crumb" aria-label="Đang ở">
               {crumb}
             </nav>
           </div>
-          <div className="scroll">
-            <div className="wrap">
+          <div className="scroll" ref={scrollBox} onScroll={(e) => scrolls.current.set(place, e.currentTarget.scrollTop)}>
+            <div className="wrap" key={place}>
               {error && <Alert message={error.message} />}
               {files.notice && <Alert message={files.notice} />}
               {content}
@@ -700,6 +745,7 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
       {finding && (
         <Search
           start={lastQuery.current}
+          books={books}
           onQuery={(q) => (lastQuery.current = q)}
           onOpen={openFound}
           onClose={() => setFinding(false)}

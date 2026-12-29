@@ -1,17 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ApiError } from './api';
 import { kindLabel } from './BookPage';
-import { search, type Found } from './commands';
+import { search, type BookSummary, type Found } from './commands';
 import { Icon } from './icons';
 import { charCount, cleanName } from './text';
 
 const MIN_QUERY = 2;
 /** Chờ ngừng gõ bấy lâu rồi mới tìm. */
 const WAIT_MS = 120;
+/** Chưa gõ gì thì gợi ý bấy nhiêu Sách đọc gần đây. */
+const RECENT_BOOKS = 6;
 
 type Props = {
   /** Từ khóa của lần tìm trước. */
   start: string;
+  /** Mọi Sách trong Thư viện. */
+  books: BookSummary[];
   onQuery: (q: string) => void;
   onOpen: (found: Found, q: string) => void;
   onClose: () => void;
@@ -19,8 +23,8 @@ type Props = {
 
 type Shown = { q: string; results: Found[]; next: number | null };
 
-/** Hộp Tìm trong Thư viện (US-24), mở bằng Ctrl + K. Gõ tới đâu ra kết quả tới đó. */
-export function Search({ start, onQuery, onOpen, onClose }: Props) {
+/** Hộp Tìm trong Thư viện (US-24), mở bằng Ctrl + K. Gõ tới đâu ra kết quả tới đó. Chưa gõ gì thì có Sách đọc gần đây để nhảy sang nhanh. */
+export function Search({ start, books, onQuery, onOpen, onClose }: Props) {
   const [q, setQ] = useState(start);
   const [shown, setShown] = useState<Shown | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -61,7 +65,8 @@ export function Search({ start, onQuery, onOpen, onClose }: Props) {
     };
   }, [wanted, enough]);
 
-  const results = shown?.results ?? [];
+  const recent = wanted === '';
+  const results = recent ? recentBooks(books) : (shown?.results ?? []);
 
   async function more() {
     if (!shown || shown.next === null || loading.current) return;
@@ -81,7 +86,7 @@ export function Search({ start, onQuery, onOpen, onClose }: Props) {
     list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
   }, [active]);
 
-  const open = (f: Found | undefined) => f && shown && onOpen(f, shown.q);
+  const open = (f: Found | undefined) => f && onOpen(f, recent ? '' : (shown?.q ?? ''));
 
   return (
     <div className="overlay find-over" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
@@ -102,7 +107,7 @@ export function Search({ start, onQuery, onOpen, onClose }: Props) {
           } else if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
             e.preventDefault();
             // Kết quả của từ khóa cũ thì chưa mở.
-            if (shown?.q === wanted) open(results[active]);
+            if (recent || shown?.q === wanted) open(results[active]);
           }
         }}
       >
@@ -122,6 +127,7 @@ export function Search({ start, onQuery, onOpen, onClose }: Props) {
             value={q}
             onChange={(e) => {
               setQ(e.target.value);
+              setActive(0);
               onQuery(e.target.value);
             }}
           />
@@ -134,7 +140,7 @@ export function Search({ start, onQuery, onOpen, onClose }: Props) {
             {error}
           </p>
         )}
-        {!error && !enough && <p className="find-note">Gõ từ 2 ký tự. Đặt trong ngoặc kép để tìm đúng cụm.</p>}
+        {!error && !enough && <p className="find-note">{recent && results.length ? 'Sách đọc gần đây' : 'Gõ từ 2 ký tự. Đặt trong ngoặc kép để tìm đúng cụm.'}</p>}
         {!error && enough && shown && results.length === 0 && (
           <p className="find-note" role="status">
             Không tìm thấy "{shown.q}".
@@ -145,7 +151,7 @@ export function Search({ start, onQuery, onOpen, onClose }: Props) {
             className="find-list"
             id="find-list"
             role="listbox"
-            aria-label="Kết quả"
+            aria-label={recent ? 'Sách đọc gần đây' : 'Kết quả'}
             ref={list}
             onScroll={(e) => {
               const box = e.currentTarget;
@@ -176,6 +182,15 @@ export function Search({ start, onQuery, onOpen, onClose }: Props) {
       </div>
     </div>
   );
+}
+
+/** Các Sách đọc gần đây nhất, dạng một kết quả tìm kiếm. */
+function recentBooks(books: BookSummary[]): Found[] {
+  return books
+    .filter((b) => b.last_read_at)
+    .sort((a, b) => b.last_read_at!.localeCompare(a.last_read_at!))
+    .slice(0, RECENT_BOOKS)
+    .map((b) => ({ type: 'book', book_id: b.id, section_id: null, document_id: null, kind: null, title: b.title, place: '', page_no: null, sheet: null, row: null, char_offset: null, snippet: [] }));
 }
 
 /** Số Trang, số slide hoặc tên sheet. */

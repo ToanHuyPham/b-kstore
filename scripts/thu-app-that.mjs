@@ -241,6 +241,11 @@ try {
 
   // Viết mới, chèn ảnh, app tắt ngang, rồi viết tiếp (US-37, US-39).
   const press = (name) => w.js((n) => [...document.querySelectorAll('main button, aside button')].find((b) => b.textContent.trim() === n).click(), name);
+  /** Việc ít dùng nằm trong nút ⋯. */
+  const rare = async (name) => {
+    await w.js(() => document.querySelector('.write-acts .more button').click());
+    await press(name);
+  };
   const type = (text) => w.send('Input.insertText', { text });
   await press('Viết mới');
   await w.until('màn hình Viết', () => document.activeElement?.className === 'w-title');
@@ -391,7 +396,7 @@ try {
   await w.until('bản mới', () => document.querySelector('iframe')?.contentDocument?.body?.textContent.includes('Nội dung khác hẳn'));
   check('Bookmark vẫn còn, có dòng báo', (await marks())[0] === 'Chỗ cần nhớ | Không còn đúng vị trí', await marks());
   check('chữ đã tô không còn thì Đoạn tô mất chỗ', (await marks()).at(-1) === 'Tiếng Việt | Không còn đúng vị trí' && (await paints()).length === 0, await marks());
-  await press('Bản cũ');
+  await rare('Bản cũ');
   await w.until('danh sách Bản cũ', () => document.querySelectorAll('.olds button').length === 2);
   await w.js(() => document.querySelector('.olds button').click());
   await w.until('đọc thử', () => !!document.querySelector('.old-bar') && document.querySelector('iframe')?.contentDocument?.body?.textContent.includes('Thêm. Tiếng Việt'));
@@ -467,14 +472,14 @@ try {
   await press('Xong');
   await openDoc(w, 'Hình');
   await w.until('nút Xóa', () => !!document.querySelector('.write-acts'));
-  await press('Xóa');
+  await rare('Xóa');
   const toast = (text) => w.until(`câu báo "${text}"`, (t) => document.querySelector('.toast span')?.textContent.startsWith(t), text);
   await toast('Đã chuyển vào Thùng rác.');
   await press('Khôi phục');
   await toast('Đã khôi phục vào Kiểm app thật ›');
   await press('Mở');
   await w.until('đọc lại ảnh vừa khôi phục', () => document.querySelector('.crumb b')?.textContent === 'Hình' && !!document.querySelector('.write-acts'));
-  await press('Xóa');
+  await rare('Xóa');
   await toast('Đã chuyển vào Thùng rác.');
   const files2 = originals();
   await w.js(() => [...document.querySelectorAll('.side-foot button')].find((b) => b.textContent.includes('Thùng rác')).click());

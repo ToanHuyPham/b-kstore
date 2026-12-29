@@ -93,6 +93,8 @@ try {
   check('thanh công cụ vẫn một hàng', await js(() => document.querySelector('.w-tools').offsetHeight < 60), await js(() => document.querySelector('.w-tools').offsetHeight));
   const count = () => js(() => document.querySelectorAll('.ProseMirror > p').length);
   const paragraphs = await count();
+  // Hai lần gõ cách nhau dưới 0,5 giây là một bước Hoàn tác, Ctrl + Z bên dưới sẽ xóa luôn chữ MỚI.
+  await sleep(600);
   await key('Enter', 13, 8);
   check('Shift + Enter: ra đoạn mới như Enter', (await count()) === paragraphs + 1 && !(await js(() => !!document.querySelector('.ProseMirror p > br:not(.ProseMirror-trailingBreak)'))));
   await key('z', 90, CTRL);

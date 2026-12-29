@@ -31,6 +31,11 @@ const press = (name) =>
     if (!b) throw new Error(`không thấy nút ${n}`);
     b.click();
   }, name);
+/** Việc ít dùng nằm trong nút ⋯. */
+const rare = async (name) => {
+  await js(() => document.querySelector('.write-acts .more button').click());
+  await press(name);
+};
 const showing = (name) =>
   until(`đang hiện ${name}`, (n) => {
     const f = document.querySelector('iframe');
@@ -53,10 +58,10 @@ try {
   await until('Mục lục', () => !!document.querySelector('.doc-row'));
   await js(() => document.querySelector('.doc-row').click());
   await showing('Đang dùng');
-  check('cột phải đủ sáu nút, không tràn', (await js(() => document.querySelectorAll('.info .write-acts button').length)) === 6 && (await fits()).length === 0, await fits());
+  check('cột phải có Sửa, Viết mới và nút ⋯, không tràn', (await js(() => document.querySelectorAll('.info .write-acts button').length)) === 3 && (await fits()).length === 0, await fits());
   await shot('ban-cu-nut');
 
-  await press('Bản cũ');
+  await rare('Bản cũ');
   await until('hai Bản cũ', () => document.querySelectorAll('.olds button').length === 2);
   check('hộp Bản cũ không tràn', (await fits()).length === 0, await fits());
   await shot('ban-cu-hop');

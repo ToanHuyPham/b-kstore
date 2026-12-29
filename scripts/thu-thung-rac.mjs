@@ -98,7 +98,8 @@ try {
   await js(() => document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })));
   await size(1280);
   await until('cột phải', () => !!document.querySelector('.info .write-acts'));
-  await press('Xóa', '.write-acts');
+  await js(() => document.querySelector('.info .more button').click());
+  await press('Xóa', '.info .menu');
   await toast('Đã chuyển vào Thùng rác.');
   check('xóa ở màn hình Đọc thì về Sách, Mục lục còn một', (await js(() => document.querySelectorAll('.doc-row').length)) === 1);
   await shot('vua-xoa');

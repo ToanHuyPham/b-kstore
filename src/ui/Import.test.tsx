@@ -439,7 +439,8 @@ describe('Thêm file', () => {
       st.folders[DIR] = plan;
       st.pick = [DIR];
       render(<App />);
-      fireEvent.click(await screen.findByRole('button', { name: 'Thêm cả thư mục' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Thao tác với Thư viện' }));
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Thêm cả thư mục' }));
       const dlg = await screen.findByRole('dialog');
       fireEvent.click(within(dlg).getByRole('checkbox', { name: /Nội dung/ }));
       fireEvent.click(within(dlg).getByRole('button', { name: 'Thêm 3 file' }));

@@ -45,7 +45,8 @@ try {
   await until('Mục lục', () => !!document.querySelector('.doc-row'));
   await js(() => document.querySelector('.doc-row').click());
   await until('bài đọc', () => document.querySelector('iframe')?.contentDocument?.querySelectorAll('p').length === 2);
-  await press('Lưu file gốc', '.info .write-acts');
+  await js(() => document.querySelector('.info .more button').click());
+  await press('Lưu file gốc', '.info .menu');
   await toastStarts('Đã lưu vào E:\\');
   check('1280 px: câu báo đã lưu nằm gọn', await toastFits());
   await shot('da-luu');

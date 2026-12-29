@@ -49,12 +49,13 @@ import { usePen } from './Pen';
 import { usePictures } from './Pictures';
 import { ReadingFrame } from './ReadingFrame';
 import { SheetView } from './SheetView';
+import { ReadingPart, Toc, type Heading } from './Toc';
 import { findRanges, FindMarks, parseQuery, type Finding } from './read/findWords';
 import { Ink } from './read/ink';
 import { areaOf, HighlightPaint, locateIn, passageIn, TextIndex, type Area, type Passage } from './read/passages';
 import { ReadingSession } from './read/session';
 import { FrameSheet, TextInk } from './read/textInk';
-import { BLOCKS, TextPositions } from './read/textPositions';
+import { BLOCKS, lastIndex, TextPositions } from './read/textPositions';
 import { fileSize, lostBookmarksText } from './text';
 
 type Props = {
@@ -132,7 +133,6 @@ let lastColor: HighlightColor = 'yellow';
 
 const TOP: Position = { page_no: 1, ratio: 0, char_offset: 0, time_ms: 0 };
 
-type Heading = { text: string; level: number; go: () => void };
 type Content = { kind: 'text'; html: string } | { kind: 'pdf'; url: string } | { kind: 'sheet' } | { kind: 'image' } | { kind: 'media'; as: 'audio' | 'video' } | { kind: 'none'; message: string };
 
 /** Màn hình Đọc: cột giữa và cột phải (US-14, US-16, US-17, US-18, US-19, US-20, US-23, US-42, US-43, US-44, US-45). Mỗi Tài liệu dựng lại từ đầu. */
@@ -161,6 +161,8 @@ export function Reader(props: Props) {
   const [offices, setOffices] = useState<Record<OfficeApp, boolean> | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
   const [headings, setHeadings] = useState<Heading[]>([]);
+  /** Phần đang đọc trong `headings`. */
+  const [part] = useState(() => new ReadingPart());
   const session = useRef<ReadingSession | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const [bar, setBar] = useState<HTMLElement | null>(null);
@@ -257,6 +259,7 @@ export function Reader(props: Props) {
       session.current?.atEnd(false);
       lastPart.current = true;
       setHeadings([]);
+      part.set(-1);
       setHovered(null);
       setTouched(null);
       setFinding((f) => f && { ...f, seek: false });
@@ -491,16 +494,16 @@ export function Reader(props: Props) {
       ? 'Đang thêm file. Hãy chờ xong rồi Thay file.'
       : null;
 
-  /** Việc ít dùng: cửa sổ rộng thì là nút, hẹp thì nằm trong nút ⋯ để thanh trên không tràn. */
-  const rareActions = (role: 'button' | 'menuitem') => (
+  /** Việc ít dùng, nằm trong nút ⋯. */
+  const rareActions = (
     <>
-      <button type="button" role={role} title="Xem và lấy lại Bản cũ của Tài liệu này" onClick={() => setListing(true)}>
+      <button type="button" role="menuitem" title="Xem và lấy lại Bản cũ của Tài liệu này" onClick={() => setListing(true)}>
         <Icon name="undo" />
         <span>Bản cũ</span>
       </button>
       <button
         type="button"
-        role={role}
+        role="menuitem"
         disabled={cannotReplace !== null}
         title={cannotReplace ?? 'Chọn một file để thay cho file đang dùng'}
         onClick={replace}
@@ -508,13 +511,13 @@ export function Reader(props: Props) {
         <Icon name="swap" />
         <span>Thay file…</span>
       </button>
-      <button type="button" role={role} title="Chép file đã thêm vào ra ngoài, giống từng byte" onClick={() => void saveOriginal()}>
+      <button type="button" role="menuitem" title="Chép file đã thêm vào ra ngoài, giống từng byte" onClick={() => void saveOriginal()}>
         <Icon name="save" />
         <span>Lưu file gốc…</span>
       </button>
       <button
         type="button"
-        role={role}
+        role="menuitem"
         disabled={editingIn !== null}
         title={editingIn ? cannotReplace! : 'Chuyển Tài liệu này vào Thùng rác'}
         onClick={() => void write(onDelete)}
@@ -548,11 +551,7 @@ export function Reader(props: Props) {
         <Icon name="plus" />
         <span>Viết mới</span>
       </button>
-      {wide ? (
-        rareActions('button')
-      ) : (
-        <MoreMenu label="Bản cũ, Thay file, Lưu file gốc, Xóa">{rareActions('menuitem')}</MoreMenu>
-      )}
+      <MoreMenu label="Bản cũ, Thay file, Lưu file gốc, Xóa">{rareActions}</MoreMenu>
     </div>
   );
 
@@ -571,19 +570,21 @@ export function Reader(props: Props) {
   const paints = canPaint && (
     <>
       {doc.highlights.length > 0 ? (
-        <HighlightList
-          list={doc.highlights}
-          unit={doc.kind === 'slide' ? 'Slide' : doc.modes.length > 1 ? 'Đúng bố cục, Trang' : 'Trang'}
-          onOpen={openHighlight}
-          onDelete={(id) => void dropHighlight(id)}
-        />
+        <>
+          <HighlightList
+            list={doc.highlights}
+            unit={doc.kind === 'slide' ? 'Slide' : doc.modes.length > 1 ? 'Đúng bố cục, Trang' : 'Trang'}
+            onOpen={openHighlight}
+            onDelete={(id) => void dropHighlight(id)}
+          />
+          <button type="button" className="mark-add" onClick={onHighlights}>
+            <Icon name="marker" />
+            Đoạn tô của cả Sách
+          </button>
+        </>
       ) : (
         <p className="hint">Bôi đen một đoạn chữ rồi chọn màu để tô, hoặc bấm Ctrl + H.</p>
       )}
-      <button type="button" className="mark-add" onClick={onHighlights}>
-        <Icon name="marker" />
-        Đoạn tô của cả Sách
-      </button>
     </>
   );
   const markButton = (
@@ -726,6 +727,7 @@ export function Reader(props: Props) {
               onMoved={(offset) => moved({ char_offset: offset })}
               onSettled={checkEnd}
               onHeadings={setHeadings}
+              part={part}
               onHover={setHovered}
               onLink={openLink}
               onKeyDown={(e) => {
@@ -882,18 +884,11 @@ export function Reader(props: Props) {
         <aside className="info" aria-label="Thông tin Tài liệu">
           {writeButtons}
           {!old && office && missing && <p className="hint">{noOffice(office)}</p>}
+          {statusPicker}
           {headings.length > 1 && (
             <section>
               <h3>Trong bài</h3>
-              <ul className="toc">
-                {headings.map((h, i) => (
-                  <li key={i} style={{ paddingLeft: (h.level - 1) * 12 }}>
-                    <button type="button" onClick={h.go}>
-                      {h.text}
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              <Toc list={headings} part={part} />
             </section>
           )}
           {canMark && (
@@ -909,16 +904,10 @@ export function Reader(props: Props) {
               {paints}
             </section>
           )}
-          {statusPicker && (
-            <section>
-              <h3>Trạng thái đọc</h3>
-              {statusPicker}
-            </section>
-          )}
           {doc && <ImagePages doc={doc} />}
           {doc && (
-            <section>
-              <h3>Thông tin</h3>
+            <details>
+              <summary>Thông tin</summary>
               <dl>
                 <dt>Loại</dt>
                 <dd>{kindLabel(doc)}</dd>
@@ -931,7 +920,7 @@ export function Reader(props: Props) {
                 <dt>Thêm ngày</dt>
                 <dd>{new Date(doc.added_at).toLocaleDateString('vi-VN')}</dd>
               </dl>
-            </section>
+            </details>
           )}
         </aside>
       )}
@@ -1036,6 +1025,8 @@ type TextProps = {
   /** Đã đặt đúng chỗ sau khi nạp hay sau khi đổi cỡ. */
   onSettled: () => void;
   onHeadings: (h: Heading[]) => void;
+  /** Nơi ghi đang đọc tới phần thứ mấy trong `onHeadings`. */
+  part: ReadingPart;
   onHover: (href: string | null) => void;
   onLink: (href: string) => void;
   onKeyDown: (e: KeyboardEvent) => void;
@@ -1045,10 +1036,12 @@ type TextProps = {
 const LINE = 20;
 /** Từ khóa vừa tìm nằm cách mép trên bấy nhiêu px, để còn thấy vài dòng phía trước. */
 const FOUND_TOP = 120;
+/** Đầu đề cách mép trên không quá bấy nhiêu px thì tính là đang đọc phần đó. */
+const HERE_TOP = 96;
 
 /** Tài liệu chữ (.md, .txt, .html, .docx, .epub): Khung đọc, và giữ đúng đoạn đang đọc khi chữ đổi cỡ hay cửa sổ đổi bề rộng. */
 function TextContent(p: TextProps) {
-  const { scroller, onMoved, onSettled, onHeadings } = p;
+  const { scroller, onMoved, onSettled, onHeadings, part } = p;
   const frame = useRef<HTMLIFrameElement | null>(null);
   const positions = useRef<{ doc: Document; map: TextPositions } | null>(null);
   /** Ký tự đang ở đầu màn hình. */
@@ -1059,6 +1052,8 @@ function TextContent(p: TextProps) {
   const sought = useRef<Range | null>(null);
   /** Vừa nhảy tới Bookmark này và chưa cuộn đi. */
   const jumped = useRef<number | null>(null);
+  /** Đầu đề nào ở đâu trong bài, theo thứ tự trên màn hình. `i` là chỗ của nó trong mục lục. */
+  const heads = useRef<{ el: Element; i: number }[]>([]);
 
   const latest = useRef(p);
   latest.current = p;
@@ -1084,7 +1079,7 @@ function TextContent(p: TextProps) {
   const textInk = useRef<TextInk | null>(null);
   const own = p.doc.kind === 'html';
   const pictures = usePictures({ target: textInk, scroller, enabled: canInk, drops: true, onStart: () => setTool(null), onNotice: p.onNotice });
-  const { tool, setTool, setCanUndo, button, bar: penBar, onKey } = usePen({ ink, title: 'Bút: vẽ thẳng lên chữ. File gốc không đổi', themed: !own, extra: pictures.button });
+  const { tool, setTool, setCanUndo, button, bar: penBar, onKey } = usePen({ ink, title: 'Bút và Dán ảnh: vẽ thẳng lên chữ. File gốc không đổi', themed: !own, extra: pictures.button });
   useEffect(() => {
     if (!paper.current) return;
     let alive = true;
@@ -1147,6 +1142,11 @@ function TextContent(p: TextProps) {
   const frameTop = () =>
     frame.current!.getBoundingClientRect().top - scroller.current!.getBoundingClientRect().top;
 
+  const spy = () => {
+    const y = HERE_TOP - frameTop();
+    part.set(heads.current[lastIndex(heads.current, (h) => h.el.getBoundingClientRect().top <= y)]?.i ?? -1);
+  };
+
   const settle = () => {
     const box = scroller.current;
     const map = positions.current?.map;
@@ -1174,10 +1174,12 @@ function TextContent(p: TextProps) {
       if (canInk) pictures.listen(inner);
       if (p.target !== undefined) sought.current = painting.current.paint.get(p.target) ?? sought.current;
       const chapters = JSON.parse(inner.body.dataset.toc ?? '[]') as { text: string; level: number; href: string }[];
+      const titles = [...inner.querySelectorAll<HTMLElement>('h1, h2, h3')];
+      heads.current = (chapters.length > 0 ? chapters.map(({ href }) => anchor(inner, href.replace(/^#/, ''))) : titles).flatMap((el, i) => (el ? [{ el, i }] : []));
       onHeadings(
         chapters.length > 0
           ? chapters.map(({ text, level, href }) => ({ text, level, go: () => link(href) }))
-          : [...inner.querySelectorAll<HTMLElement>('h1, h2, h3')].map((h) => ({
+          : titles.map((h) => ({
               text: h.textContent?.trim() ?? '',
               level: Number(h.tagName[1]),
               go: () => scroller.current && scrollToElement(scroller.current, h),
@@ -1186,7 +1188,9 @@ function TextContent(p: TextProps) {
     }
     textInk.current?.layout(new FrameSheet({ doc: inner, map: positions.current!.map, index: indexOf, base: viewBase(p.doc.revision_id) }), p.settings.font_size);
     settle();
+    spy();
     el.style.visibility = 'visible';
+    el.style.opacity = '1';
     onSettled();
   };
 
@@ -1194,6 +1198,7 @@ function TextContent(p: TextProps) {
     const box = scroller.current!;
     const onScroll = () => {
       if (!positions.current || !frame.current) return;
+      spy();
       if (placed.current !== null && Math.abs(box.scrollTop - placed.current) < 2) return;
       placed.current = null;
       jumped.current = null;
@@ -1235,13 +1240,7 @@ function TextContent(p: TextProps) {
     <>
       {canInk &&
         p.bar &&
-        createPortal(
-          <>
-            {button}
-            {pictures.button}
-          </>,
-          p.bar,
-        )}
+        createPortal(button, p.bar)}
       {penBar}
       <div className={own ? 'paper own' : 'paper'}>
         <ReadingFrame

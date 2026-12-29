@@ -13,7 +13,7 @@ type Options = {
   title: string;
   /** Nền có thể tối: ô màu trên thanh bút đổi theo màu nét. */
   themed?: boolean;
-  /** Nút Dán ảnh: cửa sổ hẹp thì nó chỉ còn ở thanh bút. */
+  /** Nút Dán ảnh, chỉ có ở thanh bút. */
   extra?: ReactNode;
 };
 
