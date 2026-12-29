@@ -520,13 +520,6 @@ kbd {
   background: var(--card);
   border: 1px solid var(--line);
 }
-.cover.mini {
-  flex: none;
-  width: 44px;
-}
-.cover.drawn.mini b {
-  display: none;
-}
 .now div {
   flex: 1;
   min-width: 0;
@@ -2072,39 +2065,14 @@ input.inline.h {
   padding: 20px 16px;
   border-top: 1px solid var(--line);
 }
-.info :is(h3, summary) {
+.info h3 {
   margin: 0 0 8px;
   font-size: 12.5px;
   font-weight: 500;
   color: var(--muted);
 }
-.info summary {
-  width: fit-content;
-  border-radius: 4px;
-}
-.info summary:hover {
-  color: var(--ink);
-}
-.info summary:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
 .info > * {
   flex: none;
-}
-.info dl {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 6px 12px;
-  margin: 0;
-  font-size: 13px;
-}
-.info dt {
-  color: var(--muted);
-}
-.info dd {
-  margin: 0;
-  overflow-wrap: anywhere;
 }
 /* Dài thì cuộn riêng, để Bookmark và Đoạn tô ở dưới không bị đẩy đi xa. */
 .toc {

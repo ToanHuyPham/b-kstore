@@ -20,20 +20,16 @@ import { ConfirmDialog } from './Dialog';
 import { Glide } from './Glide';
 import { Icon } from './icons';
 import { MoreMenu } from './MoreMenu';
-import { backupWarning, clock } from './text';
+import { backupWarning } from './text';
 
 /** Những gì đang hiện, để quay lại màn hình chính là thấy ngay, đúng Nhãn đang lọc, trong lúc đọc lại. */
 export type HomeMemory = { info: HomeInfo | null; tags: TagSummary[]; sort: BooksSort | null; tagId: number | null; books: BookSummary[] | null };
 
 type Props = {
   memory: RefObject<HomeMemory | null>;
-  /** Mọi Sách, không theo Nhãn đang lọc, để lấy bìa cho thẻ Đọc tiếp. */
-  allBooks: BookSummary[];
   /** Đổi mỗi khi Sách hay Nhãn vừa đổi, để đọc lại. */
   version: number;
   onOpenBook: (bookId: number) => void;
-  /** Mở Tài liệu ở nút Đọc tiếp. */
-  onRead: (bookId: number, documentId: number) => void;
   /** Viết tiếp bài còn dở. */
   onResume: (documentId: number) => void;
   /** Vừa bỏ một bản nháp. */
@@ -48,10 +44,10 @@ type Props = {
 };
 
 /**
- * Màn hình chính: bài viết dở (US-39), Đọc tiếp, lưới Sách, lọc theo Nhãn, cách xếp (US-04, US-07),
+ * Màn hình chính: bài viết dở (US-39), lưới Sách, lọc theo Nhãn, cách xếp (US-04, US-07),
  * dải vàng khi chưa backup được (US-34).
  */
-export function Home({ memory, allBooks, version, onOpenBook, onRead, onResume, onChanged, onCreateBook, onAddFolder, importing, onManageTags, backup }: Props) {
+export function Home({ memory, version, onOpenBook, onResume, onChanged, onCreateBook, onAddFolder, importing, onManageTags, backup }: Props) {
   const [info, setInfo] = useState<HomeInfo | null>(memory.current?.info ?? null);
   const [tags, setTags] = useState<TagSummary[]>(memory.current?.tags ?? []);
   const [sort, setSort] = useState<BooksSort | null>(memory.current?.sort ?? null);
@@ -127,8 +123,6 @@ export function Home({ memory, allBooks, version, onOpenBook, onRead, onResume, 
   }
 
   const shownTags = tags.filter((t) => t.book_count > 0);
-  const next = info?.continue_reading;
-  const nextBook = next && allBooks.find((b) => b.id === next.book_id);
   const addFolder = (role: 'button' | 'menuitem') => (
     <button
       type="button"
@@ -186,25 +180,6 @@ export function Home({ memory, allBooks, version, onOpenBook, onRead, onResume, 
           onConfirm={() => void drop(dropping)}
           onClose={() => setDropping(null)}
         />
-      )}
-      {next && (
-        <section className="now" aria-label="Đọc tiếp">
-          {nextBook && <Cover book={nextBook} className="mini" />}
-          <div>
-            <small>{next.book_title}</small>
-            <strong>{next.document_title}</strong>
-            {next.page_count !== null && (
-              <small>
-                {next.kind === 'slide' ? 'Slide' : next.kind === 'sheet' ? 'Sheet' : 'Trang'} {next.page_no ?? 1}/{next.page_count}
-              </small>
-            )}
-            {!!next.time_ms && <small>Đang ở {clock(next.time_ms)}</small>}
-          </div>
-          <button type="button" className="primary" onClick={() => onRead(next.book_id, next.document_id)}>
-            Đọc tiếp
-            <Icon name="next" />
-          </button>
-        </section>
       )}
       {books?.length === 0 && tagId === null ? (
         <div className="empty-hero">

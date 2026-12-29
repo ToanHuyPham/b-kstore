@@ -468,14 +468,9 @@ describe('Thư viện đang mở', () => {
       expect(within(await dialog()).getByRole('heading', { name: 'Tạo Sách' })).toBeTruthy();
     });
 
-    it('có nút Đọc tiếp khi đã từng đọc, chưa đọc gì thì không có', async () => {
+    it('đã từng đọc thì màn hình chính vẫn không có thẻ Đọc tiếp', async () => {
       const { st, addBook } = fakeRust();
       addBook('Học Docker', { docs: ['reading'] });
-      render(<App />);
-      await grid();
-      expect(screen.queryByRole('region', { name: 'Đọc tiếp' })).toBeNull();
-      cleanup();
-
       st.continueReading = {
         document_id: 3,
         document_title: 'Docker Handbook',
@@ -487,11 +482,8 @@ describe('Thư viện đang mở', () => {
         time_ms: null,
       };
       render(<App />);
-      const card = await screen.findByRole('region', { name: 'Đọc tiếp' });
-      expect(card.textContent).toContain('Docker Handbook');
-      expect(card.textContent).toContain('Học Docker');
-      expect(card.textContent).toContain('Trang 23/60');
-      expect(within(card).getByRole('button', { name: /Đọc tiếp/ })).toBeTruthy();
+      await grid();
+      expect(within(main()).queryByText(/Đọc tiếp|Docker Handbook/)).toBeNull();
     });
 
     it('cột trái có mọi Sách, bấm vào thì mở Sách và hiện các Mục bên dưới', async () => {

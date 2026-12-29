@@ -56,7 +56,7 @@ import { areaOf, HighlightPaint, locateIn, passageIn, TextIndex, type Area, type
 import { ReadingSession } from './read/session';
 import { FrameSheet, TextInk } from './read/textInk';
 import { BLOCKS, lastIndex, TextPositions } from './read/textPositions';
-import { fileSize, lostBookmarksText } from './text';
+import { lostBookmarksText } from './text';
 
 type Props = {
   documentId: number;
@@ -891,37 +891,21 @@ export function Reader(props: Props) {
               <Toc list={headings} part={part} />
             </section>
           )}
-          {canMark && (
+          {/* Chưa có thì không hiện gì: Ctrl + B và Ctrl + H vẫn dùng được. */}
+          {canMark && doc.bookmarks.length > 0 && (
             <section>
               <h3>Bookmark</h3>
               {marks}
               {markButton}
             </section>
           )}
-          {paints && (
+          {canPaint && doc.highlights.length > 0 && (
             <section>
               <h3>Đoạn tô</h3>
               {paints}
             </section>
           )}
           {doc && <ImagePages doc={doc} />}
-          {doc && (
-            <details>
-              <summary>Thông tin</summary>
-              <dl>
-                <dt>Loại</dt>
-                <dd>{kindLabel(doc)}</dd>
-                <dt>Mục</dt>
-                <dd>{doc.section_title}</dd>
-                <dt>File</dt>
-                <dd>{doc.file_name}</dd>
-                <dt>Cỡ</dt>
-                <dd>{fileSize(doc.size_bytes)}</dd>
-                <dt>Thêm ngày</dt>
-                <dd>{new Date(doc.added_at).toLocaleDateString('vi-VN')}</dd>
-              </dl>
-            </details>
-          )}
         </aside>
       )}
     </>

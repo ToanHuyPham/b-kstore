@@ -352,7 +352,7 @@ describe('Đọc', () => {
     delete document.documentElement.dataset.theme;
   });
 
-  it('mở từ Mục lục: thành Đang đọc, cột trái tô đậm Tài liệu đang đọc, cột phải có thông tin', async () => {
+  it('mở từ Mục lục: thành Đang đọc, cột trái tô đậm Tài liệu đang đọc, cột phải không có gì thừa', async () => {
     fakeRust();
     await read('Tóm tắt');
     expect(screen.getByTestId('frame').textContent).toBe('Bản đọc');
@@ -362,8 +362,9 @@ describe('Đọc', () => {
       expect(within(row).getByRole('img', { name: 'Đang đọc' })).toBeTruthy();
     });
     const info = screen.getByRole('complementary', { name: 'Thông tin Tài liệu' });
-    expect(info.textContent).toContain('Markdown');
-    expect(info.textContent).toContain('1,5 KB');
+    expect(within(info).getByRole('radiogroup', { name: 'Trạng thái đọc' })).toBeTruthy();
+    // Chưa có Bookmark, Đoạn tô nào thì không hiện hai phần đó.
+    expect(info.textContent).not.toMatch(/Bookmark|Đánh dấu|Đoạn tô|Thông tin/);
   });
 
   it('Tiếp và Trước qua ranh giới Mục, bỏ qua Mục trống; đầu Sách tắt Trước, cuối Sách là Hết Sách (US-14)', async () => {
@@ -601,7 +602,6 @@ describe('Đọc', () => {
       pdf.count = 60;
       expect(box.value + box.closest('label')!.textContent).toBe('4Slide/18');
       expect(screen.queryByRole('radiogroup', { name: 'Chế độ xem' })).toBeNull();
-      expect(screen.getByRole('complementary').textContent).toContain('PowerPoint, 18 slide');
     });
   });
 
@@ -770,14 +770,11 @@ describe('Đọc', () => {
     await vi.waitFor(() => expect(document.documentElement.dataset.theme).toBeUndefined());
   });
 
-  it('Đọc tiếp ở màn hình chính và ở Sách mở đúng Tài liệu', async () => {
+  it('Đọc tiếp ở Sách mở đúng Tài liệu', async () => {
     const { st } = fakeRust();
     st.last = 2;
     render(<App />);
-    const now = await screen.findByRole('region', { name: 'Đọc tiếp' });
-    fireEvent.click(within(now).getByRole('button', { name: /Đọc tiếp/ }));
-    await vi.waitFor(() => expect(crumb()).toContain('Sơ đồ'));
-    fireEvent.click(within(screen.getByRole('navigation', { name: 'Đang ở' })).getByRole('button', { name: 'Học Docker' }));
+    fireEvent.click(within(await screen.findByRole('list', { name: 'Sách' })).getByRole('button', { name: /Học Docker/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Đọc tiếp: Sơ đồ' }));
     await vi.waitFor(() => expect(crumb()).toContain('Sơ đồ'));
   });
@@ -1083,7 +1080,7 @@ describe('Đọc', () => {
       Object.assign(find(1), { kind: 'pdf', page_count: 60 });
       await read('Tóm tắt');
       await opened();
-      expect(screen.getByText('Chưa có Bookmark. Bấm Ctrl + B để đánh dấu chỗ đang xem.')).toBeTruthy();
+      expect(screen.queryByRole('heading', { name: 'Bookmark' })).toBeNull();
       await key('b');
       expect(calls('bookmark_add')).toEqual([{ document_id: 1, revision_id: 81, position: { page_no: 1, ratio: 0 } }]);
       expect(document.activeElement).toBe(note());
@@ -1092,6 +1089,7 @@ describe('Đọc', () => {
       await act(async () => void fireEvent.keyDown(note()!, { key: 'Enter' }));
       expect(calls('bookmark_update')).toEqual([{ bookmark_id: 1, note: 'Compose mẫu' }]);
       expect(marks()).toEqual(['Compose mẫuTrang 1']);
+      expect(screen.getByRole('button', { name: 'Đánh dấu chỗ này' })).toBeTruthy();
       expect(document.activeElement).toBe(document.querySelector('.scroll.read'));
     });
 

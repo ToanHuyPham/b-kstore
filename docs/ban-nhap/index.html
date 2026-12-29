@@ -340,7 +340,6 @@ const E=[
  'Mỗi Sách hiện bìa, tên, số Tài liệu và số đã đọc, ví dụ "5/12 đã đọc".',
  'Sắp xếp được theo Mới đọc gần đây (mặc định) hoặc Tên A–Z. Sách chưa đọc lần nào xếp theo ngày tạo, sau các Sách đã đọc. App nhớ cách sắp xếp đã chọn.',
  'Chưa có Sách nào thì hiện "Chưa có Sách nào." và nút Tạo Sách.',
- 'Trên cùng có nút Đọc tiếp (US-19) khi đã từng đọc ít nhất một Tài liệu.',
  'Mở một Sách rồi quay về thì danh sách đứng đúng chỗ đã cuộn.']},
 {id:'05',t:'Tạo Sách',w:ME,pr:1,as:'chủ thư viện',want:'tạo một quyển Sách mới',so:'có chỗ gom các file cùng chủ đề',ac:[
  'Tên bắt buộc, 1 đến 200 ký tự, có bộ đếm. Tên trống hoặc toàn dấu cách thì nút Tạo tắt. Mô tả không bắt buộc, tối đa 500 ký tự.',
@@ -413,7 +412,7 @@ const E=[
 ['Đọc',[
 {id:'14',t:'Mục lục, Tiếp và Trước',w:ME,pr:1,as:'chủ thư viện',want:'đọc cả quyển Sách liền mạch',so:'không phải mở từng file một',ac:[
  'Mở Sách thì thấy Mục lục: mọi Mục và Tài liệu theo thứ tự, mỗi Tài liệu có loại file và Trạng thái đọc.',
- 'Màn hình đọc có ba cột. Cột trái là các Sách và Mục lục của Sách đang mở, tô đậm Tài liệu đang đọc; bấm Tài liệu nào thì mở Tài liệu đó. Cột giữa là nội dung. Cột phải là mục lục trong bài, Bookmark, thông tin và thao tác.',
+ 'Màn hình đọc có ba cột. Cột trái là các Sách và Mục lục của Sách đang mở, tô đậm Tài liệu đang đọc; bấm Tài liệu nào thì mở Tài liệu đó. Cột giữa là nội dung. Cột phải là thao tác, Trạng thái đọc, mục lục trong bài, Bookmark và Đoạn tô; chưa có Bookmark hay Đoạn tô thì phần đó không hiện.',
  'Tài liệu chữ có từ hai đầu đề thì mục lục trong bài sáng ở phần đang đọc.',
  'Ẩn, hiện cột trái bằng nút cạnh logo hoặc Ctrl + \\, ở mọi màn hình. Đang đọc thì vẫn đứng ở đoạn cũ. App nhớ cho lần mở sau. Cửa sổ hẹp hơn 820 px thì cột trái luôn ẩn.',
  'Nút Tiếp và Trước đi theo thứ tự Mục lục, qua cả ranh giới Mục và bỏ qua Mục trống. Phím tắt: Ctrl + → và Ctrl + ←.',
@@ -461,7 +460,7 @@ const E=[
 {id:'19',t:'Nhớ Chỗ đang đọc và Đọc tiếp',w:AP0,pr:1,as:'chủ thư viện',want:'mở lại là về đúng chỗ đang đọc dở',so:'không phải nhớ mình đọc tới đâu',ac:[
  'App tự ghi Chỗ đang đọc chậm nhất 2 giây sau khi ngừng cuộn, và khi rời Tài liệu hoặc đóng app.',
  'Mở lại Tài liệu thì về đúng Trang (PDF, slide), đúng sheet (bảng tính), đúng giây (âm thanh, video) hoặc đúng đoạn chữ (loại khác), kể cả khi đã đổi cỡ chữ.',
- 'Nút Đọc tiếp ở màn hình chính ghi rõ sẽ mở gì, ví dụ "Đọc tiếp: Docker Handbook, Trang 23/60". Bấm một lần là vào đúng chỗ.',
+ 'Nút Đọc tiếp ở màn hình Sách ghi rõ sẽ mở gì, ví dụ "Đọc tiếp: Docker Handbook". Bấm một lần là vào đúng chỗ. Màn hình chính không có nút này.',
  'Tài liệu đọc gần nhất đã bị xóa thì Đọc tiếp dùng Tài liệu gần nhất kế đó còn trong Sách.']},
 {id:'20',t:'Trạng thái đọc',w:ME,pr:2,as:'chủ thư viện',want:'biết Tài liệu nào đã đọc xong',so:'theo dõi được mình đi tới đâu trong Sách',ac:[
  'Mới thêm là Chưa đọc. Mở ra thì thành Đang đọc.',
@@ -470,7 +469,7 @@ const E=[
  'Mở lại Tài liệu Đã đọc thì vẫn là Đã đọc.',
  'Sửa hoặc Thay file thì Trạng thái đọc giữ nguyên. Bài viết mới là Đã đọc, vì chính bạn viết.']},
 {id:'21',t:'Bookmark',w:ME,pr:2,as:'chủ thư viện',want:'đánh dấu một chỗ kèm một dòng ghi chú',so:'quay lại đoạn quan trọng thật nhanh',ac:[
- 'Bấm nút Bookmark hoặc Ctrl + B để đánh dấu chỗ đang xem. Ghi chú không bắt buộc, tối đa 200 ký tự.',
+ 'Ctrl + B để đánh dấu chỗ đang xem. Nút Đánh dấu chỗ này có trong cột phải khi Tài liệu đã có Bookmark, và trong hộp Bookmark khi cửa sổ hẹp. Ghi chú không bắt buộc, tối đa 200 ký tự.',
  'Mỗi Tài liệu có nhiều Bookmark, liệt kê theo thứ tự từ đầu tới cuối. Bấm vào thì nhảy tới đúng chỗ. Âm thanh và video đánh dấu theo giây. Ảnh và bảng tính không có Bookmark.',
  'Dòng trong danh sách là ghi chú; không có ghi chú thì là đoạn chữ ở chỗ đánh dấu, số Trang hoặc phút giây. Word có hai chế độ xem thì Bookmark nhớ cả chế độ, bấm vào thì đổi sang đúng chế độ đó.',
  'Sửa ghi chú và xóa được. Xóa Bookmark không qua Thùng rác nhưng có nút Hoàn tác ngay trong câu báo.',
@@ -704,7 +703,7 @@ const J=[
  [M0,'Chuyển giao diện Tối, mở Mục lục, bấm <code>Docker Handbook</code> (PDF, 60 Trang)','Hiện Trang 1/60, Trạng thái đọc thành Đang đọc','US-22, US-14, US-15, US-20'],
  [M0,'Lướt tới Trang 47, bấm Ctrl + B, ghi "Compose mẫu"','Bookmark hiện trong danh sách','US-21'],
  [M0,'Quay lại đọc tới Trang 23 rồi đóng app','Ghi Chỗ đang đọc trước khi đóng','US-19'],
- [M0,'08:00 hôm sau mở app','Nút "Đọc tiếp: Docker Handbook, Trang 23/60"','US-19'],
+ [M0,'08:00 hôm sau mở app, bấm vào Sách','Nút "Đọc tiếp: Docker Handbook", mở ra đúng Trang 23','US-19'],
  [M0,'Đọc tới Trang 60, bấm Tiếp','Thành Đã đọc, sang Tài liệu kế tiếp','US-20, US-14']]],
 ['Tìm lại một đoạn không nhớ nằm ở đâu','Thứ Tư 13/01/2027, 14:20. Minh cần cách cấu hình reverse proxy, chỉ nhớ là đã từng đọc.',[
  [M0,'Bấm Ctrl + K, gõ "cau hinh reverse proxy"','Ba kết quả, có đoạn trích và từ khóa tô đậm','US-24'],
@@ -779,7 +778,7 @@ F('f-open',[
  ['e1','er',660,525,290,72,['Hỏng: Khôi phục từ backup.','Mới hơn: cần bản app mới.','Không ghi gì vào thư mục']],
  ['f','op',280,645,290,56,['Nâng cấp database nếu cần, dọn','tmp/, tìm bản đang sửa dở']],
  ['g','op',280,745,290,56,['Xóa hẳn thứ đã quá 30 ngày','trong Thùng rác']],
- ['h','ok',280,840,290,48,['Màn hình chính, có Đọc tiếp']],
+ ['h','ok',280,840,290,48,['Màn hình chính']],
  ['i','op',660,840,290,56,['Ở nền: backup nếu hôm nay','chưa có bản nào']]],
 [
  [[[280,62],[280,102]]],
@@ -1169,7 +1168,7 @@ const AP=[
  ['command','settings_get','Đọc cài đặt','US-04, US-14, US-22, US-33'],
  ['command','settings_update','Đổi cài đặt','US-04, US-14, US-15, US-22, US-33']]],
 ['Sách, Mục, Nhãn',[
- ['command','home_get','Đọc tiếp, bài viết dở','US-04, US-19, US-39'],
+ ['command','home_get','Bài viết dở; Tài liệu đọc gần nhất (giao diện chưa dùng)','US-04, US-19, US-39'],
  ['command','books_list','Danh sách Sách; lọc theo Nhãn, sắp xếp','US-04, US-07'],
  ['command','book_get','Thông tin Sách và Mục lục','US-14'],
  ['command','book_create','Tạo Sách kèm Mục "Nội dung". Mỗi lần mở hộp Tạo Sách có một request_id; gửi lại cùng request_id thì nhận lại Sách vừa tạo','US-05'],

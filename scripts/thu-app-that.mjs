@@ -139,6 +139,9 @@ try {
   // Đóng ngay sau khi cuộn: app phải ghi Chỗ đang đọc rồi mới tắt.
   check('bấm đóng cửa sổ thì app tắt', await w.close());
   w = await open();
+  // Màn hình chính không có thẻ Đọc tiếp, nút nằm trong Sách.
+  await w.until('lưới Sách', () => !!document.querySelector('.book-card'));
+  await w.js(() => document.querySelector('.book-card').click());
   await w.until('nút Đọc tiếp', () => [...document.querySelectorAll('button')].some((b) => b.textContent.includes('Đọc tiếp')));
   await w.js(() => [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Đọc tiếp')).click());
   await w.until('Khung đọc', () => document.querySelector('iframe')?.style.visibility === 'visible');
@@ -366,7 +369,8 @@ try {
   const now = await w.invoke('book_get', { book_id: book.value.book?.id ?? book.value.id });
   const cu = now.value.sections.flatMap((s) => s.documents).find((d) => d.title === 'Cũ').id;
   const marks = () => w.js(() => [...document.querySelectorAll('.marks li')].map((li) => li.innerText.replace(/\s*\n\s*/g, ' | ').trim()));
-  await press('Đánh dấu chỗ này');
+  // Chưa có Bookmark nào thì cột phải không có nút, chỉ có phím tắt.
+  await w.js(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', ctrlKey: true, bubbles: true })));
   await w.until('ô ghi chú', () => document.activeElement?.getAttribute('aria-label') === 'Ghi chú của Bookmark');
   await type('Chỗ cần nhớ');
   await w.js(() => document.activeElement.blur());

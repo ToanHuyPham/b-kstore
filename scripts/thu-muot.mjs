@@ -60,7 +60,7 @@ try {
   await until('lưới Sách', () => document.querySelectorAll('.book-card').length > 30);
   await until('cột trái', () => document.querySelectorAll('.side .bk').length === 40);
   const thin = await js(() =>
-    ['.side .row > span', '.book-card .card-tags', '.now strong'].flatMap((s) => [...document.querySelectorAll(s)].slice(0, 1)).filter((e) => {
+    ['.side .row > span', '.book-card .card-tags'].flatMap((s) => [...document.querySelectorAll(s)].slice(0, 1)).filter((e) => {
       const c = getComputedStyle(e);
       return parseFloat(c.lineHeight) < 1.39 * parseFloat(c.fontSize);
     }).map((e) => e.className || e.textContent));

@@ -8,9 +8,9 @@ Cửa sổ chia ba cột:
 
 | Cột | Nội dung |
 | --- | --- |
-| Trái | Ô Tìm, thẻ Đọc tiếp, danh sách Sách. Bấm vào một Sách thì mở ra các Mục và Tài liệu bên trong. Dưới cùng là Tạo Sách, Thùng rác, Cài đặt và giờ backup gần nhất |
+| Trái | Ô Tìm, danh sách Sách. Bấm vào một Sách thì mở ra các Mục và Tài liệu bên trong. Dưới cùng là Tạo Sách, Thùng rác, Cài đặt và giờ backup gần nhất |
 | Giữa | Nội dung của màn hình đang mở |
-| Phải | Thông tin và thao tác của Tài liệu đang mở. Chỉ có ở màn hình Đọc |
+| Phải | Thao tác và mục lục của Tài liệu đang mở. Chỉ có ở màn hình Đọc |
 
 Cột trái ẩn, hiện được ở mọi màn hình bằng nút hình khung hai ngăn cạnh logo, hoặc Ctrl + \. Ẩn rồi thì nút đó nằm ở đầu thanh trên cùng, cột giữa chiếm luôn chỗ trống và không còn góc bo. App nhớ cho lần mở sau. Đổi ngay, không có hiệu ứng trượt, vì mỗi khung hình trượt là một lần PDF và chữ phải xếp lại.
 
@@ -18,13 +18,13 @@ Cột trái ẩn, hiện được ở mọi màn hình bằng nút hình khung h
 
 | Màn hình | Cột giữa |
 | --- | --- |
-| Màn hình chính | Thẻ lớn có bìa nhỏ và nút Đọc tiếp, các Tài liệu đọc dở khác, lưới Sách có bìa, Nhãn và số đã đọc. Sách đọc dở có thêm vạch tiến độ dưới bìa. Chưa Sách nào dùng Nhãn thì không hiện hàng lọc. Thêm cả thư mục và Sửa Nhãn nằm trong nút ⋯. Cột trái đang hiện thì bỏ thanh trên cùng, vì thanh đó không có gì ngoài tên màn hình |
+| Màn hình chính | Bài viết dở nếu có, rồi lưới Sách có bìa, Nhãn và số đã đọc. Sách đọc dở có thêm vạch tiến độ dưới bìa. Chưa Sách nào dùng Nhãn thì không hiện hàng lọc. Thêm cả thư mục và Sửa Nhãn nằm trong nút ⋯. Cột trái đang hiện thì bỏ thanh trên cùng, vì thanh đó không có gì ngoài tên màn hình |
 | Mở Sách | Bìa, tên, mô tả, nút Đọc tiếp. Mỗi Mục là một khung, liệt kê Tài liệu kèm loại file và Trạng thái đọc. Cuối mỗi Mục có nút Viết mới và Sơ đồ mới. Mục trống là một dòng kéo thả gọn, danh sách đầy đủ các loại file hiện khi rê chuột |
-| Đọc | Một cột chữ ở giữa, cuộn dọc. Cuối Tài liệu có hai nút Trước và Tiếp kèm tên Tài liệu. Cột phải từ trên xuống: nút Sửa, Viết mới; nút ⋯ chứa việc ít dùng (Bản cũ, Thay file, Lưu file gốc, Xóa); Trạng thái đọc; mục lục trong bài; Bookmark; Đoạn tô; Thông tin gập sẵn. Đọc theo chữ thì mục lục sáng ở phần đang đọc và tự cuộn theo |
+| Đọc | Một cột chữ ở giữa, cuộn dọc. Cuối Tài liệu có hai nút Trước và Tiếp kèm tên Tài liệu. Cột phải từ trên xuống: nút Sửa, Viết mới; nút ⋯ chứa việc ít dùng (Bản cũ, Thay file, Lưu file gốc, Xóa); Trạng thái đọc; mục lục trong bài; Bookmark; Đoạn tô. Chưa có Bookmark hay Đoạn tô thì phần đó không hiện. Đọc theo chữ thì mục lục sáng ở phần đang đọc và tự cuộn theo |
 | Tô chữ | Bôi đen chữ thì có hộp nhỏ ngay trên đoạn đó: bốn chấm màu (vàng, xanh lá, xanh dương, hồng) và nút Ghi chú. Bấm vào Đoạn tô thì hộp đó có thêm ô ghi chú và nút Bỏ tô. Đoạn có ghi chú thì gạch chân. Nền tối dùng bốn màu sẫm hơn, trừ PDF và HTML |
 | Bút | Nút Bút trên thanh trên cùng, có khi đọc theo Trang và khi đọc theo chữ. Đang viết thì nút nằm trên thanh công cụ. Bật lên thì có thanh nổi ở đầu vùng đọc: bốn bút tròn (đỏ, xanh dương, xanh lá, đen), bút dạ vàng hình vuông, Tẩy, Hoàn tác, Xong. Nội dung không xê dịch khi bật tắt. Khi đọc theo chữ ở nền tối thì các màu bút sáng lên, bút đen thành trắng ngà; HTML và Trang luôn nền trắng nên giữ màu |
 | Ảnh dán | Nút Dán ảnh ở cuối thanh bút. Ctrl + V và kéo thả thì không cần bật Bút. Ảnh vừa dán không quá 260 px, nằm dưới các nét. Bấm vào thì có viền màu nhấn, bốn núm tròn ở góc để đổi cỡ, nút xóa tròn ở trên. Đang kéo thì ảnh mờ đi một chút. Nền tối không đổi màu ảnh |
-| Chữ trong ảnh | Ở cột phải, trên Thông tin, chỉ khi PDF có Trang là ảnh. Một câu nói còn bao nhiêu Trang, nút Đọc chữ trong ảnh; đang chạy thì có thanh tiến độ và nút Dừng |
+| Chữ trong ảnh | Ở cuối cột phải, chỉ khi PDF có Trang là ảnh. Một câu nói còn bao nhiêu Trang, nút Đọc chữ trong ảnh; đang chạy thì có thanh tiến độ và nút Dừng |
 | Đoạn tô của Sách | Mỗi Tài liệu một nhóm, theo thứ tự Mục lục. Mỗi đoạn có vạch màu ở mép trái, ghi chú chữ mờ ở dưới. Trên đầu có lọc theo màu và nút Chép tất cả |
 | Tìm | Hộp nằm gần đầu cửa sổ, đè lên màn hình đang mở. Mở bằng ô Tìm ở cột trái hoặc Ctrl + K. Chưa gõ gì thì liệt kê tới 6 Sách đọc gần đây, Enter là mở. Từ khóa tô nền vàng, trong hộp và trong Tài liệu mở ra |
 | Phím tắt | Hộp thoại rộng, mở bằng Ctrl + / hoặc nút ở góc trái dưới của Cài đặt. Chia theo màn hình, mỗi dòng có phím in đậm bên trái, việc bên phải. Nội dung lấy từ `src/ui/keys.ts`. Nút nào có phím tắt thì ghi trong chữ hiện khi rê chuột |

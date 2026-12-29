@@ -470,9 +470,7 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
     <Home
       version={version}
       memory={homeMemory}
-      allBooks={books}
       onOpenBook={(id) => go({ screen: 'book', bookId: id })}
-      onRead={(bookId, documentId) => go({ screen: 'read', bookId, documentId })}
       onResume={(documentId) => void write(editBegin(documentId)).catch(setError)}
       onChanged={refresh}
       onCreateBook={() => openDialog('create')}
