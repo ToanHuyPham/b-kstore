@@ -17,6 +17,27 @@ import { Markdown } from '@tiptap/markdown';
 import StarterKit from '@tiptap/starter-kit';
 import { ShiftEnter, Spacing } from './spacing';
 
+/**
+ * marked hỏi từng loại khối ở mỗi đoạn, kèm chữ từ đó tới hết bài. Cách đọc bảng và danh sách việc của Tiptap cắt hết chỗ chữ
+ * đó thành dòng rồi mới xem dòng đầu, nên bài dài gấp đôi thì mở để sửa lâu gấp bốn: 3.000 đoạn mất gần 10 giây.
+ * Mấy hàm dưới đây chỉ đưa cho Tiptap phần nó thật sự xem, kết quả không đổi.
+ */
+const firstLines = (src: string, count: number): string => {
+  let end = -1;
+  for (let i = 0; i < count; i++) {
+    end = src.indexOf('\n', end + 1);
+    if (end < 0) return src;
+  }
+  return src.slice(0, end);
+};
+const TaskLists = TaskList.extend({
+  markdownTokenizer: {
+    ...TaskList.config.markdownTokenizer!,
+    tokenize: (src, tokens, lexer) => (/^\s*[-+*]\s+\[[ xX]\]\s/.test(src) ? TaskList.config.markdownTokenizer!.tokenize(src, tokens, lexer) : undefined),
+  },
+});
+const tableStart = Table.config.markdownTokenizer!.start as (src: string) => number;
+
 const KEPT = 'Khung soạn giữ nguyên phần này';
 const raw = () => ({ raw: { default: '' } });
 
@@ -44,7 +65,8 @@ const FootnoteDef = rawBlock('footnoteDef', 'footnoteDef').extend({
     name: 'footnoteDef',
     level: 'block',
     // marked bỏ ký tự đầu trước khi hỏi, nên chỗ bắt đầu luôn đứng sau một dấu xuống dòng.
-    start: (src: string) => src.search(/\n\[\^[^\]]+\]:/) + 1 || -1,
+    // Chỉ cần biết nó có cắt ngang đoạn đang đọc không, nên tìm tới dòng trống đầu tiên là đủ.
+    start: (src: string) => (/^[\s\S]*?\n *\n/.exec(src)?.[0] ?? src).search(/\n\[\^[^\]]+\]:/) + 1 || -1,
     tokenize(src: string) {
       const m = /^\[\^[^\]]+\]:[^\n]*(?:\n(?: {4}|\t)[^\n]*)*\n?/.exec(src);
       return m ? { type: 'footnoteDef', raw: m[0] } : undefined;
@@ -171,10 +193,11 @@ export function extensions(image: typeof Image = Image): AnyExtension[] {
     // Chữ vừa đậm vừa là code: Markdown viết được, bản gốc của Tiptap thì cấm.
     Code.extend({ excludes: '' }),
     image.extend({ renderMarkdown: imageMarkdown }).configure({ inline: true, allowBase64: true }),
-    TaskList,
+    TaskLists,
     TaskItem.configure({ nested: true }),
     // `<col style>` của Tiptap bị CSP chặn, mà bảng của Markdown cũng không có bề rộng cột.
     Table.extend({
+      markdownTokenizer: { ...Table.config.markdownTokenizer!, start: (src: string) => tableStart(firstLines(src, 2)) },
       renderHTML: () => ['table', ['tbody', 0]],
       // Tiptap thêm dòng trống quanh bảng, trong khi giữa hai khối đã có sẵn một dòng trống.
       renderMarkdown(node, h, ctx) {

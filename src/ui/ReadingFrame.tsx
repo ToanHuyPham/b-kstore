@@ -45,7 +45,8 @@ export function ReadingFrame({ html, base, own, title, theme, fontSize, ...event
   useEffect(() => {
     const el = frame.current!;
     let observer: ResizeObserver | null = null;
-    const attach = () => {
+    let alive = true;
+    const attach = async () => {
       const doc = el.contentDocument;
       if (!doc?.body) return;
       observer?.disconnect();
@@ -65,6 +66,11 @@ export function ReadingFrame({ html, base, own, title, theme, fontSize, ...event
       doc.addEventListener('mouseover', (e) => latest.current.onHover(linkOf(e)?.getAttribute('href') ?? null));
       doc.documentElement.addEventListener('mouseleave', () => latest.current.onHover(null));
       doc.addEventListener('keydown', (e) => latest.current.onKeyDown(e));
+      if (!own) {
+        await fontsReady(doc);
+        if (!alive || el.contentDocument !== doc) return;
+        delete doc.documentElement.dataset.wait;
+      }
       observer = new ResizeObserver(() => {
         if (own) fitPage(el, doc, looks.current.fontSize / DEFAULT_SIZE);
         else el.style.height = `${Math.ceil(doc.body.getBoundingClientRect().height)}px`;
@@ -77,6 +83,7 @@ export function ReadingFrame({ html, base, own, title, theme, fontSize, ...event
     };
     el.addEventListener('load', attach);
     return () => {
+      alive = false;
       el.removeEventListener('load', attach);
       observer?.disconnect();
     };
@@ -100,6 +107,20 @@ export function ReadingFrame({ html, base, own, title, theme, fontSize, ...event
       referrerPolicy="no-referrer"
     />
   );
+}
+
+/** Có đủ chữ thường, chữ có dấu tiếng Việt và chữ Latin mở rộng: mỗi loại là một file font. */
+const FONT_SAMPLE = 'aạā';
+/** Font nằm sẵn trong app nên về trong vài ms. Quá bấy lâu thì cứ hiện bằng font dự phòng. */
+const FONT_WAIT_MS = 500;
+
+/**
+ * Chờ font của bài. Không chờ thì trình duyệt dàn cả bài bằng font dự phòng rồi dàn lại khi font về: bài dài mở lâu gấp đôi,
+ * chữ nhảy một cái ngay lúc vừa hiện, và nét bút đặt theo chỗ chữ cũ.
+ */
+async function fontsReady(doc: Document): Promise<void> {
+  const late = new Promise((r) => setTimeout(r, FONT_WAIT_MS));
+  await Promise.race([doc.fonts?.load("18px 'Literata Variable'", FONT_SAMPLE).catch(() => {}), late]);
 }
 
 /**

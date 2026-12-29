@@ -52,6 +52,18 @@ describe('Markdown đi và về', () => {
     expect(text.parse('- ```\n  x\n  ```\n')).toBeNull();
   });
 
+  it('bài rất dài vẫn mở nhanh: mỗi đoạn không đọc lại cả phần còn lại của bài', () => {
+    const body = Array.from({ length: 6000 }, (_, i) => `Đoạn ${i}. ${'chữ '.repeat(40).trim()}.`).join('\n\n');
+    const start = performance.now();
+    expect(text.parse(body)?.content).toHaveLength(6000);
+    // Bình thường dưới 0,3 giây. Cách cũ mất trên 10 giây.
+    expect(performance.now() - start).toBeLessThan(4000);
+  });
+
+  it('chú thích cuối trang dính liền đoạn văn vẫn tách ra được', () => {
+    expect(text.parse('một\n[^1]: hai\n\nba\n')?.content?.map((n) => n.type)).toEqual(['paragraph', 'footnoteDef', 'paragraph']);
+  });
+
   it('bài trống, và đoạn trống cuối bài không ghi ra', () => {
     expect(roundTrip('')).toBe('');
     expect(text.write({ type: 'doc', content: [paragraph(chars('a')), { type: 'paragraph' }] })).toBe('a\n');

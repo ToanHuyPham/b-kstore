@@ -1,5 +1,5 @@
 /**
- * Mở app thật (bokstorage.exe, WebView2, Rust, SQLite) qua cổng debug của WebView2, cho thu-app-that, thu-sua-office-that, thu-sap và do-ram.
+ * Mở app thật (bokstorage.exe, WebView2, Rust, SQLite) qua cổng debug của WebView2, cho thu-app-that, thu-sua-office-that, thu-sap, do-ram và do-toc-do.
  * Cấu hình, dữ liệu WebView2 và Thư viện đều nằm ở thư mục tạm, không đụng tới Thư viện thật.
  * Tham số đầu của script là đường dẫn tới bokstorage.exe.
  */

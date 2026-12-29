@@ -1,5 +1,5 @@
 /**
- * Kiểm độ mượt khi chuyển màn hình trên Edge chạy ẩn: không chớp trống, về đúng chỗ đã cuộn, mục lục sáng theo phần đang đọc,
+ * Kiểm độ mượt khi chuyển màn hình trên Edge chạy ẩn: không chớp trống, bài không nhảy chữ lúc vừa hiện, về đúng chỗ đã cuộn, mục lục sáng theo phần đang đọc,
  * chữ tiếng Việt ở dòng một hàng không bị cắt, Windows tắt hiệu ứng thì app cũng tắt.
  * Chạy: npm run build, rồi node scripts/thu-muot.mjs [thư mục lưu ảnh chụp]
  */
@@ -72,8 +72,16 @@ try {
   check('mở Sách: không khung hình nào trống', (await blanks(BOOK, '.doc-row')) === 0);
   check('Sách mở từ đầu', (await top()) === 0, await top());
   await scrollTo(500);
-  await js(() => document.querySelectorAll('.doc-row')[20].click());
-  await until('bài', () => document.querySelector('iframe')?.style.visibility === 'visible');
+  const heights = await js(async () => {
+    const seen = [];
+    document.querySelectorAll('.doc-row')[20].click();
+    for (const t0 = performance.now(); performance.now() - t0 < 1500; await new Promise((r) => setTimeout(r, 4))) {
+      const f = document.querySelector('iframe');
+      if (f?.style.visibility === 'visible' && seen.at(-1) !== f.style.height) seen.push(f.style.height);
+    }
+    return seen;
+  });
+  check('bài hiện ra với font của app ngay, không dàn lại lần hai', heights.length === 1, heights);
   await sleep(400);
 
   // Mục lục trong bài

@@ -217,6 +217,8 @@ export function Library({ onRestored }: { onRestored: (r: RestoredLibrary) => vo
     setToast(null);
     // Về màn hình chính, hay từ một Tài liệu về lại Sách của nó, thì đứng đúng chỗ cũ. Còn lại mở từ đầu.
     const back = next.screen === 'home' || (next.screen === 'book' && 'bookId' in view && view.bookId === next.bookId);
+    // Event cuộn chờ tới khung hình sau mới có: máy bận mà bấm nhanh thì nó chưa kịp ghi, nên lúc rời đi đọc thẳng.
+    if (shown.current && scrollBox.current) scrolls.current.set(shown.current.place, scrollBox.current.scrollTop);
     if (!back) scrolls.current.delete(placeName(next));
     setView(next);
   };

@@ -37,6 +37,10 @@ html {
   background: var(--paper);
   color: var(--ink);
 }
+/* Chưa có font thì chưa dàn trang, xem `fontsReady` trong ReadingFrame.tsx. */
+:root[data-wait] body {
+  display: none;
+}
 body {
   display: flow-root;
   max-width: 68ch;

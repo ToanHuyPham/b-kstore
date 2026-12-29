@@ -33,4 +33,4 @@ Story: US-04, US-14, US-24, US-47, US-54. Người dùng yêu cầu 29/12/2026: 
 
 **Sửa script chập chờn có sẵn:** `thu-sua-office.mjs` chờ khung hình thay vì chờ 100 ms; `thu-phim-tat.mjs` chờ quá 0,5 giây để hai lần gõ là hai bước Hoàn tác; `edge-an.mjs` bỏ qua request mà trang đã hủy.
 
-**Thấy thêm, chưa sửa, có từ trước ticket này:** vẽ lên chữ khi đọc, bấm Sửa rồi Xong thì nét có lúc lệch 3 px so với lúc vừa vẽ. Dựng lại được ở cả bản trước. `thu-app-that.mjs` thỉnh thoảng trượt vì vậy: 1 trong 4 lượt chạy ngày 29/12/2026.
+**Thấy thêm, có từ trước ticket này, đã sửa ở ticket 44:** vẽ lên chữ khi đọc, bấm Sửa rồi Xong thì nét có lúc lệch 3 px so với lúc vừa vẽ. Dựng lại được ở cả bản trước. `thu-app-that.mjs` thỉnh thoảng trượt vì vậy: 1 trong 4 lượt chạy ngày 29/12/2026.

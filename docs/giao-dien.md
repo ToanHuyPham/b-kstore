@@ -74,7 +74,7 @@ Bìa tự vẽ là một màu kèm tên Sách, app chọn màu ít Sách dùng n
 - **Literata:** tên Sách, tên Tài liệu, tiêu đề, nội dung khi đọc và khi viết.
 - **Be Vietnam Pro:** nút, nhãn, mọi chữ của giao diện.
 
-Hai font đóng gói kèm app, vì app không dùng mạng.
+Hai font đóng gói kèm app, vì app không dùng mạng. Khung đọc chờ Literata nạp xong rồi mới dàn trang, để chữ không nhảy và nét bút không lệch.
 
 ## Quy tắc
 

@@ -55,7 +55,7 @@ export function frameHtml(body: string, base: string, own = false): Frame {
     const toc = doc.body.getAttribute('data-toc');
     for (const { name } of [...doc.body.attributes]) doc.body.removeAttribute(name);
     if (toc) doc.body.setAttribute('data-toc', toc);
-    return { srcDoc: `<!doctype html><html lang="vi">${head}${doc.body.outerHTML}</html>`, sheets };
+    return { srcDoc: `<!doctype html><html lang="vi" data-wait>${head}${doc.body.outerHTML}</html>`, sheets };
   }
   doc.head.remove();
   const html = doc.documentElement.outerHTML;
